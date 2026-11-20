@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { CssVars } from '../Generators/CssVars.js';
+import { Dtcg } from '../Generators/Dtcg.js';
 import { JavaScript } from '../Generators/JavaScript.js';
 import { Json } from '../Generators/Json.js';
 import { Scss } from '../Generators/Scss.js';
@@ -41,6 +42,8 @@ const reparse = (doc: unknown): Token[] => {
 
   return parseDtcg(JSON.parse(file));
 };
+
+const identity = ({ group, name, type }: Token) => ({ group, name, type });
 
 // Keys in the order `parseDtcg` builds a token, which is the order Json prints.
 const token = (
@@ -158,6 +161,55 @@ describe('H5: a shared instance in a mode value is an alias, as in the default',
     ];
 
     expect(css(reparse(serializeDtcg(tokens)))).toContain('1px dashed rgb(0, 255, 0);');
+  });
+});
+
+describe('H6: what teikn emits reparses to the tokens it was given', () => {
+  const tokens: Token[] = [
+    token({ group: 'color', name: 'primary' }, 'color', new Color('#336699'), {
+      dark: new Color('#99ccff'),
+    }),
+    token({ group: 'color', name: 'brand-primary' }, 'color', new Color('#ff0000')),
+    token({ group: 'color', name: 'link' }, 'color', '{color.primary}'),
+    token({ group: 'font-size', name: 'body' }, 'font-size', new Dimension(1, 'rem'), {
+      dark: new Dimension(2, 'rem'),
+    }),
+    token({ group: 'layout', name: 'gap' }, 'spacing', new Dimension(8, 'px')),
+    token({ name: 'loose' }, 'color', new Color('#000000')),
+  ];
+  const generated = (options: Record<string, unknown>) => (): unknown =>
+    JSON.parse(
+      new Teikn({ generators: [new Dtcg(options)] })
+        .generateToStrings(tokens)
+        .get('tokens.tokens.json')!,
+    );
+  const byKey = (a: Token, b: Token): number =>
+    `${a.group}.${a.name}`.localeCompare(`${b.group}.${b.name}`);
+
+  test.each<[string, () => unknown]>([
+    ['Dtcg generator, defaults', generated({})],
+    ['Dtcg generator, flat', generated({ hierarchical: false })],
+    ['Dtcg generator, separator "-"', generated({ separator: '-' })],
+    ['serializeDtcg, defaults', () => serializeDtcg(tokens)],
+    ['serializeDtcg, flat', () => serializeDtcg(tokens, { hierarchical: false })],
+    [
+      'serializeDtcg, flat, separator "-"',
+      () => serializeDtcg(tokens, { hierarchical: false, separator: '-' }),
+    ],
+    [
+      'serializeDtcg, flat, separator "/"',
+      () => serializeDtcg(tokens, { hierarchical: false, separator: '/' }),
+    ],
+  ])('%s', (_, emit) => {
+    const reparsed = reparse(emit());
+
+    expect(reparsed.map(identity).toSorted(byKey)).toEqual(tokens.map(identity).toSorted(byKey));
+    expect(outputs(reparsed.toSorted(byKey))).toEqual(outputs(tokens.toSorted(byKey)));
+
+    // The recorded group and name are consumed on the way in and written again
+    // on the way out.
+    expect(reparsed.every(t => (t as any).extensions === undefined)).toBe(true);
+    expect(reparse(serializeDtcg(reparsed)).map(identity)).toEqual(reparsed.map(identity));
   });
 });
 

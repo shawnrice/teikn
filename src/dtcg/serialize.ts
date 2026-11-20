@@ -141,6 +141,7 @@ const hoistGroupTypes = (obj: Node): boolean => {
 
 const tokenToDtcg = (
   token: TokenWithExtensions,
+  ownName: Pick<Token, 'name' | 'group'> | undefined,
   refMap: DtcgRefMap,
   toAliasPath: (name: string) => string,
 ): DtcgToken => {
@@ -177,8 +178,14 @@ const tokenToDtcg = (
 
   const extensions = {
     ...token.extensions,
-    ...(ownType
-      ? { [teiknExtension]: { ...(isObject(previous) ? previous : {}), type: ownType } }
+    ...(ownType || ownName
+      ? {
+          [teiknExtension]: {
+            ...(isObject(previous) ? previous : {}),
+            ...ownName,
+            ...(ownType ? { type: ownType } : {}),
+          },
+        }
       : {}),
     ...(modes.length > 0
       ? {
@@ -239,6 +246,26 @@ const restoreGroupMeta = (doc: Node, tokens: Token[], hierarchical: boolean): vo
 const sourcePath = (token: TokenWithExtensions): string[] | undefined =>
   token[sourceKey]?.key === tokenKey(token) ? token[sourceKey].path : undefined;
 
+// A path parses back as its first segment for the group, or as a bare name
+// when it has one segment. The token's group and name are returned for
+// recording when its path does not spell them that way. A token with no group
+// that is placed by its own name is left alone: splitting that name into a
+// path is what the separator is for.
+const unspelled = (
+  token: TokenWithExtensions,
+  path: string[],
+): Pick<Token, 'name' | 'group'> | undefined => {
+  const [head, ...rest] = path;
+  const group = token.group || undefined;
+  const spelled = rest.length > 0 ? head === group : group === undefined && head === token.name;
+
+  if (spelled || (group === undefined && sourcePath(token) === undefined)) {
+    return undefined;
+  }
+
+  return group === undefined ? { name: token.name } : { group, name: token.name };
+};
+
 export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): DtcgDocument => {
   const separator = options?.separator ?? '.';
   const hierarchical = options?.hierarchical ?? true;
@@ -283,7 +310,8 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
   const doc = emptyNode();
 
   for (const token of tokens) {
-    setNestedValue(doc, pathOf(token), tokenToDtcg(token, refMap, toAliasPath));
+    const path = pathOf(token);
+    setNestedValue(doc, path, tokenToDtcg(token, unspelled(token, path), refMap, toAliasPath));
   }
 
   if (hierarchical) {

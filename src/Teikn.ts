@@ -36,7 +36,8 @@ import {
   TouchTargetPlugin,
 } from './Plugins/index.js';
 import { resolveReferences } from './resolve.js';
-import { buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
+import { authoredNameKey, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
+import type { WithAuthoredName } from './token-keys.js';
 import type { ThemeLayer, Token, TokenValue } from './Token.js';
 import type { ValidationResult } from './validate.js';
 import { validate } from './validate.js';
@@ -53,22 +54,26 @@ import { validate } from './validate.js';
  */
 const prefixedName = (token: Token): string => `${token.type}-${token.name}`;
 
+const prefixed = (token: Token): WithAuthoredName => ({
+  ...token,
+  name: prefixedName(token),
+  [authoredNameKey]: token.name,
+});
+
 const prefixTokenNames = (tokens: Token[]): Token[] => {
   const finalName = prefixedName;
   const linked = tokens.some(token => token.link);
 
   if (!linked) {
-    return tokens.map(token => ({ ...token, name: finalName(token) }));
+    return tokens.map(prefixed);
   }
 
   const keyIndex = buildKeyAliasIndex(tokens.map(token => tokenKey(token)).filter(Boolean));
   const keyToFinal = new Map(tokens.map(token => [tokenKey(token), finalName(token)]));
 
   return tokens.map(token => {
-    const name = finalName(token);
-
     if (!token.link) {
-      return { ...token, name };
+      return prefixed(token);
     }
 
     const resolved = resolveKey(token.link, keyIndex);
@@ -77,7 +82,7 @@ const prefixTokenNames = (tokens: Token[]): Token[] => {
     // the error message; generators fall back to the flattened value.
     const linkFinal = resolved.status === 'ok' ? keyToFinal.get(resolved.key) : undefined;
 
-    return { ...token, name, link: linkFinal ?? token.link };
+    return { ...prefixed(token), link: linkFinal ?? token.link };
   });
 };
 

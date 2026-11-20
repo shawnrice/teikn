@@ -528,7 +528,9 @@ describe('10. $type follows the value', () => {
     const doc = JSON.parse(out);
 
     expect(doc['elevation-card'].$type).toBe('shadow');
-    expect(doc['elevation-card'].$extensions).toEqual({ teikn: { type: 'elevation' } });
+    expect(doc['elevation-card'].$extensions).toEqual({
+      teikn: { group: 'elevation', name: 'card', type: 'elevation' },
+    });
     expect('$type' in doc['aspect-ratio-wide']).toBe(false);
     expect(doc['border-width-thin'].$type).toBe('dimension');
   });
