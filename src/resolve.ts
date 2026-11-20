@@ -17,12 +17,25 @@ const ownMode = (modes: ModeValues | undefined, mode: string): unknown =>
 const isCompositeValue = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !isFirstClassValue(value);
 
+// A first-class value with no fields of its own (Color, Dimension, Duration,
+// CubicBezier): the kind a wrapper holds, and generators look up by identity.
+const isLeafValue = (value: unknown): value is object =>
+  isFirstClassValue(value) && !hasRefFields(value);
+
+// Every leaf value class takes an instance of itself and returns an equal one.
+const copyLeaf = (value: object): unknown =>
+  new (value.constructor as new (source: unknown) => unknown)(value);
+
 type ResolveArgs = {
   value: unknown;
   seen: Set<string>;
   currentName: string;
   mode?: string | undefined;
+  /** Whether `value` sits inside a first-class wrapper (a field, a layer, a stop). */
+  nested?: boolean | undefined;
 };
+
+type FollowArgs = { key: string; seen: Set<string>; mode: string | undefined };
 
 type ResolveModesArgs = {
   modes: ModeValues | undefined;
@@ -41,14 +54,45 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
   // tell whether a mode actually changed what a default value resolves to.
   let modeHits = 0;
 
-  const resolveValue = ({ value, seen, currentName, mode }: ResolveArgs): unknown => {
+  // Generators name a reference by the identity of the instance a wrapper
+  // holds, so an instance must stand for exactly one token: the first one
+  // authored with it. Any other token that resolves to it gets its own copy.
+  const owners = new Map<unknown, string>();
+  const copies = new Map<string, { source: unknown; copy: unknown }>();
+
+  for (const [key, { value }] of tokenMap) {
+    if (isLeafValue(value) && !owners.has(value)) {
+      owners.set(value, key);
+    }
+  }
+
+  const ownValue = (key: string, value: unknown): unknown => {
+    const owner = owners.get(value);
+
+    if (owner === undefined || owner === key) {
+      return value;
+    }
+
+    const existing = copies.get(key);
+
+    if (existing && existing.source === value) {
+      return existing.copy;
+    }
+
+    const copy = copyLeaf(value as object);
+    copies.set(key, { source: value, copy });
+
+    return copy;
+  };
+
+  const resolveValue = ({ value, seen, currentName, mode, nested }: ResolveArgs): unknown => {
     // Arrays (e.g. gradient stops exposed via RefFields) are resolved
     // element-wise. Identity is preserved when nothing inside changed so the
     // caller's short-circuit can skip cloning literal-only values.
     if (Array.isArray(value)) {
       let changed = false;
       const resolved = value.map(item => {
-        const next = resolveValue({ value: item, seen, currentName, mode });
+        const next = resolveValue({ value: item, seen, currentName, mode, nested });
 
         if (next !== item) {
           changed = true;
@@ -67,7 +111,7 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
       const resolved: Record<string, unknown> = Object.create(null);
 
       for (const [k, v] of Object.entries(value)) {
-        resolved[k] = resolveValue({ value: v, seen, currentName, mode });
+        resolved[k] = resolveValue({ value: v, seen, currentName, mode, nested });
       }
 
       return resolved;
@@ -82,7 +126,7 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
       const resolved: Record<string, unknown> = {};
 
       for (const [k, v] of Object.entries(fields)) {
-        resolved[k] = resolveValue({ value: v, seen, currentName, mode });
+        resolved[k] = resolveValue({ value: v, seen, currentName, mode, nested: true });
       }
 
       try {
@@ -101,6 +145,14 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
       }
     }
 
+    // A leaf a wrapper shares with a token refers to that token, as the
+    // `{ref}` spelling does.
+    const shared = nested ? owners.get(value) : undefined;
+
+    if (shared !== undefined) {
+      return follow({ key: shared, seen, mode });
+    }
+
     if (!isRef(value)) {
       return value;
     }
@@ -113,36 +165,43 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
         throw new Error(ambiguousKeyMessage(refName, resolved.candidates));
       case 'missing':
         throw new Error(`Unresolved reference: {${refName}} in token "${currentName}"`);
-      case 'ok': {
-        if (seen.has(resolved.key)) {
-          // `seen` holds qualified keys; use `resolved.key` (also qualified)
-          // rather than the user-provided `refName` so the chain is uniformly
-          // reported (e.g. `color.a -> color.b -> color.a`, not mixing
-          // qualified and bare segments).
-          throw new Error(`Circular reference detected: ${[...seen, resolved.key].join(' -> ')}`);
-        }
-
-        // invariant: tokenKeys mirrors tokenMap
-        const referenced = tokenMap.get(resolved.key)!;
-        const next = new Set(seen);
-        next.add(resolved.key);
-
-        // With a `mode`, a referenced token contributes its value for that mode
-        // (when it has one), so the chain is followed as that mode sees it.
-        const modeValue = mode === undefined ? undefined : ownMode(referenced.modes, mode);
-
-        if (modeValue !== undefined) {
-          modeHits += 1;
-        }
-
-        return resolveValue({
-          value: modeValue ?? referenced.value,
-          seen: next,
-          currentName: tokenKey(referenced),
-          mode,
-        });
-      }
+      case 'ok':
+        return follow({ key: resolved.key, seen, mode });
     }
+  };
+
+  const follow = ({ key, seen, mode }: FollowArgs): unknown => {
+    if (seen.has(key)) {
+      // `seen` holds qualified keys; use `key` (also qualified)
+      // rather than the user-provided `refName` so the chain is uniformly
+      // reported (e.g. `color.a -> color.b -> color.a`, not mixing
+      // qualified and bare segments).
+      throw new Error(`Circular reference detected: ${[...seen, key].join(' -> ')}`);
+    }
+
+    // invariant: tokenKeys mirrors tokenMap
+    const referenced = tokenMap.get(key)!;
+    const next = new Set(seen);
+    next.add(key);
+
+    // With a `mode`, a referenced token contributes its value for that mode
+    // (when it has one), so the chain is followed as that mode sees it.
+    const modeValue = mode === undefined ? undefined : ownMode(referenced.modes, mode);
+    const hits = modeHits;
+
+    if (modeValue !== undefined) {
+      modeHits += 1;
+    }
+
+    const value = resolveValue({
+      value: modeValue ?? referenced.value,
+      seen: next,
+      currentName: tokenKey(referenced),
+      mode,
+    });
+
+    // Untouched by the mode, this is the token's default value.
+    return modeHits === hits ? ownValue(key, value) : value;
   };
 
   const resolveModes = ({
@@ -195,7 +254,7 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
     return changed ? Object.fromEntries(resolved) : undefined;
   };
 
-  return { resolveValue, resolveModes };
+  return { resolveValue, resolveModes, ownValue };
 };
 
 /** What a seed resolved to, or why it did not (a circular or dangling reference). */
@@ -262,17 +321,21 @@ export const resolveReferences = (tokens: Token[]): Token[] => {
   }
 
   const tokenKeys = buildKeyAliasIndex([...tokenMap.keys()]);
-  const { resolveValue, resolveModes } = createResolver(tokenMap, tokenKeys);
+  const { resolveValue, resolveModes, ownValue } = createResolver(tokenMap, tokenKeys);
   const modeNames = [...new Set(tokens.flatMap(t => Object.keys(t.modes ?? {})))];
 
   return tokens.map(token => {
-    const resolvedValue = resolveValue({
-      value: token.value,
-      seen: new Set([tokenKey(token)]),
-      currentName: tokenKey(token),
-    });
+    const resolvedValue = ownValue(
+      tokenKey(token),
+      resolveValue({
+        value: token.value,
+        seen: new Set([tokenKey(token)]),
+        currentName: tokenKey(token),
+      }),
+    );
     // A linked ref stays a live alias of its target in every mode, so it takes
-    // no inherited mode values of its own.
+    // no inherited mode values of its own. Generators that flatten the alias
+    // give it the target's (`flattenLinkedModes`).
     const resolvedModes = resolveModes({
       modes: token.modes,
       value: token.value,

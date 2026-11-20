@@ -377,9 +377,10 @@ describe('parseDtcg', () => {
     const tokens = parseDtcg(doc);
     const resolved = resolveReferences(tokens);
 
-    // The link token should now point at the same Color value as the
+    // The link token should now hold the same Color value as the
     // brand primary — proving the dotted name resolved through the
     // alias index without ambiguity.
-    expect(resolved[1]!.value).toBe(resolved[0]!.value);
+    expect(resolved[1]!.value).toBeInstanceOf(Color);
+    expect(String(resolved[1]!.value)).toBe(String(resolved[0]!.value));
   });
 });
