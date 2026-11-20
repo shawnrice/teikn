@@ -58,22 +58,16 @@ describe('1. colour spaces', () => {
   );
 
   test.each(['display-p3', 'a98-rgb', 'rec2020', 'prophoto-rgb', 'srgb-linear', 'hwb', 'xyz-d50'])(
-    '%s is kept as the raw DTCG object, never relabelled srgb',
+    '%s is refused by name, never relabelled srgb',
     colorSpace => {
       const doc = colorDoc({ colorSpace, components: [1, 0, 0], alpha: 0.5 });
-      expect(first(doc).value).toEqual(doc.c.$value);
-      expect(rt(doc)).toEqual(doc);
+      expect(() => first(doc)).toThrow(`token "c" has a color in the "${colorSpace}" color space`);
     },
   );
 
   test('"none" converts as 0 and, like `hex`, survives the round trip', () => {
     const doc = colorDoc({ colorSpace: 'hsl', components: ['none', 0, 100], hex: '#ffffff' });
     expect(first(doc).value.asHSL()).toEqual([0, 0, 1]);
-    expect(rt(doc)).toEqual(doc);
-  });
-
-  test('"none" is preserved on pass-through', () => {
-    const doc = colorDoc({ colorSpace: 'display-p3', components: [1, 'none', 0] });
     expect(rt(doc)).toEqual(doc);
   });
 
@@ -226,14 +220,9 @@ describe('4. shadow units and aliases', () => {
     expect(rt(doc).s.$value.color).toBe('{color.ink}');
   });
 
-  test('a dimension alias keeps a plain composite (no NaN)', () => {
+  test('a dimension alias is refused, naming the token and field (no NaN)', () => {
     const doc = shadowDoc({ blur: '{spacing.sm}' });
-    const { value } = first(doc);
-    expect(value).not.toBeInstanceOf(BoxShadow);
-    expect(value.blur).toBe('{spacing.sm}');
-    expect(String(value.offsetY)).toBe('0.5rem');
-    expect(value.color).toBeInstanceOf(Color);
-    expect(rt(doc)).toEqual(doc);
+    expect(() => first(doc)).toThrow('token "s" has the alias {spacing.sm} as its shadow `blur`');
   });
 
   test('an alias element in a shadow array keeps a plain array', () => {
@@ -244,9 +233,9 @@ describe('4. shadow units and aliases', () => {
     expect(rt(doc)).toEqual(doc);
   });
 
-  test('a shadow whose colour space is unrepresentable keeps the raw composite', () => {
+  test('a shadow whose colour space is unrepresentable is refused', () => {
     const doc = shadowDoc({ color: { colorSpace: 'display-p3', components: [1, 0, 0] } });
-    expect(rt(doc)).toEqual(doc);
+    expect(() => rt(doc)).toThrow('token "s" has a color in the "display-p3" color space');
   });
 });
 
@@ -341,6 +330,7 @@ describe('9. string values under structured types', () => {
     expect(doc.transition.a.$value).toEqual({
       duration: { value: 0.2, unit: 's' },
       timingFunction: [0.42, 0, 0.58, 1],
+      delay: { value: 0, unit: 's' },
       property: 'opacity',
     });
     expect(doc.border.a.$value).toEqual({ width: px(1), style: 'solid', color: srgb(0, 0, 0) });
@@ -471,7 +461,7 @@ describe('10. $type follows the value', () => {
   });
 
   test('a plain composite keeps its DTCG type, and the recorded name, to stay serialisable', () => {
-    // The explicit zero delay is something `Transition` would not re-emit.
+    // The extra field is something `Transition` would not re-emit.
     const doc = {
       fade: {
         $type: 'transition',
@@ -479,6 +469,7 @@ describe('10. $type follows the value', () => {
           duration: { value: 100, unit: 'ms' },
           delay: { value: 0, unit: 'ms' },
           timingFunction: [0, 0, 1, 1],
+          iterations: 2,
         },
         $extensions: { teikn: { type: 'motion' } },
       },
@@ -526,7 +517,9 @@ describe('10. $type follows the value', () => {
     const doc = JSON.parse(out);
 
     expect(doc['elevation-card'].$type).toBe('shadow');
-    expect(doc['elevation-card'].$extensions).toEqual({ teikn: { type: 'elevation' } });
+    expect(doc['elevation-card'].$extensions).toEqual({
+      teikn: { group: 'elevation', name: 'card', type: 'elevation' },
+    });
     expect('$type' in doc['aspect-ratio-wide']).toBe(false);
     expect(doc['border-width-thin'].$type).toBe('dimension');
   });

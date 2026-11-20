@@ -212,7 +212,8 @@ const isDtcgColor = (val: unknown): val is DtcgColorValue =>
   val != null && typeof val === 'object' && 'colorSpace' in val;
 
 // A color space `Color` cannot represent (display-p3, hwb, …) is returned as
-// the untouched DTCG object rather than being relabelled as sRGB.
+// the untouched DTCG object rather than being relabelled as sRGB. `parseDtcg`
+// refuses such a value before it gets here (`unreadableDtcg`).
 const colorToTeikn = (value: unknown): unknown => {
   if (typeof value === 'string') {
     return parseCssString(value, DtcgTypes.color) ?? value;
@@ -427,9 +428,8 @@ const fontFamilyToTeikn = (value: string | string[]): string =>
 // ─── Composite field converter ───────────────────────────────
 
 // The DTCG shapes that mean one thing whatever the `$type` says: `{value,
-// unit}` and `{colorSpace, components}`, at any depth, and four numbers in a
-// field. This is what recovers the values of a token serialized with no
-// `$type`. Strings are never touched.
+// unit}` and `{colorSpace, components}`, at any depth. This is what recovers
+// the values of a token serialized with no `$type`. Strings are never touched.
 const shapeToTeikn = (val: unknown): unknown => {
   if (Array.isArray(val)) {
     return val.map(shapeToTeikn);
@@ -447,16 +447,8 @@ const shapeToTeikn = (val: unknown): unknown => {
     return colorToTeikn(val);
   }
 
-  return Object.fromEntries(
-    Object.entries(val).map(([key, field]) => [
-      key,
-      isDtcgCubicBezier(field) ? cubicBezierToTeikn(field) : shapeToTeikn(field),
-    ]),
-  );
+  return Object.fromEntries(Object.entries(val).map(([key, field]) => [key, shapeToTeikn(field)]));
 };
-
-const convertCompositeField = (val: unknown): unknown =>
-  isDtcgCubicBezier(val) ? cubicBezierToTeikn(val) : shapeToTeikn(val);
 
 // Only ever runs on an object: a string here (older-draft or hand-written
 // input) is parsed when a constructor accepts it and otherwise left untouched.
@@ -469,8 +461,16 @@ const compositeToTeikn = (value: unknown, type: string): unknown => {
     return value;
   }
 
+  // Four numbers are a cubic-bezier only in a field the type declares as one.
+  const fieldTypes = Object.hasOwn(compositeFieldTypes, type) ? compositeFieldTypes[type]! : {};
+
   return Object.fromEntries(
-    Object.entries(value).map(([key, val]) => [key, convertCompositeField(val)]),
+    Object.entries(value).map(([key, val]) => [
+      key,
+      Object.hasOwn(fieldTypes, key) && fieldTypes[key] === DtcgTypes.cubicBezier
+        ? cubicBezierToTeikn(val)
+        : shapeToTeikn(val),
+    ]),
   );
 };
 
@@ -696,16 +696,12 @@ const transitionToDtcg = (t: Transition, refMap?: DtcgRefMap): Record<string, un
     return isAlias(value) ? value : toDtcg(value as T);
   };
 
+  // DTCG requires all three, so a zero delay is written out too.
   const result: Record<string, unknown> = {
     duration: field(t.duration, durationToDtcg),
     timingFunction: field(t.timingFunction, cubicBezierToDtcg),
+    delay: field(t.delay, durationToDtcg),
   };
-
-  const delayHasValue = t.delay instanceof Duration && t.delay.value !== 0;
-
-  if (isAlias(t.delay) || delayHasValue) {
-    result.delay = field(t.delay, durationToDtcg);
-  }
 
   if (t.property && t.property !== 'all') {
     result.property = t.property;
@@ -851,9 +847,14 @@ const convertNested = (value: unknown): unknown => {
   }
 
   return isPlainObject(value)
-    ? Object.fromEntries(Object.entries(value).map(([key, val]) => [key, convertNested(val)]))
+    ? Object.fromEntries(Object.entries(value).map(([key, val]) => [key, convertField(val)]))
     : value;
 };
+
+// Four bare numbers read as a cubic-bezier only in a field declared as one, so
+// in any other field the curve is written as its CSS string.
+const convertField = (value: unknown): unknown =>
+  value instanceof CubicBezier ? value.toString() : convertNested(value);
 
 // A string or number authored under a DTCG type. When the value cannot be
 // expressed as that type (`currentColor`, `calc(…)`), it is emitted as-is with
@@ -916,7 +917,7 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
   }
 };
 
-// String fields of the DTCG composite types that hold a typed sub-value.
+// Fields of the DTCG composite types that hold a typed sub-value.
 const compositeFieldTypes: Record<string, Record<string, string>> = {
   [DtcgTypes.border]: { color: DtcgTypes.color, width: DtcgTypes.dimension },
   [DtcgTypes.shadow]: {
@@ -943,6 +944,12 @@ const convertComposite = (
   let expressible = true;
 
   const fields = Object.entries(value).map(([key, val]): [string, unknown] => {
+    const fieldType = fieldTypes && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : undefined;
+
+    if (fieldType !== DtcgTypes.cubicBezier && val instanceof CubicBezier) {
+      return [key, convertField(val)];
+    }
+
     const converted = convertInstance(val);
 
     if (converted !== null) {
@@ -952,8 +959,6 @@ const convertComposite = (
     if (typeof val !== 'string' && typeof val !== 'number') {
       return [key, convertNested(val)];
     }
-
-    const fieldType = fieldTypes && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : undefined;
 
     // `normal` letter-spacing is kept verbatim, as the Typography class emits it.
     if (key === 'letterSpacing' && val === 'normal') {
@@ -1045,13 +1050,60 @@ const wrappers: Record<string, (fields: any) => unknown> = {
   [DtcgTypes.transition]: fields => new Transition(fields),
 };
 
+// Required fields a document may still leave out, and the value that means.
+const omittable: Record<string, Record<string, unknown>> = {
+  [DtcgTypes.transition]: { delay: { value: 0, unit: 's' } },
+};
+
 // A composite becomes its class only when that loses nothing: the instance has
 // to serialize back to the very value it was read from.
 const wrapComposite = (fields: unknown, type: string, value: DtcgValue): unknown => {
   const wrap = isPlainObject(fields) && Object.hasOwn(wrappers, type) ? wrappers[type] : undefined;
   const wrapped = wrap ? tryMake(() => wrap(fields)) : null;
+  const complete =
+    Object.hasOwn(omittable, type) && isPlainObject(value)
+      ? { ...omittable[type], ...value }
+      : value;
 
-  return wrapped !== null && sameDtcg(convertInstance(wrapped)?.value, value) ? wrapped : fields;
+  return wrapped !== null && sameDtcg(convertInstance(wrapped)?.value, complete) ? wrapped : fields;
+};
+
+const shadowLengths = ['offsetX', 'offsetY', 'blur', 'spread'];
+
+/**
+ * What teikn has no way to hold in a DTCG value, worded to follow the token's
+ * name in an error; null when the whole value converts.
+ */
+export const unreadableDtcg = (value: unknown, type: string): string | null => {
+  if (Array.isArray(value)) {
+    return value.map(item => unreadableDtcg(item, type)).find(problem => problem !== null) ?? null;
+  }
+
+  if (!isPlainObject(value)) {
+    return null;
+  }
+
+  if (isDtcgColor(value) && Array.isArray(value.components)) {
+    return Object.hasOwn(colorFactories, value.colorSpace)
+      ? null
+      : `has a color in the "${String(value.colorSpace)}" color space, which teikn's Color does ` +
+          `not model. Supported color spaces: ${Object.keys(colorFactories).join(', ')}; convert ` +
+          `the color to one of them.`;
+  }
+
+  const fields: Record<string, unknown> = value;
+  const aliased =
+    type === DtcgTypes.shadow ? shadowLengths.find(field => isAlias(fields[field])) : undefined;
+
+  if (aliased !== undefined) {
+    return (
+      `has the alias ${String(fields[aliased])} as its shadow \`${aliased}\`. teikn's BoxShadow ` +
+      `holds its offsets, blur and spread as plain numbers, so only a shadow's color can be an ` +
+      `alias; write the length out.`
+    );
+  }
+
+  return unreadableDtcg(Object.values(fields), 'unknown');
 };
 
 export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {

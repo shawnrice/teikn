@@ -1,12 +1,36 @@
 import { serializeDtcg } from '../dtcg/index.js';
+import type { TokenWithExtensions } from '../dtcg/meta.js';
+import { teiknExtension } from '../dtcg/meta.js';
 import type { Plugin } from '../Plugins/index.js';
 import { sortPlugins } from '../Plugins/Plugin.js';
+import { authoredNameKey } from '../token-keys.js';
+import type { WithAuthoredName } from '../token-keys.js';
 import type { Token } from '../Token.js';
 import { matches } from '../utils.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator, applyPlugin } from './Generator.js';
 
 const defaultOptions = { ext: 'tokens.json' };
+
+// A token is emitted under its final name alone, with no group. When that is
+// not the group and name it was authored with, they are recorded under
+// `$extensions` so `parseDtcg` gives the token back.
+const withIdentity = (
+  source: WithAuthoredName,
+  emitted: TokenWithExtensions,
+): TokenWithExtensions => {
+  const name = source[authoredNameKey] ?? source.name;
+
+  if (!source.group && name === emitted.name) {
+    return emitted;
+  }
+
+  const previous = emitted.extensions?.[teiknExtension];
+  const own = previous !== null && typeof previous === 'object' ? previous : {};
+  const identity = { ...own, ...(source.group ? { group: source.group } : {}), name };
+
+  return { ...emitted, extensions: { ...emitted.extensions, [teiknExtension]: identity } };
+};
 
 export type DtcgOpts = {
   /** Use hierarchical grouping based on token names. Default: true */
@@ -38,17 +62,20 @@ export class Dtcg extends Generator<DtcgOpts> {
     const sorted = sortPlugins(plugins);
 
     const transformed = tokens.map(token =>
-      sorted.reduce((acc, plugin) => {
-        if (!matches(plugin.tokenType, token.type)) {
-          return acc;
-        }
+      withIdentity(
+        token,
+        sorted.reduce((acc, plugin) => {
+          if (!matches(plugin.tokenType, token.type)) {
+            return acc;
+          }
 
-        if (!matches(plugin.outputType, this.options.ext)) {
-          return acc;
-        }
+          if (!matches(plugin.outputType, this.options.ext)) {
+            return acc;
+          }
 
-        return applyPlugin(plugin, acc);
-      }, token),
+          return applyPlugin(plugin, acc);
+        }, token),
+      ),
     );
 
     // Rewrite linked-ref targets to their post-plugin names before serialize()

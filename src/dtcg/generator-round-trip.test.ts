@@ -1,0 +1,341 @@
+import { describe, expect, test } from 'bun:test';
+
+import { CssVars } from '../Generators/CssVars.js';
+import { Dtcg } from '../Generators/Dtcg.js';
+import { JavaScript } from '../Generators/JavaScript.js';
+import { Json } from '../Generators/Json.js';
+import { Scss } from '../Generators/Scss.js';
+import { ScssVars } from '../Generators/ScssVars.js';
+import { Teikn } from '../Teikn.js';
+import type { Token } from '../Token.js';
+import { Border } from '../TokenTypes/Border.js';
+import { BoxShadow } from '../TokenTypes/BoxShadow.js';
+import { Color } from '../TokenTypes/Color/index.js';
+import { CubicBezier } from '../TokenTypes/CubicBezier.js';
+import { Dimension } from '../TokenTypes/Dimension.js';
+import { Duration } from '../TokenTypes/Duration.js';
+import { Transition, TransitionList } from '../TokenTypes/Transition.js';
+import { Typography } from '../TokenTypes/Typography.js';
+import { parseDtcg } from './parse.js';
+import { serializeDtcg } from './serialize.js';
+import type { DtcgDocument } from './types.js';
+
+// What every text generator prints for a token set.
+const outputs = (tokens: Token[]): Record<string, string> => {
+  const options = { version: 'test', dateFn: () => 'date' };
+  const generators = [
+    new CssVars(options),
+    new Scss(options),
+    new ScssVars({ ...options, filename: 'vars' }),
+    new JavaScript(options),
+    new Json(options),
+  ];
+
+  return Object.fromEntries(new Teikn({ generators }).generateToStrings(tokens));
+};
+
+const css = (tokens: Token[]): string => outputs(tokens)['tokens.css']!;
+
+// Through JSON, so nothing survives the trip that a file would not hold.
+const reparse = (doc: unknown): Token[] => {
+  const file = JSON.stringify(doc);
+
+  return parseDtcg(JSON.parse(file));
+};
+
+const identity = ({ group, name, type }: Token) => ({ group, name, type });
+
+// Keys in the order `parseDtcg` builds a token, which is the order Json prints.
+const token = (
+  { group, name }: { group?: string; name: string },
+  type: string,
+  value: unknown,
+  modes?: Record<string, unknown>,
+): Token =>
+  ({ ...(group ? { group } : {}), name, value, type, ...(modes ? { modes } : {}) }) as Token;
+
+const one = (type: string, value: unknown, modes?: Record<string, unknown>): Token =>
+  token({ group: type, name: 'a' }, type, value, modes);
+
+const srgb = { colorSpace: 'srgb', components: [0, 0, 0] };
+const px = (value: number) => ({ value, unit: 'px' });
+const ms = (value: number) => ({ value, unit: 'ms' });
+
+describe('R1: four numbers are a cubic-bezier only where the type says so', () => {
+  const curve = new CubicBezier(0.4, 0, 0.2, 1);
+  const grid = { $type: 'grid', $value: { columns: 12, padding: [8, 16, 8, 16] } };
+  const typed: DtcgDocument = {
+    ease: { $type: 'cubicBezier', $value: [0.4, 0, 0.2, 1] },
+    fade: {
+      $type: 'transition',
+      $value: { duration: ms(200), delay: ms(0), timingFunction: [0.4, 0, 0.2, 1] },
+    },
+  };
+
+  test.each<[string, Token[], string[]]>([
+    ['a hand-written foreign type', parseDtcg({ layout: { page: grid } }), ['12 8,16,8,16;']],
+    [
+      'native number arrays, default and mode',
+      [one('grid', { margins: [0, 16, 0, 16] }, { compact: { margins: [2, 8, 2, 8] } })],
+      ['--grid-a: 0,16,0,16;', '--grid-a: 2,8,2,8;'],
+    ],
+    [
+      'a curve in a field no type declares, default and mode',
+      [one('card', { easing: curve }, { calm: { easing: new CubicBezier(0, 0, 1, 1) } })],
+      ['--card-a: cubic-bezier(0.4, 0, 0.2, 1);', '--card-a: cubic-bezier(0, 0, 1, 1);'],
+    ],
+    [
+      'a declared cubicBezier token and transition timingFunction',
+      parseDtcg(typed),
+      [
+        '--timing-ease: cubic-bezier(0.4, 0, 0.2, 1);',
+        '--transition-fade: 200ms cubic-bezier(0.4, 0, 0.2, 1);',
+      ],
+    ],
+  ])('%s', (_, tokens, printed) => {
+    const before = outputs(tokens);
+
+    for (const line of printed) {
+      expect(before['tokens.css']).toContain(line);
+    }
+
+    expect(outputs(reparse(serializeDtcg(tokens)))).toEqual(before);
+  });
+
+  test('a foreign array reaches the token and the document untouched', () => {
+    const [page] = parseDtcg({ layout: { page: grid } }) as any[];
+
+    const [nested] = parseDtcg({ m: { $value: { deep: { matrix: [1, 0, 0, 1] } } } }) as any[];
+
+    expect(page.value.padding).toEqual([8, 16, 8, 16]);
+    expect((serializeDtcg([page]) as any).layout.page.$value).toEqual(grid.$value);
+    expect(nested.value.deep.matrix).toEqual([1, 0, 0, 1]);
+  });
+});
+
+describe('R2: an aliased shadow length is an error naming the token and field', () => {
+  const shadow = (fields: Record<string, unknown>) => ({
+    color: srgb,
+    offsetX: px(1),
+    offsetY: px(2),
+    blur: px(4),
+    spread: px(0),
+    ...fields,
+  });
+  const doc = ($value: unknown, mode?: unknown): DtcgDocument => ({
+    one: { $type: 'dimension', $value: px(1) },
+    ink: { $type: 'color', $value: srgb },
+    shadow: {
+      $type: 'shadow',
+      a: { $value: $value as any, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) },
+    },
+  });
+
+  test.each<[string, DtcgDocument, string]>([
+    ['inset, offsetX', doc(shadow({ offsetX: '{one}', inset: true })), 'offsetX'],
+    ['outset, blur', doc(shadow({ blur: '{one}' })), 'blur'],
+    ['a list layer, spread', doc([shadow({}), shadow({ spread: '{one}' })]), 'spread'],
+    ['a mode value, offsetY', doc(shadow({}), shadow({ offsetY: '{one}' })), 'offsetY'],
+  ])('%s', (_, document, field) => {
+    expect(() => parseDtcg(document)).toThrow(`token "shadow.a" has the alias {one}`);
+    expect(() => parseDtcg(document)).toThrow(`shadow \`${field}\``);
+  });
+
+  test('an aliased color is still a BoxShadow, inset included', () => {
+    const tokens = parseDtcg(doc(shadow({ color: '{ink}', inset: true })));
+
+    expect(tokens[2]!.value).toBeInstanceOf(BoxShadow);
+    expect(css(tokens)).toContain('--shadow-a: inset 1px 2px 4px var(--color-ink);');
+  });
+});
+
+describe('H5: a shared instance in a mode value is an alias, as in the default', () => {
+  const line = new Color('#ff0000');
+  const thin = new Dimension(1, 'px');
+  const fast = new Duration(100, 'ms');
+  const targets: Token[] = [one('color', line), one('size', thin), one('duration', fast)];
+  const ease = new CubicBezier(0, 0, 1, 1);
+
+  test.each<[string, unknown, unknown, Record<string, string>]>([
+    [
+      'border',
+      new Border({ width: thin, style: 'solid', color: line }),
+      new Border({ width: thin, style: 'dashed', color: line }),
+      { width: '{size.a}', color: '{color.a}' },
+    ],
+    [
+      'shadow',
+      new BoxShadow({ offsetY: 1, blur: 2, color: line }),
+      new BoxShadow({ offsetY: 4, blur: 8, color: line }),
+      { color: '{color.a}' },
+    ],
+    [
+      'transition',
+      new Transition(fast, ease),
+      new Transition(fast, ease, new Duration(50, 'ms')),
+      { duration: '{duration.a}' },
+    ],
+    [
+      'typography',
+      new Typography({ fontFamily: 'Inter', fontSize: thin }),
+      new Typography({ fontFamily: 'Georgia', fontSize: thin }),
+      { fontSize: '{size.a}' },
+    ],
+  ])('%s', (type, value, dark, aliases) => {
+    const tokens = [...targets, one(type, value, { dark })];
+    const doc = serializeDtcg(tokens) as any;
+
+    expect(doc[type].a.$value).toMatchObject(aliases);
+    expect(doc[type].a.$extensions.mode.dark).toMatchObject(aliases);
+    expect(outputs(reparse(doc))).toEqual(outputs(tokens));
+  });
+
+  test('a mode alias follows a target that has that mode', () => {
+    const tokens = [
+      one('color', line, { dark: new Color('#00ff00') }),
+      one('border', new Border({ width: '1px', style: 'solid', color: line }), {
+        dark: new Border({ width: '1px', style: 'dashed', color: line }),
+      }),
+    ];
+
+    expect(css(reparse(serializeDtcg(tokens)))).toContain('1px dashed rgb(0, 255, 0);');
+  });
+});
+
+describe('H6: what teikn emits reparses to the tokens it was given', () => {
+  const tokens: Token[] = [
+    token({ group: 'color', name: 'primary' }, 'color', new Color('#336699'), {
+      dark: new Color('#99ccff'),
+    }),
+    token({ group: 'color', name: 'brand-primary' }, 'color', new Color('#ff0000')),
+    token({ group: 'color', name: 'link' }, 'color', '{color.primary}'),
+    token({ group: 'font-size', name: 'body' }, 'font-size', new Dimension(1, 'rem'), {
+      dark: new Dimension(2, 'rem'),
+    }),
+    token({ group: 'layout', name: 'gap' }, 'spacing', new Dimension(8, 'px')),
+    token({ name: 'loose' }, 'color', new Color('#000000')),
+  ];
+  const generated = (options: Record<string, unknown>) => (): unknown =>
+    JSON.parse(
+      new Teikn({ generators: [new Dtcg(options)] })
+        .generateToStrings(tokens)
+        .get('tokens.tokens.json')!,
+    );
+  const byKey = (a: Token, b: Token): number =>
+    `${a.group}.${a.name}`.localeCompare(`${b.group}.${b.name}`);
+
+  test.each<[string, () => unknown]>([
+    ['Dtcg generator, defaults', generated({})],
+    ['Dtcg generator, flat', generated({ hierarchical: false })],
+    ['Dtcg generator, separator "-"', generated({ separator: '-' })],
+    ['serializeDtcg, defaults', () => serializeDtcg(tokens)],
+    ['serializeDtcg, flat', () => serializeDtcg(tokens, { hierarchical: false })],
+    [
+      'serializeDtcg, flat, separator "-"',
+      () => serializeDtcg(tokens, { hierarchical: false, separator: '-' }),
+    ],
+    [
+      'serializeDtcg, flat, separator "/"',
+      () => serializeDtcg(tokens, { hierarchical: false, separator: '/' }),
+    ],
+  ])('%s', (_, emit) => {
+    const reparsed = reparse(emit());
+
+    expect(reparsed.map(identity).toSorted(byKey)).toEqual(tokens.map(identity).toSorted(byKey));
+    expect(outputs(reparsed.toSorted(byKey))).toEqual(outputs(tokens.toSorted(byKey)));
+
+    // The recorded group and name are consumed on the way in and written again
+    // on the way out.
+    expect(reparsed.every(t => (t as any).extensions === undefined)).toBe(true);
+    expect(reparse(serializeDtcg(reparsed)).map(identity)).toEqual(reparsed.map(identity));
+  });
+});
+
+describe('H7: a transition always carries its delay', () => {
+  const timingFunction = [0.4, 0, 0.2, 1];
+  const fade = 'cubic-bezier(0.4, 0, 0.2, 1)';
+
+  test.each<[string, Record<string, unknown>, string]>([
+    ['zero delay first', { delay: ms(0), duration: ms(200), timingFunction }, `200ms ${fade}`],
+    [
+      'zero delay in seconds',
+      { duration: ms(200), timingFunction, delay: { value: 0, unit: 's' } },
+      `200ms ${fade}`,
+    ],
+    ['no delay', { duration: ms(200), timingFunction }, `200ms ${fade}`],
+    ['a delay', { delay: ms(50), duration: ms(200), timingFunction }, `200ms ${fade} 50ms`],
+  ])('%s, default and mode', (_, $value, printed) => {
+    const doc = {
+      transition: { a: { $type: 'transition', $value, $extensions: { mode: { dark: $value } } } },
+    };
+    const tokens = parseDtcg(doc as any);
+    const [parsed] = tokens as any[];
+
+    expect(parsed.value).toBeInstanceOf(Transition);
+    expect(parsed.modes.dark).toBeInstanceOf(Transition);
+    expect(css(tokens).split(`--transition-a: ${printed};`)).toHaveLength(3);
+
+    const back = serializeDtcg(tokens) as any;
+
+    expect(back.transition.a.$value.delay).toEqual($value.delay ?? { value: 0, unit: 's' });
+    expect(back.transition.a.$extensions.mode.dark.delay).toEqual(back.transition.a.$value.delay);
+    expect(outputs(reparse(back))).toEqual(outputs(tokens));
+  });
+
+  test('every layer of a list is written with its delay', () => {
+    const list = new TransitionList([
+      new Transition('100ms', 'ease'),
+      new Transition('1s', 'linear', '2s'),
+    ]);
+    const tokens = [one('transition', list, { dark: list })];
+    const doc = serializeDtcg(tokens) as any;
+
+    expect(doc.transition.a.$value.map((layer: any) => layer.delay)).toEqual([
+      { value: 0, unit: 's' },
+      { value: 2, unit: 's' },
+    ]);
+    expect(outputs(reparse(doc))).toEqual(outputs(tokens));
+  });
+});
+
+describe('H8: a color space Color does not model is an error naming the token', () => {
+  const border = (color: unknown) => ({ color, width: px(1), style: 'solid' });
+  const shadow = (color: unknown) => ({
+    color,
+    offsetX: px(0),
+    offsetY: px(1),
+    blur: px(2),
+    spread: px(0),
+  });
+  const stops = (color: unknown) => [
+    { color, position: 0 },
+    { color: srgb, position: 1 },
+  ];
+
+  test.each(['display-p3', 'srgb-linear', 'hwb', 'xyz-d50', 'a98-rgb', 'prophoto-rgb', 'rec2020'])(
+    '%s',
+    colorSpace => {
+      const color = { colorSpace, components: [1, 0, 0] };
+      const positions: Record<string, [string, unknown, unknown?]> = {
+        'a color': ['color', color],
+        'a color with "none"': ['color', { colorSpace, components: [1, 'none', 0] }],
+        'a border color': ['border', border(color)],
+        'a shadow color': ['shadow', shadow(color)],
+        'a shadow list layer': ['shadow', [shadow(srgb), shadow(color)]],
+        'a gradient stop': ['gradient', stops(color)],
+        'a field of an unknown type': ['card', { fill: color }],
+        'a mode value': ['color', srgb, color],
+      };
+
+      for (const [$type, $value, mode] of Object.values(positions)) {
+        const doc = {
+          g: { a: { $type, $value, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) } },
+        };
+
+        expect(() => parseDtcg(doc as any)).toThrow(
+          `token "g.a" has a color in the "${colorSpace}" color space`,
+        );
+      }
+    },
+  );
+});
