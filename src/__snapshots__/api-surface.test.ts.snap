@@ -871,6 +871,7 @@ export {};
 // src/Plugins/PalettePlugin.d.ts
 import type { Token } from '../Token.js';
 import type { ColorFormat } from '../TokenTypes/Color/types.js';
+import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 /**
  * Output color space for the generated ramp. \`'auto'\` (the default) keeps each
@@ -891,6 +892,7 @@ export declare class PalettePlugin extends Plugin<PalettePluginOptions> {
     outputType: RegExp;
     constructor(options?: PalettePluginOptions);
     expand(tokens: Token[]): Token[];
+    audit(tokens: Token[]): AuditIssue[];
 }
 
 // src/Plugins/PerceptualDistancePlugin.d.ts
