@@ -7,6 +7,7 @@ import type { Generator, GeneratorInfo } from './Generator.js';
 import { composeSymbol } from './prefix-utils.js';
 import { Scss } from './Scss.js';
 import {
+  flattenLinkedModes,
   isSassIdentifier,
   sassLines,
   sassValue,
@@ -96,7 +97,8 @@ export class ScssVars extends Scss {
     // NameConventionPlugin). Otherwise references inside composed values
     // (Transition, BoxShadow) point at the pre-rename names while the
     // variable definitions emit the post-rename names — broken output.
-    const transformed = this.remapLinks(args[0], this.applyPluginPipeline(args[0], args[1]));
+    const tokens = flattenLinkedModes(args[0]);
+    const transformed = this.remapLinks(tokens, this.applyPluginPipeline(tokens, args[1]));
     this.#refMap = this.buildReferenceMap(transformed);
     const sorted = topoSort(transformed, this.#refMap);
 

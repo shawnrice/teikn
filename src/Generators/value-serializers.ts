@@ -1,5 +1,5 @@
 import { splitTopLevel } from '../string-utils.js';
-import type { TokenValue } from '../Token.js';
+import type { ModeValues, Token, TokenValue } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
@@ -194,6 +194,42 @@ export const isValidIdentifier = (name: string): boolean => /^[a-zA-Z_$][a-zA-Z0
 // e.g. a mode named `it's dark`.
 export const quoteKey = (name: string): string =>
   isValidIdentifier(name) ? name : quoteString(name);
+
+// ─── Linked refs ───────────────────────────────────────────────
+
+/**
+ * Give each linked ref the mode values of its target, as a plain `ref()` has.
+ * For generators whose output for a linked ref does not follow the target in
+ * every mode: the ones that flatten it, and ScssVars' static `$alias`.
+ */
+export const flattenLinkedModes = (tokens: Token[]): Token[] => {
+  if (!tokens.some(t => t.link)) {
+    return tokens;
+  }
+
+  const byName = new Map(tokens.map(t => [t.name, t]));
+
+  const modesOf = (token: Token, seen: Set<Token>): ModeValues | undefined => {
+    const target = token.link === undefined ? undefined : byName.get(token.link);
+
+    if (!target || seen.has(target)) {
+      return token.modes;
+    }
+
+    const own = token.modes ?? {};
+    const inherited = Object.entries(modesOf(target, new Set([...seen, target])) ?? {}).filter(
+      ([mode]) => !Object.hasOwn(own, mode),
+    );
+
+    return inherited.length > 0 ? { ...own, ...Object.fromEntries(inherited) } : token.modes;
+  };
+
+  return tokens.map(token => {
+    const modes = modesOf(token, new Set([token]));
+
+    return modes && modes !== token.modes ? { ...token, modes } : token;
+  });
+};
 
 // ─── Reference-aware serialization ─────────────────────────────
 // Used by CssVars and ScssVars to emit references (var(--x) / $x)

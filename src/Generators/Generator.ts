@@ -9,6 +9,7 @@ import type { ModeValues, Token, TokenValue } from '../Token.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { matches } from '../utils.js';
 import { version } from '../version.js';
+import { flattenLinkedModes } from './value-serializers.js';
 
 const runTransform = (plugin: Plugin, input: Token, contextTokenName: string): Token => {
   try {
@@ -403,7 +404,9 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
   prepareTokens(tokens: Token[], plugins: Plugin[]): Token[] {
     // Plugins run on live instances (as in CssVars/ScssVars) so value
     // transforms reach colors nested in shadows, borders and gradients.
-    return this.applyPluginPipeline(tokens, plugins).map(t => this.stringifyValues(t));
+    return this.applyPluginPipeline(flattenLinkedModes(tokens), plugins).map(t =>
+      this.stringifyValues(t),
+    );
   }
 
   protected tokenGroups(

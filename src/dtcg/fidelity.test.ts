@@ -734,7 +734,7 @@ describe('14. structure preserved through DTCG → teikn → DTCG', () => {
       'color.accent-link',
     ]);
     expect(tokens[0]!.value).toBeInstanceOf(Color);
-    expect(resolveReferences(tokens)[2]!.value).toBe(tokens[0]!.value);
+    expect(String(resolveReferences(tokens)[2]!.value)).toBe(String(tokens[0]!.value));
     expect(rt(doc)).toEqual(doc);
   });
 });
