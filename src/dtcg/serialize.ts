@@ -183,7 +183,7 @@ const tokenToDtcg = (
     ...(modes.length > 0
       ? {
           mode: Object.fromEntries(
-            modes.map(([mode, val]) => [mode, relink(teiknToDtcg(val, token.type).value)]),
+            modes.map(([mode, val]) => [mode, relink(teiknToDtcg(val, token.type, refMap).value)]),
           ),
         }
       : {}),

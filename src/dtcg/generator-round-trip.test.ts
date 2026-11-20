@@ -7,8 +7,14 @@ import { Scss } from '../Generators/Scss.js';
 import { ScssVars } from '../Generators/ScssVars.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
+import { Border } from '../TokenTypes/Border.js';
+import { BoxShadow } from '../TokenTypes/BoxShadow.js';
+import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
+import { Dimension } from '../TokenTypes/Dimension.js';
+import { Duration } from '../TokenTypes/Duration.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
+import { Typography } from '../TokenTypes/Typography.js';
 import { parseDtcg } from './parse.js';
 import { serializeDtcg } from './serialize.js';
 import type { DtcgDocument } from './types.js';
@@ -99,6 +105,59 @@ describe('R1: four numbers are a cubic-bezier only where the type says so', () =
     expect(page.value.padding).toEqual([8, 16, 8, 16]);
     expect((serializeDtcg([page]) as any).layout.page.$value).toEqual(grid.$value);
     expect(nested.value.deep.matrix).toEqual([1, 0, 0, 1]);
+  });
+});
+
+describe('H5: a shared instance in a mode value is an alias, as in the default', () => {
+  const line = new Color('#ff0000');
+  const thin = new Dimension(1, 'px');
+  const fast = new Duration(100, 'ms');
+  const targets: Token[] = [one('color', line), one('size', thin), one('duration', fast)];
+  const ease = new CubicBezier(0, 0, 1, 1);
+
+  test.each<[string, unknown, unknown, Record<string, string>]>([
+    [
+      'border',
+      new Border({ width: thin, style: 'solid', color: line }),
+      new Border({ width: thin, style: 'dashed', color: line }),
+      { width: '{size.a}', color: '{color.a}' },
+    ],
+    [
+      'shadow',
+      new BoxShadow({ offsetY: 1, blur: 2, color: line }),
+      new BoxShadow({ offsetY: 4, blur: 8, color: line }),
+      { color: '{color.a}' },
+    ],
+    [
+      'transition',
+      new Transition(fast, ease),
+      new Transition(fast, ease, new Duration(50, 'ms')),
+      { duration: '{duration.a}' },
+    ],
+    [
+      'typography',
+      new Typography({ fontFamily: 'Inter', fontSize: thin }),
+      new Typography({ fontFamily: 'Georgia', fontSize: thin }),
+      { fontSize: '{size.a}' },
+    ],
+  ])('%s', (type, value, dark, aliases) => {
+    const tokens = [...targets, one(type, value, { dark })];
+    const doc = serializeDtcg(tokens) as any;
+
+    expect(doc[type].a.$value).toMatchObject(aliases);
+    expect(doc[type].a.$extensions.mode.dark).toMatchObject(aliases);
+    expect(outputs(reparse(doc))).toEqual(outputs(tokens));
+  });
+
+  test('a mode alias follows a target that has that mode', () => {
+    const tokens = [
+      one('color', line, { dark: new Color('#00ff00') }),
+      one('border', new Border({ width: '1px', style: 'solid', color: line }), {
+        dark: new Border({ width: '1px', style: 'dashed', color: line }),
+      }),
+    ];
+
+    expect(css(reparse(serializeDtcg(tokens)))).toContain('1px dashed rgb(0, 255, 0);');
   });
 });
 
