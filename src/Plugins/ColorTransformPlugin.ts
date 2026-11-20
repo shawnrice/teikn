@@ -7,6 +7,7 @@ import type { ColorFormat } from '../TokenTypes/Color/types.js';
 import type { GradientStop } from '../TokenTypes/Gradient.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
+import { alphaFormat, alphaLossIssue, discardsAlpha } from './color-format.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 
@@ -27,10 +28,6 @@ const PASSTHROUGH_FUNCTION = /^(var|color-mix|light-dark)\(/i;
 
 const isPassthrough = (value: string): boolean =>
   PASSTHROUGH_KEYWORDS.has(value.toLowerCase()) || PASSTHROUGH_FUNCTION.test(value.trim());
-
-// The formats with an alpha-carrying `<format>a` form. `hex`/`hex3` have none
-// (audit warns); `named` and `native` already fall back to an alpha form.
-const HAS_ALPHA_FORM = /^(rgb|hsl|xyz|lab|lch|oklab|oklch)$/;
 
 /**
  * Normalizes colors to a single format — including colors nested inside
@@ -60,11 +57,7 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
 
   // The requested format, or its alpha-carrying form for a translucent color.
   #format(color: Color): ColorFormat | undefined {
-    const { type } = this.options;
-
-    return color.alpha < 1 && type && HAS_ALPHA_FORM.test(type)
-      ? (`${type}a` as ColorFormat)
-      : type;
+    return alphaFormat(color, this.options.type);
   }
 
   // Re-base a single color into the target space. A `{ref}` string (an
@@ -185,7 +178,7 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
   override audit(tokens: Token[]): AuditIssue[] {
     const { type } = this.options;
 
-    if (type !== 'hex' && type !== 'hex3') {
+    if (!discardsAlpha(type)) {
       return [];
     }
 
@@ -197,11 +190,7 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
 
       return this.#collectColors(t.value, t.type)
         .filter(color => color.alpha < 1)
-        .map(color => ({
-          severity: 'warning' as const,
-          token: t.name,
-          message: `Color has alpha ${color.alpha} but output format "${type}" discards the alpha channel`,
-        }));
+        .map(color => alphaLossIssue(t.name, color, type));
     });
   }
 }

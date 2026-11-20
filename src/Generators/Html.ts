@@ -46,6 +46,9 @@ const escapeHtml = (str: string): string =>
 
 const toColor = (value: TokenValue | CompositeValue): Color | null => Color.tryParse(value);
 
+// Hex has no alpha channel, so a translucent color is shown as rgba().
+const colorCss = (color: Color): string => (color.alpha < 1 ? color.toString('rgba') : color.hex);
+
 const valueToString = (value: TokenValue | CompositeValue): string => {
   if (isFirstClassValue(value)) {
     return (value as { toString(): string }).toString();
@@ -564,37 +567,43 @@ export class Html extends Generator<HtmlOpts> {
       return '';
     }
 
-    const { hex } = color;
+    const translucent = color.alpha < 1;
+    const shown = colorCss(color);
     const rgbStr = color.toString('rgb');
     const [h, s, l] = color.asHSL();
     const hslStr = `hsl(${Math.round(h * 10) / 10}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`;
+    const values = translucent ? [shown, color.toString('hsla')] : [shown, rgbStr, hslStr];
     const lum = color.luminance();
     const white = new Color(255, 255, 255);
     const black = new Color(0, 0, 0);
-    const contrastWhite = color.contrastRatio(white);
-    const contrastBlack = color.contrastRatio(black);
-    const textColor = contrastWhite > contrastBlack ? '#fff' : '#000';
+    // A translucent color is seen composited over what is behind it, so its
+    // contrast against a background is that of the two blended.
+    const over = (background: Color): Color =>
+      translucent ? background.mix(color.setAlpha(1), color.alpha) : color;
+    const onWhite = over(white);
+    const contrastWhite = onWhite.contrastRatio(white);
+    const contrastBlack = over(black).contrastRatio(black);
+    // The swatch sits on the white card.
+    const textColor = contrastWhite > onWhite.contrastRatio(black) ? '#fff' : '#000';
 
     return [
       `<div class="color-card">`,
-      `<div class="color-swatch" style="background-color:${hex}">`,
-      `<span class="swatch-label" style="color:${textColor}">${escapeHtml(hex)}</span>`,
+      `<div class="color-swatch" style="background-color:${shown}">`,
+      `<span class="swatch-label" style="color:${textColor}">${escapeHtml(shown)}</span>`,
       `</div>`,
       `<div class="color-info">`,
       `<div class="color-name">${escapeHtml(name)}</div>`,
       `<div class="color-values">`,
-      `<div class="color-value">${escapeHtml(hex)}</div>`,
-      `<div class="color-value">${escapeHtml(rgbStr)}</div>`,
-      `<div class="color-value">${escapeHtml(hslStr)}</div>`,
+      ...values.map(value => `<div class="color-value">${escapeHtml(value)}</div>`),
       `</div>`,
       `<div class="color-meta">`,
       `<span>Lum ${lum.toFixed(3)}</span>`,
       `</div>`,
       `<div class="color-previews">`,
-      `<span class="color-preview-text" style="color:${hex};background:#fff" title="Color on white">Aa</span>`,
-      `<span class="color-preview-text" style="color:${hex};background:#000" title="Color on black">Aa</span>`,
-      `<span class="color-preview-text" style="background:${hex};color:#fff" title="White on color">Aa</span>`,
-      `<span class="color-preview-text" style="background:${hex};color:#000" title="Black on color">Aa</span>`,
+      `<span class="color-preview-text" style="color:${shown};background:#fff" title="Color on white">Aa</span>`,
+      `<span class="color-preview-text" style="color:${shown};background:#000" title="Color on black">Aa</span>`,
+      `<span class="color-preview-text" style="background:${shown};color:#fff" title="White on color">Aa</span>`,
+      `<span class="color-preview-text" style="background:${shown};color:#000" title="Black on color">Aa</span>`,
       `</div>`,
       `<div class="color-contrast">`,
       `<div class="contrast-row">`,
@@ -1089,7 +1098,7 @@ export class Html extends Generator<HtmlOpts> {
       .map(([mode, val]) => {
         if (isColor) {
           const color = toColor(val);
-          const colorStr = color ? color.hex : String(val);
+          const colorStr = color ? colorCss(color) : String(val);
 
           return `<span class="mode-badge"><span class="mode-swatch" style="background:${escapeHtml(colorStr)}"></span>${escapeHtml(mode)}: ${escapeHtml(colorStr)}</span>`;
         }

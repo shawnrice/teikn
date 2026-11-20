@@ -313,3 +313,54 @@ describe('PalettePlugin: linked seeds', () => {
     expect(String(steps[0]!.value)).toBe(String(result.find(t => t.name === 'primary-100')!.value));
   });
 });
+
+describe('PalettePlugin: every space holds the seed alpha on every step', () => {
+  // hex has no alpha channel: the ramp is opaque and audit says so.
+  const OPAQUE_ONLY = new Set(['hex', 'hex3']);
+  // xkcd is left out: its nearest-name output carries no alpha and is not CSS.
+  const SPACES = [
+    'auto',
+    'native',
+    'rgb',
+    'rgba',
+    'hex',
+    'hex3',
+    'hsl',
+    'hsla',
+    'xyz',
+    'xyza',
+    'lab',
+    'laba',
+    'lch',
+    'lcha',
+    'oklab',
+    'oklaba',
+    'oklch',
+    'oklcha',
+    'named',
+  ] as const;
+  const SEEDS = [
+    ['translucent', 'rgba(0, 0, 255, 0.5)', 'rgba(255, 0, 0, 0.25)', 0.5, 0.25],
+    ['opaque', '#0000ff', '#ff0000', 1, 1],
+  ] as const;
+  const cases = SPACES.flatMap(space => SEEDS.map(seed => [space, ...seed] as const));
+
+  test.each(cases)('space %s, %s seed', (space, _label, value, dark, alpha, darkAlpha) => {
+    const plugin = new PalettePlugin({ steps: [100, 500, 900], space });
+    const seed: Token = { name: 'a', type: 'color', value, modes: { dark } };
+    const steps = plugin.expand([seed]).slice(1);
+    const alphaOf = (v: unknown): number | undefined => Color.tryParse(String(v))?.alpha;
+    const keeps = !OPAQUE_ONLY.has(space);
+
+    expect(steps.map(t => t.name)).toEqual(['a-100', 'a-500', 'a-900']);
+    expect(steps.map(t => alphaOf(t.value))).toEqual(Array(3).fill(keeps ? alpha : 1));
+    expect(steps.map(t => alphaOf(t.modes?.dark))).toEqual(Array(3).fill(keeps ? darkAlpha : 1));
+    expect(plugin.audit([seed, ...steps]).map(i => i.message)).toEqual(
+      keeps || alpha === 1
+        ? []
+        : [alpha, darkAlpha].map(
+            a => `Color has alpha ${a} but output format "${space}" discards the alpha channel`,
+          ),
+    );
+  });
+});

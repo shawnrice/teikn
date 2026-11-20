@@ -3,6 +3,8 @@ import { tokenKey } from '../token-keys.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import type { ColorFormat } from '../TokenTypes/Color/types.js';
+import { alphaFormat, alphaLossIssue, discardsAlpha } from './color-format.js';
+import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 
 /** Resolve a seed value (default or mode) to a concrete color, following references. */
@@ -80,7 +82,7 @@ const NATIVE_SPACES = new Set<string>(['rgb', 'hsl', 'xyz', 'lab', 'lch', 'oklab
 
 const toOutputValue = (color: Color, format: ColorFormat): Color | string => {
   if (NATIVE_SPACES.has(format)) {
-    return color.space === format ? color : new Color(color.toString(format));
+    return color.space === format ? color : new Color(color.toString(alphaFormat(color, format)));
   }
 
   // Pure notation (hex, hex3, named, xkcd, rgba, …): store the serialized string.
@@ -250,5 +252,24 @@ export class PalettePlugin extends Plugin<PalettePluginOptions> {
         }),
       ];
     });
+  }
+
+  // hex has no alpha channel, so a translucent seed (default or mode) ramps opaque.
+  override audit(tokens: Token[]): AuditIssue[] {
+    const { space } = this.options;
+
+    if (!discardsAlpha(space)) {
+      return [];
+    }
+
+    return tokens
+      .filter(t => t.type === 'color')
+      .flatMap(t =>
+        [t.value, ...Object.values(t.modes ?? {})].flatMap(value => {
+          const color = Color.tryParse(value);
+
+          return color && color.alpha < 1 ? [alphaLossIssue(t.name, color, space)] : [];
+        }),
+      );
   }
 }
