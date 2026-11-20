@@ -109,11 +109,14 @@ describe('teiknValueToDtcg', () => {
   });
 
   test('composite object with CubicBezier gets converted', () => {
+    const curve = new CubicBezier(0.4, 0, 0.2, 1);
     const result = teiknValueToDtcg(
-      { timing: new CubicBezier(0.4, 0, 0.2, 1), duration: '0.3s' },
+      { timingFunction: curve, timing: curve, duration: '0.3s' },
       'transition',
     ) as any;
-    expect(result.timing).toEqual([0.4, 0, 0.2, 1]);
+    expect(result.timingFunction).toEqual([0.4, 0, 0.2, 1]);
+    // Outside the field the type declares, four bare numbers would not read back.
+    expect(result.timing).toBe('cubic-bezier(0.4, 0, 0.2, 1)');
     expect(result.duration).toEqual({ value: 0.3, unit: 's' });
   });
 

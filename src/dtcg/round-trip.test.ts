@@ -449,6 +449,19 @@ const cases: Record<string, Case> = {
         indent: '2rem',
       },
     } as any),
+    // No DTCG type declares `easing` a cubic-bezier, so the curve travels as
+    // the string it prints as.
+    back: group('heading', {
+      h1: {
+        fontFamily: 'Inter',
+        fontSize: new Dimension(32, 'px'),
+        color: red,
+        speed: quick,
+        easing: String(standard),
+        weight: 700,
+        indent: '2rem',
+      },
+    } as any),
   },
 
   // ── arrays of first-class values ──

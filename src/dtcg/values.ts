@@ -427,9 +427,8 @@ const fontFamilyToTeikn = (value: string | string[]): string =>
 // ─── Composite field converter ───────────────────────────────
 
 // The DTCG shapes that mean one thing whatever the `$type` says: `{value,
-// unit}` and `{colorSpace, components}`, at any depth, and four numbers in a
-// field. This is what recovers the values of a token serialized with no
-// `$type`. Strings are never touched.
+// unit}` and `{colorSpace, components}`, at any depth. This is what recovers
+// the values of a token serialized with no `$type`. Strings are never touched.
 const shapeToTeikn = (val: unknown): unknown => {
   if (Array.isArray(val)) {
     return val.map(shapeToTeikn);
@@ -447,16 +446,8 @@ const shapeToTeikn = (val: unknown): unknown => {
     return colorToTeikn(val);
   }
 
-  return Object.fromEntries(
-    Object.entries(val).map(([key, field]) => [
-      key,
-      isDtcgCubicBezier(field) ? cubicBezierToTeikn(field) : shapeToTeikn(field),
-    ]),
-  );
+  return Object.fromEntries(Object.entries(val).map(([key, field]) => [key, shapeToTeikn(field)]));
 };
-
-const convertCompositeField = (val: unknown): unknown =>
-  isDtcgCubicBezier(val) ? cubicBezierToTeikn(val) : shapeToTeikn(val);
 
 // Only ever runs on an object: a string here (older-draft or hand-written
 // input) is parsed when a constructor accepts it and otherwise left untouched.
@@ -469,8 +460,16 @@ const compositeToTeikn = (value: unknown, type: string): unknown => {
     return value;
   }
 
+  // Four numbers are a cubic-bezier only in a field the type declares as one.
+  const fieldTypes = Object.hasOwn(compositeFieldTypes, type) ? compositeFieldTypes[type]! : {};
+
   return Object.fromEntries(
-    Object.entries(value).map(([key, val]) => [key, convertCompositeField(val)]),
+    Object.entries(value).map(([key, val]) => [
+      key,
+      Object.hasOwn(fieldTypes, key) && fieldTypes[key] === DtcgTypes.cubicBezier
+        ? cubicBezierToTeikn(val)
+        : shapeToTeikn(val),
+    ]),
   );
 };
 
@@ -847,9 +846,14 @@ const convertNested = (value: unknown): unknown => {
   }
 
   return isPlainObject(value)
-    ? Object.fromEntries(Object.entries(value).map(([key, val]) => [key, convertNested(val)]))
+    ? Object.fromEntries(Object.entries(value).map(([key, val]) => [key, convertField(val)]))
     : value;
 };
+
+// Four bare numbers read as a cubic-bezier only in a field declared as one, so
+// in any other field the curve is written as its CSS string.
+const convertField = (value: unknown): unknown =>
+  value instanceof CubicBezier ? value.toString() : convertNested(value);
 
 // A string or number authored under a DTCG type. When the value cannot be
 // expressed as that type (`currentColor`, `calc(…)`), it is emitted as-is with
@@ -912,7 +916,7 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
   }
 };
 
-// String fields of the DTCG composite types that hold a typed sub-value.
+// Fields of the DTCG composite types that hold a typed sub-value.
 const compositeFieldTypes: Record<string, Record<string, string>> = {
   [DtcgTypes.border]: { color: DtcgTypes.color, width: DtcgTypes.dimension },
   [DtcgTypes.shadow]: {
@@ -939,6 +943,12 @@ const convertComposite = (
   let expressible = true;
 
   const fields = Object.entries(value).map(([key, val]): [string, unknown] => {
+    const fieldType = fieldTypes && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : undefined;
+
+    if (fieldType !== DtcgTypes.cubicBezier && val instanceof CubicBezier) {
+      return [key, convertField(val)];
+    }
+
     const converted = convertInstance(val);
 
     if (converted !== null) {
@@ -948,8 +958,6 @@ const convertComposite = (
     if (typeof val !== 'string' && typeof val !== 'number') {
       return [key, convertNested(val)];
     }
-
-    const fieldType = fieldTypes && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : undefined;
 
     // `normal` letter-spacing is kept verbatim, as the Typography class emits it.
     if (key === 'letterSpacing' && val === 'normal') {

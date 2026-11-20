@@ -7,9 +7,11 @@ import { Scss } from '../Generators/Scss.js';
 import { ScssVars } from '../Generators/ScssVars.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
+import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
 import { parseDtcg } from './parse.js';
 import { serializeDtcg } from './serialize.js';
+import type { DtcgDocument } from './types.js';
 
 // What every text generator prints for a token set.
 const outputs = (tokens: Token[]): Record<string, string> => {
@@ -47,6 +49,58 @@ const one = (type: string, value: unknown, modes?: Record<string, unknown>): Tok
   token({ group: type, name: 'a' }, type, value, modes);
 
 const ms = (value: number) => ({ value, unit: 'ms' });
+
+describe('R1: four numbers are a cubic-bezier only where the type says so', () => {
+  const curve = new CubicBezier(0.4, 0, 0.2, 1);
+  const grid = { $type: 'grid', $value: { columns: 12, padding: [8, 16, 8, 16] } };
+  const typed: DtcgDocument = {
+    ease: { $type: 'cubicBezier', $value: [0.4, 0, 0.2, 1] },
+    fade: {
+      $type: 'transition',
+      $value: { duration: ms(200), delay: ms(0), timingFunction: [0.4, 0, 0.2, 1] },
+    },
+  };
+
+  test.each<[string, Token[], string[]]>([
+    ['a hand-written foreign type', parseDtcg({ layout: { page: grid } }), ['12 8,16,8,16;']],
+    [
+      'native number arrays, default and mode',
+      [one('grid', { margins: [0, 16, 0, 16] }, { compact: { margins: [2, 8, 2, 8] } })],
+      ['--grid-a: 0,16,0,16;', '--grid-a: 2,8,2,8;'],
+    ],
+    [
+      'a curve in a field no type declares, default and mode',
+      [one('card', { easing: curve }, { calm: { easing: new CubicBezier(0, 0, 1, 1) } })],
+      ['--card-a: cubic-bezier(0.4, 0, 0.2, 1);', '--card-a: cubic-bezier(0, 0, 1, 1);'],
+    ],
+    [
+      'a declared cubicBezier token and transition timingFunction',
+      parseDtcg(typed),
+      [
+        '--timing-ease: cubic-bezier(0.4, 0, 0.2, 1);',
+        '--transition-fade: 200ms cubic-bezier(0.4, 0, 0.2, 1);',
+      ],
+    ],
+  ])('%s', (_, tokens, printed) => {
+    const before = outputs(tokens);
+
+    for (const line of printed) {
+      expect(before['tokens.css']).toContain(line);
+    }
+
+    expect(outputs(reparse(serializeDtcg(tokens)))).toEqual(before);
+  });
+
+  test('a foreign array reaches the token and the document untouched', () => {
+    const [page] = parseDtcg({ layout: { page: grid } }) as any[];
+
+    const [nested] = parseDtcg({ m: { $value: { deep: { matrix: [1, 0, 0, 1] } } } }) as any[];
+
+    expect(page.value.padding).toEqual([8, 16, 8, 16]);
+    expect((serializeDtcg([page]) as any).layout.page.$value).toEqual(grid.$value);
+    expect(nested.value.deep.matrix).toEqual([1, 0, 0, 1]);
+  });
+});
 
 describe('H7: a transition always carries its delay', () => {
   const timingFunction = [0.4, 0, 0.2, 1];
