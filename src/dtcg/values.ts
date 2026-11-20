@@ -696,16 +696,12 @@ const transitionToDtcg = (t: Transition, refMap?: DtcgRefMap): Record<string, un
     return isAlias(value) ? value : toDtcg(value as T);
   };
 
+  // DTCG requires all three, so a zero delay is written out too.
   const result: Record<string, unknown> = {
     duration: field(t.duration, durationToDtcg),
     timingFunction: field(t.timingFunction, cubicBezierToDtcg),
+    delay: field(t.delay, durationToDtcg),
   };
-
-  const delayHasValue = t.delay instanceof Duration && t.delay.value !== 0;
-
-  if (isAlias(t.delay) || delayHasValue) {
-    result.delay = field(t.delay, durationToDtcg);
-  }
 
   if (t.property && t.property !== 'all') {
     result.property = t.property;
@@ -1045,13 +1041,23 @@ const wrappers: Record<string, (fields: any) => unknown> = {
   [DtcgTypes.transition]: fields => new Transition(fields),
 };
 
+// Required fields a document may still leave out, and the value that means.
+const omittable: Record<string, Record<string, unknown>> = {
+  [DtcgTypes.transition]: { delay: { value: 0, unit: 's' } },
+};
+
 // A composite becomes its class only when that loses nothing: the instance has
 // to serialize back to the very value it was read from.
 const wrapComposite = (fields: unknown, type: string, value: DtcgValue): unknown => {
   const wrap = isPlainObject(fields) && Object.hasOwn(wrappers, type) ? wrappers[type] : undefined;
   const wrapped = wrap ? tryMake(() => wrap(fields)) : null;
 
-  return wrapped !== null && sameDtcg(convertInstance(wrapped)?.value, value) ? wrapped : fields;
+  const complete =
+    Object.hasOwn(omittable, type) && isPlainObject(value)
+      ? { ...omittable[type], ...value }
+      : value;
+
+  return wrapped !== null && sameDtcg(convertInstance(wrapped)?.value, complete) ? wrapped : fields;
 };
 
 export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {

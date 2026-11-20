@@ -146,7 +146,7 @@ describe('teiknValueToDtcg', () => {
     const result = teiknValueToDtcg(t, 'transition') as any;
     expect(result.duration).toEqual({ value: 300, unit: 'ms' });
     expect(result.timingFunction).toEqual([0.4, 0, 0.2, 1]);
-    expect(result.delay).toBeUndefined();
+    expect(result.delay).toEqual({ value: 0, unit: 's' });
     expect(result.property).toBeUndefined();
   });
 
@@ -161,13 +161,13 @@ describe('teiknValueToDtcg', () => {
     const t = new Transition('0.3s', 'ease', '0s', 'opacity');
     const result = teiknValueToDtcg(t, 'transition') as any;
     expect(result.property).toBe('opacity');
-    expect(result.delay).toBeUndefined();
+    expect(result.delay).toEqual({ value: 0, unit: 's' });
   });
 
-  test('Transition with delay=0s and property=all omits both', () => {
+  test('Transition with delay=0s and property=all keeps the delay DTCG requires', () => {
     const t = new Transition('0.2s', 'ease');
     const result = teiknValueToDtcg(t, 'transition') as any;
-    expect(result.delay).toBeUndefined();
+    expect(result.delay).toEqual({ value: 0, unit: 's' });
     expect(result.property).toBeUndefined();
   });
 });

@@ -341,6 +341,7 @@ describe('9. string values under structured types', () => {
     expect(doc.transition.a.$value).toEqual({
       duration: { value: 0.2, unit: 's' },
       timingFunction: [0.42, 0, 0.58, 1],
+      delay: { value: 0, unit: 's' },
       property: 'opacity',
     });
     expect(doc.border.a.$value).toEqual({ width: px(1), style: 'solid', color: srgb(0, 0, 0) });
@@ -471,7 +472,7 @@ describe('10. $type follows the value', () => {
   });
 
   test('a plain composite keeps its DTCG type, and the recorded name, to stay serialisable', () => {
-    // The explicit zero delay is something `Transition` would not re-emit.
+    // The extra field is something `Transition` would not re-emit.
     const doc = {
       fade: {
         $type: 'transition',
@@ -479,6 +480,7 @@ describe('10. $type follows the value', () => {
           duration: { value: 100, unit: 'ms' },
           delay: { value: 0, unit: 'ms' },
           timingFunction: [0, 0, 1, 1],
+          iterations: 2,
         },
         $extensions: { teikn: { type: 'motion' } },
       },
