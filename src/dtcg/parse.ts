@@ -4,7 +4,13 @@ import { isFirstClassValue } from '../type-classifiers.js';
 import type { DtcgGroupMeta, TokenWithExtensions } from './meta.js';
 import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgGroup, DtcgToken } from './types.js';
-import { dtcgTypeToTeikn, dtcgValueToTeikn, mapAliases, namedDtcgType } from './values.js';
+import {
+  dtcgTypeToTeikn,
+  dtcgValueToTeikn,
+  mapAliases,
+  namedDtcgType,
+  unreadableDtcg,
+} from './values.js';
 
 export type ParseOptions = {
   /**
@@ -261,8 +267,16 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
     const recorded = recordedType(node.$extensions);
     const recordedDtcgType = recorded === undefined ? undefined : namedDtcgType(recorded);
     // A token emitted with no `$type` still converts by its recorded teikn type.
-    const toValue = (value: unknown): TokenValue | CompositeValue =>
-      dtcgValueToTeikn(localize(value) as any, dtcgType ?? recordedDtcgType ?? 'unknown');
+    const toValue = (value: unknown): TokenValue | CompositeValue => {
+      const valueType = dtcgType ?? recordedDtcgType ?? 'unknown';
+      const problem = unreadableDtcg(value, valueType);
+
+      if (problem !== null) {
+        throw new Error(`DTCG parse: token "${path.join('.')}" ${problem}`);
+      }
+
+      return dtcgValueToTeikn(localize(value) as any, valueType);
+    };
     const value = toValue(node.$value);
 
     // A recorded teikn type name replaces the DTCG type only when serializing

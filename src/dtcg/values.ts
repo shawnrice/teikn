@@ -212,7 +212,8 @@ const isDtcgColor = (val: unknown): val is DtcgColorValue =>
   val != null && typeof val === 'object' && 'colorSpace' in val;
 
 // A color space `Color` cannot represent (display-p3, hwb, …) is returned as
-// the untouched DTCG object rather than being relabelled as sRGB.
+// the untouched DTCG object rather than being relabelled as sRGB. `parseDtcg`
+// refuses such a value before it gets here (`unreadableDtcg`).
 const colorToTeikn = (value: unknown): unknown => {
   if (typeof value === 'string') {
     return parseCssString(value, DtcgTypes.color) ?? value;
@@ -1059,13 +1060,50 @@ const omittable: Record<string, Record<string, unknown>> = {
 const wrapComposite = (fields: unknown, type: string, value: DtcgValue): unknown => {
   const wrap = isPlainObject(fields) && Object.hasOwn(wrappers, type) ? wrappers[type] : undefined;
   const wrapped = wrap ? tryMake(() => wrap(fields)) : null;
-
   const complete =
     Object.hasOwn(omittable, type) && isPlainObject(value)
       ? { ...omittable[type], ...value }
       : value;
 
   return wrapped !== null && sameDtcg(convertInstance(wrapped)?.value, complete) ? wrapped : fields;
+};
+
+const shadowLengths = ['offsetX', 'offsetY', 'blur', 'spread'];
+
+/**
+ * What teikn has no way to hold in a DTCG value, worded to follow the token's
+ * name in an error; null when the whole value converts.
+ */
+export const unreadableDtcg = (value: unknown, type: string): string | null => {
+  if (Array.isArray(value)) {
+    return value.map(item => unreadableDtcg(item, type)).find(problem => problem !== null) ?? null;
+  }
+
+  if (!isPlainObject(value)) {
+    return null;
+  }
+
+  if (isDtcgColor(value) && Array.isArray(value.components)) {
+    return Object.hasOwn(colorFactories, value.colorSpace)
+      ? null
+      : `has a color in the "${String(value.colorSpace)}" color space, which teikn's Color does ` +
+          `not model. Supported color spaces: ${Object.keys(colorFactories).join(', ')}; convert ` +
+          `the color to one of them.`;
+  }
+
+  const fields: Record<string, unknown> = value;
+  const aliased =
+    type === DtcgTypes.shadow ? shadowLengths.find(field => isAlias(fields[field])) : undefined;
+
+  if (aliased !== undefined) {
+    return (
+      `has the alias ${String(fields[aliased])} as its shadow \`${aliased}\`. teikn's BoxShadow ` +
+      `holds its offsets, blur and spread as plain numbers, so only a shadow's color can be an ` +
+      `alias; write the length out.`
+    );
+  }
+
+  return unreadableDtcg(Object.values(fields), 'unknown');
 };
 
 export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {

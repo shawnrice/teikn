@@ -57,6 +57,8 @@ const token = (
 const one = (type: string, value: unknown, modes?: Record<string, unknown>): Token =>
   token({ group: type, name: 'a' }, type, value, modes);
 
+const srgb = { colorSpace: 'srgb', components: [0, 0, 0] };
+const px = (value: number) => ({ value, unit: 'px' });
 const ms = (value: number) => ({ value, unit: 'ms' });
 
 describe('R1: four numbers are a cubic-bezier only where the type says so', () => {
@@ -108,6 +110,42 @@ describe('R1: four numbers are a cubic-bezier only where the type says so', () =
     expect(page.value.padding).toEqual([8, 16, 8, 16]);
     expect((serializeDtcg([page]) as any).layout.page.$value).toEqual(grid.$value);
     expect(nested.value.deep.matrix).toEqual([1, 0, 0, 1]);
+  });
+});
+
+describe('R2: an aliased shadow length is an error naming the token and field', () => {
+  const shadow = (fields: Record<string, unknown>) => ({
+    color: srgb,
+    offsetX: px(1),
+    offsetY: px(2),
+    blur: px(4),
+    spread: px(0),
+    ...fields,
+  });
+  const doc = ($value: unknown, mode?: unknown): DtcgDocument => ({
+    one: { $type: 'dimension', $value: px(1) },
+    ink: { $type: 'color', $value: srgb },
+    shadow: {
+      $type: 'shadow',
+      a: { $value: $value as any, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) },
+    },
+  });
+
+  test.each<[string, DtcgDocument, string]>([
+    ['inset, offsetX', doc(shadow({ offsetX: '{one}', inset: true })), 'offsetX'],
+    ['outset, blur', doc(shadow({ blur: '{one}' })), 'blur'],
+    ['a list layer, spread', doc([shadow({}), shadow({ spread: '{one}' })]), 'spread'],
+    ['a mode value, offsetY', doc(shadow({}), shadow({ offsetY: '{one}' })), 'offsetY'],
+  ])('%s', (_, document, field) => {
+    expect(() => parseDtcg(document)).toThrow(`token "shadow.a" has the alias {one}`);
+    expect(() => parseDtcg(document)).toThrow(`shadow \`${field}\``);
+  });
+
+  test('an aliased color is still a BoxShadow, inset included', () => {
+    const tokens = parseDtcg(doc(shadow({ color: '{ink}', inset: true })));
+
+    expect(tokens[2]!.value).toBeInstanceOf(BoxShadow);
+    expect(css(tokens)).toContain('--shadow-a: inset 1px 2px 4px var(--color-ink);');
   });
 });
 
@@ -258,4 +296,46 @@ describe('H7: a transition always carries its delay', () => {
     ]);
     expect(outputs(reparse(doc))).toEqual(outputs(tokens));
   });
+});
+
+describe('H8: a color space Color does not model is an error naming the token', () => {
+  const border = (color: unknown) => ({ color, width: px(1), style: 'solid' });
+  const shadow = (color: unknown) => ({
+    color,
+    offsetX: px(0),
+    offsetY: px(1),
+    blur: px(2),
+    spread: px(0),
+  });
+  const stops = (color: unknown) => [
+    { color, position: 0 },
+    { color: srgb, position: 1 },
+  ];
+
+  test.each(['display-p3', 'srgb-linear', 'hwb', 'xyz-d50', 'a98-rgb', 'prophoto-rgb', 'rec2020'])(
+    '%s',
+    colorSpace => {
+      const color = { colorSpace, components: [1, 0, 0] };
+      const positions: Record<string, [string, unknown, unknown?]> = {
+        'a color': ['color', color],
+        'a color with "none"': ['color', { colorSpace, components: [1, 'none', 0] }],
+        'a border color': ['border', border(color)],
+        'a shadow color': ['shadow', shadow(color)],
+        'a shadow list layer': ['shadow', [shadow(srgb), shadow(color)]],
+        'a gradient stop': ['gradient', stops(color)],
+        'a field of an unknown type': ['card', { fill: color }],
+        'a mode value': ['color', srgb, color],
+      };
+
+      for (const [$type, $value, mode] of Object.values(positions)) {
+        const doc = {
+          g: { a: { $type, $value, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) } },
+        };
+
+        expect(() => parseDtcg(doc as any)).toThrow(
+          `token "g.a" has a color in the "${colorSpace}" color space`,
+        );
+      }
+    },
+  );
 });
