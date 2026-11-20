@@ -637,3 +637,50 @@ describe('Html Generator tests', () => {
     expect(html).toContain('radius-grid');
   });
 });
+
+describe('Html color cards carry alpha', () => {
+  const cases = [
+    {
+      label: 'translucent default and mode',
+      value: new Color(0, 0, 0, 0.5),
+      dark: new Color(255, 255, 255, 0.25),
+      shown: 'rgba(0, 0, 0, 0.5)',
+      values: ['rgba(0, 0, 0, 0.5)', 'hsla(0, 0%, 0%, 0.5)'],
+      darkShown: 'rgba(255, 255, 255, 0.25)',
+      // rgb(128, 128, 128) on white; unchanged black on black
+      contrast: ['vs white 3.95:1', 'vs black 1.00:1'],
+    },
+    {
+      label: 'translucent string default and mode',
+      value: 'rgba(255, 255, 255, 0.25)',
+      dark: 'hsla(0, 0%, 0%, 0.5)',
+      shown: 'rgba(255, 255, 255, 0.25)',
+      values: ['rgba(255, 255, 255, 0.25)', 'hsla(0, 0%, 100%, 0.25)'],
+      darkShown: 'rgba(0, 0, 0, 0.5)',
+      // unchanged white on white; rgb(64, 64, 64) on black
+      contrast: ['vs white 1.00:1', 'vs black 2.03:1'],
+    },
+    {
+      label: 'opaque default and mode',
+      value: new Color(0, 0, 0),
+      dark: new Color(255, 255, 255),
+      shown: '#000000',
+      values: ['#000000', 'rgb(0, 0, 0)', 'hsl(0, 0%, 0%)'],
+      darkShown: '#ffffff',
+      contrast: ['vs white 21.00:1', 'vs black 1.00:1'],
+    },
+  ];
+
+  test.each(cases)('$label', ({ value, dark, shown, values, darkShown, contrast }) => {
+    const tokens: Token[] = [{ name: 'scrim', type: 'color', value, modes: { dark } }];
+    const html = new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
+    const all = (re: RegExp): string[] => [...html.matchAll(re)].map(m => m[1]!);
+
+    expect(all(/class="color-swatch" style="background-color:([^"]*)"/g)).toEqual([shown]);
+    expect(all(/class="swatch-label"[^>]*>([^<]*)</g)).toEqual([shown]);
+    expect(all(/class="color-value">([^<]*)</g)).toEqual(values);
+    expect(all(/class="mode-swatch" style="background:([^"]*)"/g)).toEqual([darkShown]);
+    expect(html).toContain(`</span>dark: ${darkShown}</span>`);
+    expect(all(/class="contrast-label">([^<]*)</g)).toEqual(contrast);
+  });
+});
