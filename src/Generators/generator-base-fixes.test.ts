@@ -36,7 +36,7 @@ describe('plugins run before stringification in every generator', () => {
     themes: [dark],
   }).generateToStrings(set);
 
-  test.each([...out.keys()])('%s emits hsl for nested colours', file => {
+  test.each([...out.keys()])('%s emits hsl for nested colors', file => {
     const content = out.get(file)!;
 
     // shadow + border + gradient stop share #336699

@@ -113,7 +113,7 @@ describe('Dimension / Duration parsing', () => {
     expect(new Duration('200MS').unit).toBe('ms');
   });
 
-  test('never serialise with exponent notation, and re-parse their own output', () => {
+  test('never serialize with exponent notation, and re-parse their own output', () => {
     const tiny = new Dimension(1e-7, 'px');
     expect(tiny.toString()).toBe('0.0000001px');
     expect(new Dimension(tiny.toString()).equals(tiny)).toBe(true);

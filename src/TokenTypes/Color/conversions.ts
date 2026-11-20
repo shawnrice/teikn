@@ -55,7 +55,7 @@ export const RGBToHSL = (rgb: RGB): HSL => {
 };
 
 export const HSLToRGB = ([hue, saturation, lightness]: HSL): RGB => {
-  // Normalise first: `%` keeps the sign, so a negative hue would break `k` below.
+  // Normalize first: `%` keeps the sign, so a negative hue would break `k` below.
   const h = ((hue % 360) + 360) % 360;
 
   const f = (coefficient: number) => {
@@ -82,7 +82,7 @@ const transform = (m: Mat3, [x, y, z]: Vec3): [number, number, number] => [
 ];
 
 // Exact rational matrices from the CSS Color 4 sample code (D65). The rounded
-// 7-digit forms leave greys slightly chromatic once adapted to D50 for Lab.
+// 7-digit forms leave grays slightly chromatic once adapted to D50 for Lab.
 // prettier-ignore
 const sRGBToXYZMatrix: Mat3 = [
   [506752 / 1228815,  87881 / 245763,   12673 /   70218],
@@ -274,7 +274,7 @@ export const OklchToOklab = ([L, C, h]: Oklch): Oklab => {
 export const RGBToOklab = (rgb: RGB): Oklab =>
   linearSRGBToOklab(rgb.map(byteToUnit).map(linearize) as [number, number, number]);
 
-// Unquantised, un-gamut-mapped bridge between the XYZ side and the Oklab side.
+// Unquantized, un-gamut-mapped bridge between the XYZ side and the Oklab side.
 export const XYZToOklab = (xyz: XYZ): Oklab => linearSRGBToOklab(transform(xyzToSRGBMatrix, xyz));
 
 export const OklabToXYZ = (oklab: Oklab): XYZ =>

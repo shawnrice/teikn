@@ -33,7 +33,7 @@ const px = (value: number) => ({ value, unit: 'px' });
 const colorDoc = ($value: unknown) => ({ c: { $type: 'color', $value } });
 const first = (doc: unknown): any => parseDtcg(doc as DtcgDocument)[0]!;
 
-describe('1. colour spaces', () => {
+describe('1. color spaces', () => {
   test.each([
     ['hsl', [120, 100, 50], 'hsl', [0, 255, 0]],
     ['oklch', [0.7, 0.15, 150], 'oklch', [76, 184, 106]],
@@ -58,7 +58,7 @@ describe('1. colour spaces', () => {
   );
 
   test.each(['display-p3', 'a98-rgb', 'rec2020', 'prophoto-rgb', 'srgb-linear', 'hwb', 'xyz-d50'])(
-    '%s is refused by name, never relabelled srgb',
+    '%s is refused by name, never relabeled srgb',
     colorSpace => {
       const doc = colorDoc({ colorSpace, components: [1, 0, 0], alpha: 0.5 });
       expect(() => first(doc)).toThrow(`token "c" has a color in the "${colorSpace}" color space`);
@@ -91,7 +91,7 @@ describe('1. colour spaces', () => {
     expect(rt(doc)).toEqual(doc);
   });
 
-  test('a teikn colour serialises in its native space', () => {
+  test('a teikn color serializes in its native space', () => {
     const doc = stable(
       group('color', {
         hsl: new Color('hsl(120, 100%, 50%)'),
@@ -104,7 +104,7 @@ describe('1. colour spaces', () => {
     expect(doc.color.rgb.$value).toEqual(srgb(1, 0, 0));
   });
 
-  test('a transformed colour drops the parsed source and re-serialises itself', () => {
+  test('a transformed color drops the parsed source and re-serializes itself', () => {
     const { value } = first(colorDoc({ ...srgb(1, 0, 0), hex: '#ff0000' }));
     const doc = serializeDtcg([{ name: 'c', type: 'color', value: value.setAlpha(0.5) }]) as any;
     expect(doc.c.$value).toEqual({ ...srgb(1, 0, 0), alpha: 0.5 });
@@ -123,7 +123,7 @@ describe('2. gradient stop positions', () => {
     expect(positions(['red'])).toEqual([0]);
   });
 
-  test('unpositioned stops interpolate between their positioned neighbours', () => {
+  test('unpositioned stops interpolate between their positioned neighbors', () => {
     expect(positions(['red', ['green', '20%'], 'blue', 'white', ['black', '80%'], 'red'])).toEqual([
       0, 0.2, 0.4, 0.6, 0.8, 1,
     ]);
@@ -149,7 +149,7 @@ describe('2. gradient stop positions', () => {
 });
 
 describe('3. gradient aliases', () => {
-  test('a shared stop colour serialises as an alias that parses back', () => {
+  test('a shared stop color serializes as an alias that parses back', () => {
     const ink = new Color('#111111');
     const doc = stable([
       ...group('color', { ink }),
@@ -162,7 +162,7 @@ describe('3. gradient aliases', () => {
     expect(gradient.stops[0]!.color).toBe('{color.ink}');
   });
 
-  test('a parsed stop-colour alias resolves against the colour token', () => {
+  test('a parsed stop-color alias resolves against the color token', () => {
     const tokens = resolveReferences(
       parseDtcg({
         color: { $type: 'color', ink: { $value: srgb(1, 0, 0) } },
@@ -213,7 +213,7 @@ describe('4. shadow units and aliases', () => {
     );
   });
 
-  test('a colour alias is kept as a BoxShadow ref field', () => {
+  test('a color alias is kept as a BoxShadow ref field', () => {
     const doc = shadowDoc({ color: '{color.ink}' });
     expect(first(doc).value).toBeInstanceOf(BoxShadow);
     expect(first(doc).value.color).toBe('{color.ink}');
@@ -233,7 +233,7 @@ describe('4. shadow units and aliases', () => {
     expect(rt(doc)).toEqual(doc);
   });
 
-  test('a shadow whose colour space is unrepresentable is refused', () => {
+  test('a shadow whose color space is unrepresentable is refused', () => {
     const doc = shadowDoc({ color: { colorSpace: 'display-p3', components: [1, 0, 0] } });
     expect(() => rt(doc)).toThrow('token "s" has a color in the "display-p3" color space');
   });
@@ -257,14 +257,14 @@ describe('5. inset', () => {
 });
 
 describe('6. units DTCG cannot express', () => {
-  test('an em shadow throws instead of being relabelled px', () => {
+  test('an em shadow throws instead of being relabeled px', () => {
     expect(() => serializeDtcg(group('shadow', { s: new BoxShadow('0 0.5em 1em #000') }))).toThrow(
       /box-shadow in "em".*only px and rem/,
     );
     expect(() => serializeDtcg(group('shadow', { s: '0 0.5em 1em #000' }))).toThrow(/"em"/);
   });
 
-  test('rem shadows serialise in rem', () => {
+  test('rem shadows serialize in rem', () => {
     const doc = stable(group('shadow', { s: new BoxShadow('0 0.5rem 1rem #000') }));
     expect(doc.shadow.s.$value.offsetY).toEqual({ value: 0.5, unit: 'rem' });
   });
@@ -460,7 +460,7 @@ describe('10. $type follows the value', () => {
     expect(token.extensions).toBeUndefined();
   });
 
-  test('a plain composite keeps its DTCG type, and the recorded name, to stay serialisable', () => {
+  test('a plain composite keeps its DTCG type, and the recorded name, to stay serializable', () => {
     // The extra field is something `Transition` would not re-emit.
     const doc = {
       fade: {
@@ -597,7 +597,7 @@ describe('12. custom separator', () => {
     expect(String(resolveReferences(tokens)[1]!.value)).toBe('rgb(255, 0, 0)');
   });
 
-  test('serialising with the same separator restores dotted aliases', () => {
+  test('serializing with the same separator restores dotted aliases', () => {
     const out = serializeDtcg(parseDtcg(doc, { separator: '-' }), { separator: '-' }) as any;
     expect(out.color.b.$value).toBe('{color.a}');
     expect(out.color.b.$extensions.mode.dark).toBe('{color.a}');
@@ -733,7 +733,7 @@ describe('14. structure preserved through DTCG → teikn → DTCG', () => {
 });
 
 describe('15. plain-composite string fields', () => {
-  test('colour, dimension and duration strings become structured values', () => {
+  test('color, dimension and duration strings become structured values', () => {
     const doc = stable([
       ...composite('border', { a: { width: '1px', style: 'solid', color: '#111111' } }),
       ...composite('shadow', {

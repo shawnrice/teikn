@@ -212,7 +212,7 @@ const isDtcgColor = (val: unknown): val is DtcgColorValue =>
   val != null && typeof val === 'object' && 'colorSpace' in val;
 
 // A color space `Color` cannot represent (display-p3, hwb, …) is returned as
-// the untouched DTCG object rather than being relabelled as sRGB. `parseDtcg`
+// the untouched DTCG object rather than being relabeled as sRGB. `parseDtcg`
 // refuses such a value before it gets here (`unreadableDtcg`).
 const colorToTeikn = (value: unknown): unknown => {
   if (typeof value === 'string') {
@@ -640,7 +640,7 @@ const stopFraction = (position: string | undefined): number | string | null => {
 };
 
 // CSS's rule for unpositioned stops: the first is 0, the last is 1, and the
-// rest are spread evenly between their nearest positioned neighbours.
+// rest are spread evenly between their nearest positioned neighbors.
 const stopPositions = (stops: readonly GradientStop[]): (number | string)[] => {
   const ends = new Map([
     [stops.length - 1, 1],
@@ -713,7 +713,7 @@ const transitionToDtcg = (t: Transition, refMap?: DtcgRefMap): Record<string, un
 const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<string, unknown> => {
   const { unit } = shadow;
 
-  // DTCG `dimension` only permits px/rem. Relabelling an em shadow as px would
+  // DTCG `dimension` only permits px/rem. Relabeling an em shadow as px would
   // silently change its size, so refuse instead.
   if (unit !== 'px' && unit !== 'rem') {
     throw new Error(

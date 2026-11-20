@@ -424,7 +424,7 @@ const cases: Record<string, Case> = {
     css: 'changes',
   },
   // A composite its class cannot hold stays a plain composite.
-  'plain border, inexpressible colour': {
+  'plain border, inexpressible color': {
     tokens: composite('border', { a: { ...borderFields, color: 'currentColor' } }),
   },
   'plain border, dashArray': {
@@ -553,8 +553,8 @@ const cases: Record<string, Case> = {
     tokens: one('duration', '200ms'),
     back: one('duration', new Duration(200, 'ms')),
   },
-  // …a colour prints as `rgb()` where the author wrote hex.
-  'colour string': {
+  // …a color prints as `rgb()` where the author wrote hex.
+  'color string': {
     tokens: one('color', '#ff0000'),
     back: one('color', new Color('#ff0000')),
     css: 'changes',

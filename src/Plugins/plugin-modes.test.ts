@@ -131,7 +131,7 @@ describe('AlphaMultiplyPlugin with modes', () => {
     ];
     const output = new Json().generate(tokens, [plugin]);
     const json = JSON.parse(output);
-    // Semi-transparent black on white → grey
+    // Semi-transparent black on white → gray
     expect(json.overlay.value).not.toContain('0.5');
     // Semi-transparent white on white → white
     expect(json.overlay.modes.dark).not.toContain('0.5');

@@ -96,7 +96,7 @@ describe('LinearGradient angles carry no float noise', () => {
     expect(new LinearGradient(angle, ['red', 'blue']).angle).toBe(angle);
   });
 
-  test('normalises into [0, 360)', () => {
+  test('normalizes into [0, 360)', () => {
     expect(new LinearGradient(-33.3, ['red']).angle).toBe(326.7);
     expect(new LinearGradient(393.3, ['red']).angle).toBe(33.3);
     expect(new LinearGradient(720, ['red']).angle).toBe(0);
@@ -266,7 +266,7 @@ describe('empty and incomplete strings throw', () => {
 });
 
 describe('Border edges', () => {
-  test('style keywords are case-insensitive and normalised', () => {
+  test('style keywords are case-insensitive and normalized', () => {
     expect(String(new Border('1PX SOLID RED'))).toBe('1px solid rgb(255, 0, 0)');
     expect(new Border({ width: '1px', style: 'Solid', color: 'red' }).style).toBe('solid');
     expect(new Border('1px solid red').with({ style: 'DASHED' }).style).toBe('dashed');

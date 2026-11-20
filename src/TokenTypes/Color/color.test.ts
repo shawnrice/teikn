@@ -1157,7 +1157,7 @@ describe('simulateColorBlindness reference values', () => {
     expect(drift(new Color(hex).simulateColorBlindness(type).asRGB(), rgb)).toBeLessThanOrEqual(1);
   });
 
-  test.each(types)('%s keeps every grey, including black and white', type => {
+  test.each(types)('%s keeps every gray, including black and white', type => {
     const changed = Array.from({ length: 256 }, (_, i) => i).filter(i =>
       new Color(i, i, i)
         .simulateColorBlindness(type)

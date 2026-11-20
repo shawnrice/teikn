@@ -45,7 +45,7 @@ describe('cli: help', () => {
 });
 
 describe('cli: help only advertises commands that exist', () => {
-  test('every advertised command is recognised', () => {
+  test('every advertised command is recognized', () => {
     const advertised = [...run('help').stdout.matchAll(/^\* ([a-z]+) /gm)]
       .map(m => m[1]!)
       .filter(name => name !== 'bun');

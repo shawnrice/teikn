@@ -490,7 +490,7 @@ describe('ReducedMotionPlugin keeps the property and delay of a transition', () 
     '--transition-reduced-fade',
   );
 
-  test('a first-class Transition is the reference behaviour', () => {
+  test('a first-class Transition is the reference behavior', () => {
     expect(first).toBe('opacity 0s linear 50ms');
   });
 

@@ -39,7 +39,7 @@ const px = (value: number) => ({ value, unit: 'px' });
 const first = (doc: unknown): any => parseDtcg(doc as DtcgDocument)[0]!;
 
 describe('tokens emitted without a $type reparse to the same values', () => {
-  test('a border whose colour is inexpressible keeps its Dimension width', () => {
+  test('a border whose color is inexpressible keeps its Dimension width', () => {
     const tokens = group('border', {
       a: { width: new Dimension(1, 'px'), style: 'solid', color: 'currentColor' },
     } as any);
@@ -76,7 +76,7 @@ describe('tokens emitted without a $type reparse to the same values', () => {
     expect(css([line, gap])).toBe(css(tokens));
   });
 
-  test('a mode of another type than the token is still recognised by shape', () => {
+  test('a mode of another type than the token is still recognized by shape', () => {
     const [back] = reparse([
       {
         name: 'a',
@@ -109,7 +109,7 @@ describe('tokens emitted without a $type reparse to the same values', () => {
 });
 
 describe('arrays of first-class values', () => {
-  test('a token-level array serialises each element', () => {
+  test('a token-level array serializes each element', () => {
     const doc = stable([
       { name: 'pad', type: 'spacing', value: [new Dimension(1, 'px'), new Dimension(2, 'rem')] },
     ] as any);
@@ -181,7 +181,7 @@ describe('parsed tokens run through the pipeline', () => {
     },
   );
 
-  test('a renamed token no longer serialises to its old path', () => {
+  test('a renamed token no longer serializes to its old path', () => {
     const [primary] = parseDtcg(doc);
     const out = serializeDtcg([{ ...primary!, name: 'main' }]) as any;
     expect(out.color.main.$value).toEqual(srgb(0.2, 0.4, 1));
@@ -315,7 +315,7 @@ describe('teikn type names survive', () => {
 });
 
 describe('names and types that are not plain keys', () => {
-  test.each(['$brand', 'g.$x', 'g.$type', 'g.$value'])('serialising %p throws', name => {
+  test.each(['$brand', 'g.$x', 'g.$type', 'g.$value'])('serializing %p throws', name => {
     expect(() => serializeDtcg([{ name, type: 'number', value: 1 }])).toThrow(
       /must not start with "\$"/,
     );

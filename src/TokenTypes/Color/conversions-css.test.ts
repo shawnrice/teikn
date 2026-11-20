@@ -123,7 +123,7 @@ describe('xyz/lab/lch ↔ oklab/oklch do not pass through rgb', () => {
   });
 });
 
-describe('HSLToRGB hue normalisation', () => {
+describe('HSLToRGB hue normalization', () => {
   test('negative hues wrap', () => {
     expect(HSLToRGB([-150, 1, 0.5])).toEqual([0, 128, 255]);
     expect(HSLToRGB([-150, 1, 0.5])).toEqual(HSLToRGB([210, 1, 0.5]));
@@ -139,7 +139,7 @@ describe('HSLToRGB hue normalisation', () => {
 });
 
 describe('achromatic LCH hue', () => {
-  test('greys get hue 0, not atan2 noise', () => {
+  test('grays get hue 0, not atan2 noise', () => {
     for (const v of [0, 1, 128, 200, 255]) {
       const [, C, h] = convert('rgb', 'lch', [v, v, v]);
 
