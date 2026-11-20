@@ -767,34 +767,46 @@ export class Color {
 
   /**
    * Simulate how this color appears under a color vision deficiency
-   * Uses Brettel/Vienot simulation matrices on linearized sRGB
+   *
+   * Protanopia and deuteranopia use Viénot, Brettel & Mollon (1999), "Digital video colourmaps for
+   * checking the legibility of displays by dichromats"; tritanopia uses the two half-plane
+   * projection of Brettel, Viénot & Mollon (1997), "Computerized simulation of color appearance
+   * for dichromats". Both are applied to linearized sRGB, with the matrices libDaltonLens
+   * precomputes for sRGB primaries. The anomalies are the halfway blend with the original.
    */
   simulateColorBlindness(type: ColorBlindnessType): Color {
+    const [r, g, b] = this.asRGB();
+    const lr = linearize(r / 255);
+    const lg = linearize(g / 255);
+    const lb = linearize(b / 255);
+
     const matrices: Record<
       'protanopia' | 'deuteranopia' | 'tritanopia',
       readonly (readonly [number, number, number])[]
     > = {
       protanopia: [
-        [0.56667, 0.43333, 0],
-        [0.55833, 0.44167, 0],
-        [0, 0.24167, 0.75833],
+        [0.11238, 0.88762, 0],
+        [0.11238, 0.88762, 0],
+        [0.00401, -0.00401, 1],
       ],
       deuteranopia: [
-        [0.625, 0.375, 0],
-        [0.7, 0.3, 0],
-        [0, 0.3, 0.7],
+        [0.29275, 0.70725, 0],
+        [0.29275, 0.70725, 0],
+        [-0.02234, 0.02234, 1],
       ],
-      tritanopia: [
-        [0.95, 0.05, 0],
-        [0, 0.43333, 0.56667],
-        [0, 0.475, 0.525],
-      ],
+      tritanopia:
+        0.03901 * lr - 0.02788 * lg - 0.01113 * lb >= 0
+          ? [
+              [1.01277, 0.13548, -0.14826],
+              [-0.01243, 0.86812, 0.14431],
+              [0.07589, 0.805, 0.11911],
+            ]
+          : [
+              [0.93678, 0.18979, -0.12657],
+              [0.06154, 0.81526, 0.1232],
+              [-0.37562, 1.12767, 0.24796],
+            ],
     };
-
-    const [r, g, b] = this.asRGB();
-    const lr = linearize(r / 255);
-    const lg = linearize(g / 255);
-    const lb = linearize(b / 255);
 
     const anomalyTypes: Record<string, 'protanopia' | 'deuteranopia' | 'tritanopia'> = {
       protanomaly: 'protanopia',

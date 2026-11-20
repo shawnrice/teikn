@@ -1570,7 +1570,12 @@ export declare class Color {
     deltaE(other: Color): number;
     /**
      * Simulate how this color appears under a color vision deficiency
-     * Uses Brettel/Vienot simulation matrices on linearized sRGB
+     *
+     * Protanopia and deuteranopia use Viénot, Brettel & Mollon (1999), "Digital video colourmaps for
+     * checking the legibility of displays by dichromats"; tritanopia uses the two half-plane
+     * projection of Brettel, Viénot & Mollon (1997), "Computerized simulation of color appearance
+     * for dichromats". Both are applied to linearized sRGB, with the matrices libDaltonLens
+     * precomputes for sRGB primaries. The anomalies are the halfway blend with the original.
      */
     simulateColorBlindness(type: ColorBlindnessType): Color;
     /**

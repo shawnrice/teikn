@@ -25,8 +25,8 @@ describe('ColorBlindnessPlugin', () => {
     const simColor = simulated!.value as Color;
     // Pure red should lose most of its red channel under protanopia
     expect(simColor.red).toBeLessThan(200);
-    // Green and blue should be relatively low but red dominance is reduced
-    expect(simColor.red).toBeGreaterThan(simColor.green);
+    // Red and green become indistinguishable, so red no longer dominates
+    expect(simColor.red).toBe(simColor.green);
   });
 
   test('gray/achromatic colors should remain mostly unchanged', () => {
