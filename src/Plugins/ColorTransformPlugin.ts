@@ -13,22 +13,6 @@ import { Plugin } from './Plugin.js';
 
 export type ColorTransformPluginOptions = { type?: ColorFormat };
 
-// CSS-wide and special keywords carry no color to convert.
-const PASSTHROUGH_KEYWORDS = new Set([
-  'currentcolor',
-  'inherit',
-  'initial',
-  'unset',
-  'revert',
-  'revert-layer',
-]);
-
-// Computed colors have no value to convert until the browser resolves them.
-const PASSTHROUGH_FUNCTION = /^(var|color-mix|light-dark)\(/i;
-
-const isPassthrough = (value: string): boolean =>
-  PASSTHROUGH_KEYWORDS.has(value.toLowerCase()) || PASSTHROUGH_FUNCTION.test(value.trim());
-
 /**
  * Normalizes colors to a single format — including colors nested inside
  * composite tokens (box shadows, borders, gradients), not just standalone
@@ -118,19 +102,14 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
     }
 
     // A bare color string only appears on a color-typed token; other string
-    // values (dimensions, durations, …) must be left alone.
-    if (
-      typeof value === 'string' &&
-      !isRefString(value) &&
-      !isPassthrough(value) &&
-      tokenType === 'color'
-    ) {
-      const color = new Color(value);
+    // values (dimensions, durations, …) must be left alone. So is a string
+    // that holds no color to convert (`currentColor`, `var(--x)`, …).
+    const color =
+      typeof value === 'string' && !isRefString(value) && tokenType === 'color'
+        ? Color.tryParse(value)
+        : null;
 
-      return color.toString(this.#format(color));
-    }
-
-    return value;
+    return color ? color.toString(this.#format(color)) : value;
   }
 
   override transform(token: Token): Token {

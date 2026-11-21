@@ -602,3 +602,46 @@ describe('PalettePlugin lightness never reverses along a ramp', () => {
     }
   });
 });
+
+// ─── Fixes that change emitted values, in every generator ────
+
+const everyOutput = ({ tokens, plugins }: { tokens: Token[]; plugins: Plugin[] }): string[] => {
+  const { CssVars: Css, Scss, ScssVars, JavaScript, Json, Dtcg } = Teikn.generators;
+  const generators = [
+    new Css(testOpts),
+    new Scss(testOpts),
+    new ScssVars({ ...testOpts, filename: 'vars' }),
+    new JavaScript(testOpts),
+    new Json(testOpts),
+    new Dtcg(testOpts),
+  ];
+
+  return [...new Teikn({ generators, plugins }).generateToStrings(tokens).values()];
+};
+
+describe('ColorTransformPlugin leaves values that are not parseable colors alone', () => {
+  const NOT_COLORS = [
+    'rgba(var(--brand-rgb), 0.5)',
+    'color(display-p3 1 0 0)',
+    'hwb(0 0% 0%)',
+    'CanvasText',
+  ];
+
+  test.each(NOT_COLORS)('%s', value => {
+    const outputs = everyOutput({
+      tokens: group('color', { a: value, b: '#ff0000' }),
+      plugins: [new ColorTransformPlugin({ type: 'hsl' })],
+    });
+
+    expect(outputs).toHaveLength(6);
+
+    for (const output of outputs) {
+      expect(output).toContain(value);
+    }
+
+    // Dtcg writes a structured color; every other generator writes the string.
+    for (const output of outputs.slice(0, 5)) {
+      expect(output).toContain('hsl(0, 100%, 50%)');
+    }
+  });
+});
