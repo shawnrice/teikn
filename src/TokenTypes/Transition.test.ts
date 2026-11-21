@@ -571,3 +571,15 @@ describe('object-form fields of the wrong type', () => {
     ).toBe('1s linear');
   });
 });
+
+describe('TransitionList layers', () => {
+  it('rejects layers that are not transitions', () => {
+    expect(() => new TransitionList(['1px'] as never)).toThrow(
+      /Invalid TransitionList: every layer must be a Transition, got "1px"/,
+    );
+    expect(() => new TransitionList([Transition.fade, null] as never)).toThrow(
+      /every layer must be a Transition/,
+    );
+    expect(new TransitionList([Transition.fade]).length).toBe(1);
+  });
+});

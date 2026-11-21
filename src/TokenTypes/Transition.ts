@@ -402,6 +402,14 @@ export class TransitionList implements RefFields {
       return;
     }
 
+    const stray = first.findIndex(layer => !(layer instanceof Transition));
+
+    if (stray !== -1) {
+      throw new Error(
+        `Invalid TransitionList: every layer must be a Transition, got ${JSON.stringify(first[stray])}`,
+      );
+    }
+
     this.#layers = Object.freeze([...first]);
   }
 

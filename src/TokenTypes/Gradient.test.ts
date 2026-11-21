@@ -692,3 +692,14 @@ describe('string round trip', () => {
     expect(String(list)).toBe(css);
   });
 });
+
+describe('GradientList layers', () => {
+  it('rejects layers that are not gradients', () => {
+    expect(() => new GradientList([42] as never)).toThrow(
+      /Invalid GradientList: every layer must be a LinearGradient or RadialGradient, got 42/,
+    );
+    expect(
+      () => new GradientList([new LinearGradient(0, ['red']), 'linear-gradient(red)'] as never),
+    ).toThrow(/every layer must be/);
+  });
+});

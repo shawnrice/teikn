@@ -348,3 +348,39 @@ describe('BoxShadowList', () => {
     expect(list.at(1)!.inset).toBe(false);
   });
 });
+
+describe('unitless lengths', () => {
+  it('rejects a non-zero unitless length, which CSS does not allow', () => {
+    expect(() => new BoxShadow('1 2 3 red')).toThrow(/Invalid box-shadow.*"1" needs a unit/);
+    expect(() => new BoxShadow('0 1px 2px 333')).toThrow(/"333" needs a unit/);
+    expect(() => new BoxShadow('0 1px 123456')).toThrow(/"123456" needs a unit/);
+    expect(() => new BoxShadowList('0 1px red, 0 2 blue')).toThrow(/"2" needs a unit/);
+  });
+
+  it('still reads zeros, hashed hex and non-numeric hex colors', () => {
+    expect(String(new BoxShadow('0 0 0 0 red'))).toBe('0 0 rgb(255, 0, 0)');
+    expect(String(new BoxShadow('-0 +0.0 2px red'))).toBe('0 0 2px rgb(255, 0, 0)');
+    expect(String(new BoxShadow('0 1px 2px #333'))).toBe('0 1px 2px rgb(51, 51, 51)');
+    expect(String(new BoxShadow('0 1px 2px aaa'))).toBe('0 1px 2px rgb(170, 170, 170)');
+  });
+});
+
+describe('field types', () => {
+  it('rejects a non-boolean inset', () => {
+    expect(() => new BoxShadow({ offsetX: 1, offsetY: 1, inset: 'false' as never })).toThrow(
+      /Invalid box-shadow: inset must be a boolean, got "false"/,
+    );
+    expect(() => new BoxShadow(1, 1, 0, 0, 'red', 1 as never)).toThrow(/inset must be a boolean/);
+    expect(new BoxShadow({ offsetX: 1, inset: true }).inset).toBe(true);
+  });
+
+  it('rejects list layers that are not shadows', () => {
+    expect(() => new BoxShadowList([1, 'x'] as never)).toThrow(
+      /Invalid BoxShadowList: every layer must be a BoxShadow, got 1/,
+    );
+    expect(() => new BoxShadowList([new BoxShadow(0, 1), '0 1px red'] as never)).toThrow(
+      /every layer must be a BoxShadow/,
+    );
+    expect(() => BoxShadowList.from([null] as never)).toThrow(/every layer must be a BoxShadow/);
+  });
+});

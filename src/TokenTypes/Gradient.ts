@@ -628,6 +628,17 @@ export class GradientList implements RefFields {
       return;
     }
 
+    const stray = first.findIndex(
+      layer => !(layer instanceof LinearGradient || layer instanceof RadialGradient),
+    );
+
+    if (stray !== -1) {
+      throw new Error(
+        `Invalid GradientList: every layer must be a LinearGradient or RadialGradient, ` +
+          `got ${JSON.stringify(first[stray])}`,
+      );
+    }
+
     this.#layers = Object.freeze([...first]);
   }
 
