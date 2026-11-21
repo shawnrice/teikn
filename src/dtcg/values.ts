@@ -314,6 +314,10 @@ const fieldColorToTeikn = (c: unknown): Color | string | null => {
   return color instanceof Color ? color : null;
 };
 
+// The fields a BoxShadow's DTCG layer was parsed with, so a `spread` the
+// document left out and an `inset: false` it spelled out go back as they were.
+const shadowFields = new WeakMap<BoxShadow, ReadonlySet<string>>();
+
 // BoxShadow offsets are plain numbers sharing one unit, so a layer with an
 // aliased length, an aliased layer, or an unrepresentable color yields null and
 // the caller keeps the raw DTCG value instead of corrupting it.
@@ -343,8 +347,7 @@ const shadowToTeikn = (value: unknown): BoxShadow | null => {
   }
 
   const unit = [...units][0] ?? (lengths as ShadowLength[]).find(l => l.unit !== null)?.unit;
-
-  return new BoxShadow({
+  const shadow = new BoxShadow({
     offsetX: offsetX!.value,
     offsetY: offsetY!.value,
     blur: blur!.value,
@@ -353,6 +356,10 @@ const shadowToTeikn = (value: unknown): BoxShadow | null => {
     inset: value.inset === true,
     unit: unit ?? 'px',
   });
+
+  shadowFields.set(shadow, new Set(Object.keys(value)));
+
+  return shadow;
 };
 
 const shadowsToTeikn = (value: unknown): unknown => {
@@ -712,6 +719,7 @@ const transitionToDtcg = (t: Transition, refMap?: DtcgRefMap): Record<string, un
 
 const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<string, unknown> => {
   const { unit } = shadow;
+  const parsedWith = shadowFields.get(shadow);
 
   // DTCG `dimension` only permits px/rem. Relabeling an em shadow as px would
   // silently change its size, so refuse instead.
@@ -730,14 +738,18 @@ const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<st
     offsetX: { value: shadow.offsetX, unit },
     offsetY: { value: shadow.offsetY, unit },
     blur: { value: shadow.blur, unit },
-    spread: { value: shadow.spread, unit },
-    ...(shadow.inset ? { inset: true } : {}),
+    ...(parsedWith?.has('spread') === false ? {} : { spread: { value: shadow.spread, unit } }),
+    ...(shadow.inset || parsedWith?.has('inset') ? { inset: shadow.inset } : {}),
   };
 };
 
+// The font stack array a Typography was parsed from, re-emitted as that array;
+// the class hands back one comma-joined string.
+const fontStacks = new WeakMap<Typography, unknown[]>();
+
 const typographyToDtcg = (t: Typography, refMap?: DtcgRefMap): Record<string, unknown> => {
   const result: Record<string, unknown> = {
-    fontFamily: t.fontFamily,
+    fontFamily: fontStacks.get(t) ?? t.fontFamily,
     fontSize: dimFieldToDtcg(t.fontSize, refMap),
   };
 
@@ -1046,7 +1058,15 @@ const sameDtcg = (a: unknown, b: unknown): boolean => {
 // The classes of the DTCG composites that have one.
 const wrappers: Record<string, (fields: any) => unknown> = {
   [DtcgTypes.border]: fields => new Border(fields),
-  [DtcgTypes.typography]: fields => new Typography(fields),
+  [DtcgTypes.typography]: fields => {
+    const typography = new Typography(fields);
+
+    if (Array.isArray(fields.fontFamily)) {
+      fontStacks.set(typography, fields.fontFamily);
+    }
+
+    return typography;
+  },
   [DtcgTypes.transition]: fields => new Transition(fields),
 };
 
@@ -1070,17 +1090,70 @@ const wrapComposite = (fields: unknown, type: string, value: DtcgValue): unknown
 
 const shadowLengths = ['offsetX', 'offsetY', 'blur', 'spread'];
 
+// What a `{value, unit}` under a declared length or time type has to hold.
+const unitChecks: Record<string, (unit: string) => boolean> = {
+  [DtcgTypes.dimension]: isDimensionUnit,
+  [DtcgTypes.duration]: isDurationUnit,
+};
+
+// The types whose value can be a list of layers or stops.
+const listTypes: ReadonlySet<string> = new Set([
+  DtcgTypes.shadow,
+  DtcgTypes.gradient,
+  DtcgTypes.transition,
+]);
+
 /**
  * What teikn has no way to hold in a DTCG value, worded to follow the token's
  * name in an error; null when the whole value converts.
  */
 export const unreadableDtcg = (value: unknown, type: string): string | null => {
   if (Array.isArray(value)) {
+    if (listTypes.has(type) && value.length === 0) {
+      return `has an empty ${type} list as its value; a ${type} needs at least one entry.`;
+    }
+
+    const alias = listTypes.has(type) ? value.find(isAlias) : undefined;
+
+    if (alias !== undefined) {
+      return (
+        `has the alias ${String(alias)} inside its ${type} list. teikn's ${type} lists hold ` +
+        `concrete layers and stops, so only the whole value or a color inside it can be an ` +
+        `alias; write the entry out.`
+      );
+    }
+
     return value.map(item => unreadableDtcg(item, type)).find(problem => problem !== null) ?? null;
   }
 
   if (!isPlainObject(value)) {
     return null;
+  }
+
+  if (type === DtcgTypes.border && isPlainObject(value.style)) {
+    return (
+      `has an object as its border \`style\` (${Object.keys(value.style).join(', ')}). teikn ` +
+      `holds a border's style as a CSS keyword and has no way to print a dash pattern; use a ` +
+      `keyword such as "dashed".`
+    );
+  }
+
+  if (type === DtcgTypes.gradient && isAlias(value.position)) {
+    return (
+      `has the alias ${String(value.position)} as a gradient stop \`position\`. teikn's ` +
+      `gradients hold a stop's position as a plain number, so only a stop's color can be an ` +
+      `alias; write the position out.`
+    );
+  }
+
+  const isUnit = Object.hasOwn(unitChecks, type) ? unitChecks[type] : undefined;
+
+  if (isUnit && isDtcgDimension(value)) {
+    return typeof value.value === 'number' && isUnit(String(value.unit))
+      ? null
+      : `has the ${type} ${JSON.stringify(value)}, which teikn cannot read: \`value\` must be ` +
+          `a number and \`unit\` a ${type} unit teikn knows (lower-case, such as ` +
+          `${type === DtcgTypes.duration ? '"ms" or "s"' : '"px" or "rem"'}).`;
   }
 
   if (isDtcgColor(value) && Array.isArray(value.components)) {
@@ -1103,12 +1176,27 @@ export const unreadableDtcg = (value: unknown, type: string): string | null => {
     );
   }
 
-  return unreadableDtcg(Object.values(fields), 'unknown');
+  // A field the type declares is checked as that type; any other by shape.
+  const fieldTypes = Object.hasOwn(compositeFieldTypes, type) ? compositeFieldTypes[type]! : {};
+
+  return (
+    Object.entries(fields)
+      .map(([key, field]) =>
+        unreadableDtcg(field, Object.hasOwn(fieldTypes, key) ? fieldTypes[key]! : 'unknown'),
+      )
+      .find(problem => problem !== null) ?? null
+  );
 };
 
-export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {
+export const dtcgValueToTeikn = (value: DtcgValue, type: string, plain = false): any => {
   if (isAlias(value)) {
     return value;
+  }
+
+  // A composite recorded as a plain one is read field by field, never into
+  // the class of its type.
+  if (plain && isPlainObject(value)) {
+    return compositeToTeikn(value, type);
   }
 
   const converted = typedValueToTeikn(value, type);
@@ -1116,4 +1204,21 @@ export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {
   // Whatever the type had no use for (a mode of another type, a value with no
   // type at all) is still read by shape.
   return converted === value ? shapeToTeikn(value) : wrapComposite(converted, type, value);
+};
+
+/**
+ * Whether a plain composite would be read back from its DTCG form as the class
+ * of its type. The document cannot tell the two apart, so `serializeDtcg`
+ * records the plain one.
+ */
+export const readsAsClass = (value: unknown, type: string): boolean => {
+  if (!isPlainObject(value) || isFirstClassValue(value)) {
+    return false;
+  }
+
+  const converted = teiknToDtcg(value, type);
+
+  return isFirstClassValue(
+    dtcgValueToTeikn(converted.value, converted.type ?? namedDtcgType(type) ?? 'unknown'),
+  );
 };

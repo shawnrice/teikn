@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
 import { composite, group } from '../builders.js';
+import { CssVars } from '../Generators/CssVars.js';
 import { Dtcg } from '../Generators/Dtcg.js';
+import { JavaScript } from '../Generators/JavaScript.js';
+import { Json } from '../Generators/Json.js';
+import { Scss } from '../Generators/Scss.js';
+import { ScssVars } from '../Generators/ScssVars.js';
 import { resolveReferences } from '../resolve.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
@@ -172,15 +177,15 @@ describe('3. gradient aliases', () => {
     expect(String(tokens[1]!.value)).toContain('rgb(255, 0, 0)');
   });
 
-  test('an aliased position or whole-stop alias keeps the raw value', () => {
-    const doc = {
-      g: {
-        $type: 'gradient',
-        $value: [{ color: '{color.a}', position: '{stop.mid}' }, '{gradient.rest}'],
-      },
-    };
-    expect(first(doc).value).toEqual(doc.g.$value);
-    expect(rt(doc)).toEqual(doc);
+  test('an aliased position or whole-stop alias is refused, naming the token', () => {
+    const stop = { color: '{color.a}', position: 0 };
+
+    expect(() =>
+      parseDtcg({ g: { $type: 'gradient', $value: [{ ...stop, position: '{stop.mid}' }] } }),
+    ).toThrow('token "g" has the alias {stop.mid} as a gradient stop `position`');
+    expect(() =>
+      parseDtcg({ g: { $type: 'gradient', $value: [stop, '{gradient.rest}'] } } as DtcgDocument),
+    ).toThrow('token "g" has the alias {gradient.rest} inside its gradient list');
   });
 });
 
@@ -225,12 +230,12 @@ describe('4. shadow units and aliases', () => {
     expect(() => first(doc)).toThrow('token "s" has the alias {spacing.sm} as its shadow `blur`');
   });
 
-  test('an alias element in a shadow array keeps a plain array', () => {
+  test('an alias element in a shadow array is refused, naming the token', () => {
     const doc = { s: { $type: 'shadow', $value: ['{shadow.a}', shadowDoc().s.$value] } };
-    const { value } = first(doc);
-    expect(value[0]).toBe('{shadow.a}');
-    expect(String(value[1].blur)).toBe('1rem');
-    expect(rt(doc)).toEqual(doc);
+
+    expect(() => parseDtcg(doc as DtcgDocument)).toThrow(
+      'token "s" has the alias {shadow.a} inside its shadow list',
+    );
   });
 
   test('a shadow whose color space is unrepresentable is refused', () => {
@@ -253,6 +258,28 @@ describe('5. inset', () => {
     expect(doc.shadow.list.$value[0].inset).toBe(true);
     expect(first(shadowDoc({ inset: true })).value.inset).toBe(true);
     expect(first(shadowDoc()).value.inset).toBe(false);
+  });
+});
+
+describe('5b. a parsed shadow goes back with the fields it had', () => {
+  test('`inset: false` is kept and a missing `spread` is not added', () => {
+    const noSpread = { color: srgb(0, 0, 0), offsetX: px(0), offsetY: px(1), blur: px(2) };
+    const full = { ...noSpread, spread: px(0) };
+    const doc = {
+      s: {
+        $type: 'shadow',
+        outset: { $value: { ...full, inset: false } },
+        tight: { $value: noSpread },
+        list: { $value: [{ ...noSpread, inset: false }, full] },
+      },
+    };
+
+    expect(rt(doc)).toEqual(doc);
+    expect(parseDtcg(doc as DtcgDocument).map(t => t.value.constructor.name)).toEqual([
+      'BoxShadow',
+      'BoxShadow',
+      'BoxShadowList',
+    ]);
   });
 });
 
@@ -364,7 +391,7 @@ describe('9. string values under structured types', () => {
       e: { $type: 'shadow', $value: 'none' },
       f: { $type: 'cubicBezier', $value: 'steps(4)' },
       g: { $type: 'color', $value: 'currentColor' },
-      h: { $type: 'transition', $value: ['{a}'] },
+      h: { $type: 'transition', $value: ['none'] },
       i: { $type: 'dimension', $value: 16 },
     } as DtcgDocument);
 
@@ -376,7 +403,7 @@ describe('9. string values under structured types', () => {
       'none',
       'steps(4)',
       'currentColor',
-      ['{a}'],
+      ['none'],
       16,
     ]);
   });
@@ -458,6 +485,19 @@ describe('10. $type follows the value', () => {
     expect(token.value).toBeInstanceOf(Transition);
     expect(token.type).toBe('motion');
     expect(token.extensions).toBeUndefined();
+  });
+
+  test('a document parsed with `mapTypes: false` goes back with nothing recorded', () => {
+    const doc = {
+      ease: { $type: 'cubicBezier', $value: [0, 0, 1, 1] },
+      sans: { $type: 'fontFamily', $value: 'Inter' },
+      bold: { $type: 'fontWeight', $value: 700 },
+    };
+    const tokens = parseDtcg(doc as DtcgDocument, { mapTypes: false });
+
+    expect(tokens.map(t => t.type)).toEqual(['cubicBezier', 'fontFamily', 'fontWeight']);
+    expect(serializeDtcg(tokens)).toEqual(doc);
+    expect(rt(doc)).toEqual(doc);
   });
 
   test('a plain composite keeps its DTCG type, and the recorded name, to stay serializable', () => {
@@ -722,12 +762,38 @@ describe('14. structure preserved through DTCG → teikn → DTCG', () => {
     };
     const tokens = parseDtcg(doc);
     expect(tokens.map(t => `${t.group}.${t.name}`)).toEqual([
-      'color.accent-$root',
+      'color.accent',
       'color.accent-light',
       'color.accent-link',
     ]);
     expect(tokens[0]!.value).toBeInstanceOf(Color);
     expect(String(resolveReferences(tokens)[2]!.value)).toBe(String(tokens[0]!.value));
+    expect(rt(doc)).toEqual(doc);
+  });
+
+  test('a `$root` token is named after its group in every generator', () => {
+    const doc = { accent: { $type: 'color', $root: { $value: srgb(1, 0, 0) } } };
+    const tokens = parseDtcg(doc);
+    const options = { version: 'test' };
+    const out = new Teikn({
+      generators: [
+        new CssVars(options),
+        new Scss(options),
+        new ScssVars({ ...options, filename: 'vars' }),
+        new JavaScript(options),
+        new Json(options),
+      ],
+    }).generateToStrings(tokens);
+
+    expect(tokens.map(({ group: g, name }) => ({ group: g, name }))).toEqual([
+      { group: undefined, name: 'accent' },
+    ]);
+    expect(out.get('tokens.css')).toContain('--color-accent: rgb(255, 0, 0);');
+    expect(out.get('tokens.scss')).toContain("'color-accent': rgb(255, 0, 0)");
+    expect(out.get('vars.scss')).toContain('$color-accent: rgb(255, 0, 0);');
+    expect(out.get('tokens.mjs')).toContain("colorAccent: 'rgb(255, 0, 0)'");
+    expect(Object.keys(JSON.parse(out.get('tokens.json')!))).toEqual(['colorAccent']);
+    expect([...out.values()].join('\n')).not.toMatch(/accent\W*root/i);
     expect(rt(doc)).toEqual(doc);
   });
 });

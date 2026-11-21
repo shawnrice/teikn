@@ -6,10 +6,12 @@ import type { Token } from '../Token.js';
 /**
  * Symbol key on a parsed token: its path in the document, and the token key it
  * had when parsed. The path is only trusted while that key is unchanged.
+ * `type` is the type name the token's `$type` was read as, when that is where
+ * its type came from.
  */
 export const sourceKey: unique symbol = Symbol.for('teikn.dtcg.source');
 
-export type DtcgSource = { path: string[]; key: string };
+export type DtcgSource = { path: string[]; key: string; type?: string };
 
 /** A token carrying the `$extensions` teikn does not itself understand. */
 export type TokenWithExtensions = Token & {
@@ -27,3 +29,13 @@ export type WithGroupMeta = { [groupMetaKey]?: Map<string, DtcgGroupMeta> };
 
 /** `$extensions` key under which the original teikn type name is recorded. */
 export const teiknExtension = 'teikn';
+
+/**
+ * A token's path without `$root`, which marks a group's own token and is not
+ * part of its name. A path that is nothing else is kept.
+ */
+export const namedPath = (path: string[]): string[] => {
+  const named = path.filter(segment => segment !== '$root');
+
+  return named.length > 0 ? named : path;
+};

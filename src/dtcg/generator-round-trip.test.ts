@@ -339,3 +339,177 @@ describe('H8: a color space Color does not model is an error naming the token', 
     },
   );
 });
+
+describe('M15: a composite teikn cannot hold is an error naming the token', () => {
+  const layer = { color: srgb, offsetX: px(0), offsetY: px(1), blur: px(2), spread: px(0) };
+  const fade = { duration: ms(200), delay: ms(0), timingFunction: [0, 0, 1, 1] };
+  const stopsOf = (position: unknown) => [
+    { color: srgb, position },
+    { color: srgb, position: 1 },
+  ];
+
+  test.each<[string, unknown, string, string]>([
+    [
+      'a border with an object stroke style',
+      { color: srgb, width: px(1), style: { dashArray: [px(2), px(4)], lineCap: 'round' } },
+      'border',
+      'has an object as its border `style`',
+    ],
+    ['a shadow list with an alias layer', [layer, '{one}'], 'shadow', 'has the alias {one}'],
+    ['a gradient with an alias stop', [...stopsOf(0), '{one}'], 'gradient', 'has the alias {one}'],
+    [
+      'a gradient list with an alias layer',
+      [stopsOf(0), '{one}'],
+      'gradient',
+      'has the alias {one}',
+    ],
+    ['a transition list with an alias layer', [fade, '{one}'], 'transition', 'has the alias {one}'],
+    [
+      'a gradient stop with an aliased position',
+      stopsOf('{one}'),
+      'gradient',
+      'has the alias {one} as a gradient stop `position`',
+    ],
+  ])('%s', (_, $value, $type, problem) => {
+    const doc = (value: unknown, mode?: unknown) =>
+      ({
+        one: { $type: 'number', $value: 0.5 },
+        group: {
+          a: { $type, $value: value, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) },
+        },
+      }) as DtcgDocument;
+
+    expect(() => parseDtcg(doc($value))).toThrow(`DTCG parse: token "group.a" ${problem}`);
+    expect(() => parseDtcg(doc('{one}', $value))).toThrow(`token "group.a" ${problem}`);
+  });
+
+  test('what teikn can hold still parses and prints in every generator', () => {
+    const tokens = parseDtcg({
+      ink: { $type: 'color', $value: srgb },
+      border: { $type: 'border', $value: { color: '{ink}', width: px(1), style: 'dashed' } },
+      shadow: { $type: 'shadow', $value: [layer, { ...layer, color: '{ink}' }] },
+      gradient: { $type: 'gradient', $value: [{ color: '{ink}', position: 0 }, ...stopsOf(0.5)] },
+    } as DtcgDocument);
+    const printed = outputs(tokens);
+
+    expect(tokens.slice(1).map(({ value }) => value.constructor.name)).toEqual([
+      'Border',
+      'BoxShadowList',
+      'LinearGradient',
+    ]);
+
+    for (const file of Object.values(printed)) {
+      expect(file).not.toContain('[object');
+    }
+  });
+});
+
+describe('M14: a typography with a font stack array is a Typography', () => {
+  const $value = {
+    fontFamily: ['Roboto', 'sans-serif'],
+    fontSize: px(42),
+    fontWeight: 700,
+    letterSpacing: px(0.1),
+    lineHeight: 1.2,
+  };
+  const doc: DtcgDocument = { type: { $type: 'typography', heading: { $value } } };
+
+  test('it parses to the class and prints the font shorthand in every generator', () => {
+    const tokens = parseDtcg(doc);
+    const printed = outputs(tokens);
+
+    expect(tokens[0]!.value).toBeInstanceOf(Typography);
+    expect(printed['tokens.css']).toContain(
+      '--typography-heading: 700 42px/1.2 Roboto, sans-serif;',
+    );
+    expect(printed['vars.scss']).toContain(
+      "$typography-heading: #{'700 42px/1.2 Roboto, sans-serif'};",
+    );
+    expect(printed['tokens.scss']).toContain('700 42px/1.2 Roboto, sans-serif');
+    expect(printed['tokens.mjs']).toContain("'700 42px/1.2 Roboto, sans-serif'");
+    expect(printed['tokens.json']).toContain('"700 42px/1.2 Roboto, sans-serif"');
+  });
+
+  test('the array survives DTCG → teikn → DTCG, modes included', () => {
+    const moded = {
+      heading: {
+        $type: 'typography',
+        $value,
+        $extensions: { mode: { compact: { ...$value, fontFamily: ['Inter', 'serif'] } } },
+      },
+    } as DtcgDocument;
+
+    expect(serializeDtcg(parseDtcg(doc))).toEqual(doc);
+    expect(parseDtcg(moded)[0]!.modes!.compact).toBeInstanceOf(Typography);
+    expect(serializeDtcg(parseDtcg(moded))).toEqual(moded);
+  });
+
+  test('a typography teikn generated reparses to the same output', () => {
+    const native = [one('typography', new Typography({ ...$value, fontSize: '42px' } as any))];
+
+    expect(outputs(reparse(serializeDtcg(native)))).toEqual(outputs(native));
+  });
+});
+
+describe('malformed dimensions, durations and empty lists are errors naming the token', () => {
+  const layer = { color: srgb, offsetX: px(0), offsetY: px(1), blur: px(2), spread: px(0) };
+
+  test.each<[string, string, unknown, string]>([
+    ['a string dimension value', 'dimension', { value: '16', unit: 'px' }, 'has the dimension'],
+    ['an upper-case unit', 'dimension', { value: 16, unit: 'PX' }, 'has the dimension'],
+    ['a time as a dimension', 'dimension', { value: 1, unit: 's' }, 'has the dimension'],
+    ['a duration in hours', 'duration', { value: 1, unit: 'h' }, 'has the duration'],
+    ['a length as a duration', 'duration', { value: 1, unit: 'px' }, 'has the duration'],
+    [
+      'a border width',
+      'border',
+      { color: srgb, width: { value: '1', unit: 'px' }, style: 'solid' },
+      'has the dimension {"value":"1","unit":"px"}',
+    ],
+    [
+      'a transition duration',
+      'transition',
+      { duration: { value: 1, unit: 'h' }, delay: ms(0), timingFunction: [0, 0, 1, 1] },
+      'has the duration {"value":1,"unit":"h"}',
+    ],
+    [
+      'a shadow length in a list',
+      'shadow',
+      [layer, { ...layer, blur: { value: 2, unit: 'zz' } }],
+      'has the dimension {"value":2,"unit":"zz"}',
+    ],
+    ['an empty shadow list', 'shadow', [], 'has an empty shadow list'],
+    ['an empty gradient', 'gradient', [], 'has an empty gradient list'],
+  ])('%s', (_, $type, $value, problem) => {
+    const doc = (value: unknown, mode?: unknown) =>
+      ({
+        one: { $type: 'number', $value: 1 },
+        group: {
+          a: { $type, $value: value, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) },
+        },
+      }) as DtcgDocument;
+
+    expect(() => parseDtcg(doc($value))).toThrow(`DTCG parse: token "group.a" ${problem}`);
+    expect(() => parseDtcg(doc('{one}', $value))).toThrow(`token "group.a" ${problem}`);
+  });
+
+  test('every unit teikn holds still parses, and prints in every generator', () => {
+    const tokens = parseDtcg({
+      em: { $type: 'dimension', $value: { value: 1.5, unit: 'em' } },
+      percent: { $type: 'dimension', $value: { value: 50, unit: '%' } },
+      seconds: { $type: 'duration', $value: { value: 0.2, unit: 's' } },
+    } as DtcgDocument);
+    const printed = outputs(tokens);
+    // Not a declared dimension field, so its shape decides nothing.
+    const loose = { $type: 'grid', $value: { gap: { value: 'auto', unit: 'tracks' } } };
+
+    expect(parseDtcg({ loose } as DtcgDocument)[0]!.value).toEqual(loose.$value);
+
+    expect(tokens.map(({ value }) => String(value))).toEqual(['1.5em', '50%', '0.2s']);
+    expect(printed['tokens.css']).toContain('--dimension-em: 1.5em;');
+    expect(printed['vars.scss']).toContain('$dimension-percent: 50%;');
+    expect(printed['tokens.mjs']).toContain("durationSeconds: '0.2s'");
+    expect(printed['tokens.json']).toContain('"1.5em"');
+    expect(printed['tokens.scss']).toContain("'duration-seconds': 0.2s");
+  });
+});

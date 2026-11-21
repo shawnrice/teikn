@@ -383,4 +383,40 @@ describe('parseDtcg', () => {
     expect(resolved[1]!.value).toBeInstanceOf(Color);
     expect(String(resolved[1]!.value)).toBe(String(resolved[0]!.value));
   });
+
+  test('two paths that join to the same token key are refused (R4)', () => {
+    const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+    const doc: DtcgDocument = {
+      color: {
+        $type: 'color',
+        'brand-primary': { $value: red },
+        brand: { primary: { $value: red } },
+        link: { $value: '{color.brand-primary}' },
+      },
+    };
+
+    expect(() => parseDtcg(doc)).toThrow(
+      /"color\.brand-primary" and "color\.brand\.primary" both become the token "color\.brand-primary"/,
+    );
+    expect(parseDtcg(doc, { separator: '/' }).map(t => t.name)).toEqual([
+      'brand-primary',
+      'brand/primary',
+      'link',
+    ]);
+  });
+
+  test('a `$ref` inside a mode value is refused like one inside `$value`', () => {
+    const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+    const doc = {
+      color: {
+        $type: 'color',
+        a: { $value: red },
+        b: { $value: red, $extensions: { mode: { dark: { $ref: '#/color/a/$value' } } } },
+      },
+    } as unknown as DtcgDocument;
+
+    expect(() => parseDtcg(doc)).toThrow(
+      /`\$ref` inside a value is not supported \(at "color\.b"\)/,
+    );
+  });
 });

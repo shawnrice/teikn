@@ -123,7 +123,7 @@ describe('arrays of first-class values', () => {
   });
 
   test('dashArray inside a border composite', () => {
-    const doc = stable([
+    const doc = serializeDtcg([
       {
         name: 'b',
         type: 'border',
@@ -133,11 +133,10 @@ describe('arrays of first-class values', () => {
           style: { dashArray: [new Dimension(2, 'px'), new Dimension(4, 'px')], lineCap: 'round' },
         },
       },
-    ] as any);
+    ] as any) as any;
     expect(doc.b.$value.style).toEqual({ dashArray: [px(2), px(4)], lineCap: 'round' });
-
-    const [back] = parseDtcg(doc) as any[];
-    expect(back.value.style.dashArray[1]).toBeInstanceOf(Dimension);
+    // No generator can print the dash pattern, so it is not read back.
+    expect(() => parseDtcg(doc)).toThrow('token "b" has an object as its border `style`');
   });
 });
 

@@ -280,4 +280,13 @@ describe('serializeDtcg', () => {
     expect(sm.$value.color).toBe('{shadow-color}');
     expect(sm.$value.offsetY).toEqual({ value: 1, unit: 'px' });
   });
+
+  test('an empty separator is refused when names are split into groups', () => {
+    const tokens: Token[] = [{ name: 'primary', group: 'color', value: 1, type: 'number' }];
+
+    expect(() => serializeDtcg(tokens, { separator: '' })).toThrow(/`separator` must not be empty/);
+    expect(serializeDtcg(tokens, { separator: '', hierarchical: false })).toHaveProperty(
+      'colorprimary',
+    );
+  });
 });

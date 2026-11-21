@@ -1,10 +1,10 @@
 import { tokenKey } from '../token-keys.js';
 import type { Token } from '../Token.js';
 import type { TokenWithExtensions, WithGroupMeta } from './meta.js';
-import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
+import { groupMetaKey, namedPath, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgToken } from './types.js';
 import type { DtcgRefMap } from './values.js';
-import { dtcgTypeToTeikn, mapAliases, teiknToDtcg } from './values.js';
+import { dtcgTypeToTeikn, mapAliases, readsAsClass, teiknToDtcg } from './values.js';
 
 export type SerializeOptions = {
   /** Separator used in token names to reconstruct groups. Default: '.' */
@@ -166,24 +166,31 @@ const tokenToDtcg = (
     result.$description = token.usage;
   }
 
-  // Recorded whenever parsing the emitted `$type` would not give the name back.
+  // Recorded whenever parsing the emitted `$type` would not give the name back
+  // — unless the name is that `$type`, and is what this token's was parsed as.
+  const unmapped = token.type === type && token[sourceKey]?.type === type;
   const ownType =
     token.type !== 'unknown' &&
-    token.type !== type &&
-    (type === undefined || token.type !== dtcgTypeToTeikn(type))
+    (type === undefined || (token.type !== dtcgTypeToTeikn(type) && !unmapped))
       ? token.type
       : undefined;
   const previous = token.extensions?.[teiknExtension];
   const modes = Object.entries(token.modes ?? {});
+  // ponytail: one record per token, so all its modes are read back plain too;
+  // a per-mode record if a token ever mixes plain and first-class composites.
+  const plain = [token.value, ...modes.map(([, val]) => val)].some(val =>
+    readsAsClass(val, token.type),
+  );
 
   const extensions = {
     ...token.extensions,
-    ...(ownType || ownName
+    ...(ownType || ownName || plain
       ? {
           [teiknExtension]: {
             ...(isObject(previous) ? previous : {}),
             ...ownName,
             ...(ownType ? { type: ownType } : {}),
+            ...(plain ? { plain: true } : {}),
           },
         }
       : {}),
@@ -255,7 +262,7 @@ const unspelled = (
   token: TokenWithExtensions,
   path: string[],
 ): Pick<Token, 'name' | 'group'> | undefined => {
-  const [head, ...rest] = path;
+  const [head, ...rest] = namedPath(path);
   const group = token.group || undefined;
   const spelled = rest.length > 0 ? head === group : group === undefined && head === token.name;
 
@@ -269,6 +276,14 @@ const unspelled = (
 export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): DtcgDocument => {
   const separator = options?.separator ?? '.';
   const hierarchical = options?.hierarchical ?? true;
+
+  if (hierarchical && separator === '') {
+    throw new Error(
+      'DTCG serialization: `separator` must not be empty when `hierarchical` is true — an empty ' +
+        'separator splits every name into single characters. Pass the separator the names use, ' +
+        'or `hierarchical: false` to join group and name without one.',
+    );
+  }
 
   // A token's group is part of its path, so same-named tokens in different
   // groups (`line-height.tight`, `letter-spacing.tight`) do not collide.

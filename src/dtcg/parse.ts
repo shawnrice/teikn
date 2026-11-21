@@ -2,7 +2,7 @@ import { tokenKey } from '../token-keys.js';
 import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import type { DtcgGroupMeta, TokenWithExtensions } from './meta.js';
-import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
+import { groupMetaKey, namedPath, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgGroup, DtcgToken } from './types.js';
 import {
   dtcgTypeToTeikn,
@@ -180,14 +180,28 @@ const recordedName = (extensions: unknown): Pick<Token, 'name' | 'group'> | unde
   return typeof own.group === 'string' ? { group: own.group, name: own.name } : { name: own.name };
 };
 
-// `$extensions` without the recorded group and name, which the token now holds.
+// Whether `serializeDtcg` recorded the token's value as a plain composite.
+const recordedPlain = (extensions: unknown): boolean => {
+  const own = isObject(extensions) ? extensions[teiknExtension] : undefined;
+
+  return isObject(own) && own.plain === true;
+};
+
+// `$extensions` without the recorded group, name and plain-composite mark,
+// which the token now holds.
 const withoutRecordedName = (extensions: unknown): unknown => {
-  if (!isObject(extensions) || recordedName(extensions) === undefined) {
+  const named = recordedName(extensions) !== undefined;
+  const plain = recordedPlain(extensions);
+
+  if (!isObject(extensions) || !(named || plain)) {
     return extensions;
   }
 
   const { [teiknExtension]: own, ...others } = extensions;
-  const { name: _name, group: _group, ...ownRest } = own as Record<string, unknown>;
+  const dropped = new Set([...(named ? ['name', 'group'] : []), ...(plain ? ['plain'] : [])]);
+  const ownRest = Object.fromEntries(
+    Object.entries(own as Record<string, unknown>).filter(([key]) => !dropped.has(key)),
+  );
 
   return Object.keys(ownRest).length > 0 ? { ...others, [teiknExtension]: ownRest } : others;
 };
@@ -241,11 +255,34 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
 
   // The top-level group is the token's `group` and the rest of the path its
   // `name`, so the token key is `group.name` with no further dots.
-  const naming = ([head, ...rest]: string[]): Pick<Token, 'name' | 'group'> =>
-    rest.length > 0 ? { group: head!, name: rest.join(separator) } : { name: head! };
+  const naming = (path: string[]): Pick<Token, 'name' | 'group'> => {
+    const [head, ...rest] = namedPath(path);
+
+    return rest.length > 0 ? { group: head!, name: rest.join(separator) } : { name: head! };
+  };
 
   const nameOf = ({ node, path }: Entry): Pick<Token, 'name' | 'group'> =>
     recordedName(node.$extensions) ?? naming(path);
+
+  // Two paths that join to one key are one token to everything downstream, and
+  // an alias to either would come back pointing at the other.
+  const taken = new Map<string, string>();
+
+  for (const entry of entries) {
+    const key = tokenKey(nameOf(entry));
+    const path = entry.path.join('.');
+    const other = taken.get(key);
+
+    if (other !== undefined) {
+      throw new Error(
+        `DTCG parse: "${other}" and "${path}" both become the token "${key}". Path segments ` +
+          `below the top-level group are joined with ${JSON.stringify(separator)}; rename one ` +
+          `of the two, or pass a \`separator\` that does not occur in the names.`,
+      );
+    }
+
+    taken.set(key, path);
+  }
 
   // Alias paths (always dotted in DTCG) are rewritten to the key of the token
   // they point at, or they would dangle.
@@ -259,15 +296,16 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
   const tokens = entries.map((entry): Token => {
     const { node, path } = entry;
 
-    if (hasRef(node.$value)) {
-      throw unsupported('a `$ref` inside a value', path);
-    }
-
     const dtcgType = resolveType(entry, byPath);
     const recorded = recordedType(node.$extensions);
     const recordedDtcgType = recorded === undefined ? undefined : namedDtcgType(recorded);
+    const plain = recordedPlain(node.$extensions);
     // A token emitted with no `$type` still converts by its recorded teikn type.
     const toValue = (value: unknown): TokenValue | CompositeValue => {
+      if (hasRef(value)) {
+        throw unsupported('a `$ref` inside a value', path);
+      }
+
       const valueType = dtcgType ?? recordedDtcgType ?? 'unknown';
       const problem = unreadableDtcg(value, valueType);
 
@@ -275,7 +313,7 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
         throw new Error(`DTCG parse: token "${path.join('.')}" ${problem}`);
       }
 
-      return dtcgValueToTeikn(localize(value) as any, valueType);
+      return dtcgValueToTeikn(localize(value) as any, valueType, plain);
     };
     const value = toValue(node.$value);
 
@@ -299,7 +337,11 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
       value,
       type: teiknType ?? mappedType ?? 'unknown',
       // Where the token sits in the document, so `serializeDtcg` can put it back.
-      [sourceKey]: { path, key: tokenKey(named) },
+      [sourceKey]: {
+        path,
+        key: tokenKey(named),
+        ...(teiknType === undefined && mappedType !== undefined ? { type: mappedType } : {}),
+      },
     };
 
     const modes = parseModeExtensions(mode, toValue);
