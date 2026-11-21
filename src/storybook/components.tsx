@@ -764,7 +764,7 @@ export const SizeBox = ({ name, value }: { name: string; value: string }): El =>
 // ─── Aspect Ratio ────────────────────────────────────────────
 
 export const RatioBox = ({ name, value }: { name: string; value: string }): El => {
-  const parts = value.split('/').map(s => parseFloat(s.trim()));
+  const parts = value.split(/[/:]/).map(s => parseFloat(s.trim()));
   const w = parts[0] ?? 1;
   const h = parts[1] ?? 1;
   const boxW = 120;

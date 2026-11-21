@@ -727,4 +727,58 @@ describe('Html: previews for values that are not a single first-class instance',
     expect(html).toContain('<div class="shadow-box" style="box-shadow:0 2px 4px 0 #000"></div>');
     expect(html).toContain('<div class="shadow-value">0 2px 4px 0 #000</div>');
   });
+
+  test('rem and em breakpoints are scaled as 16px each', () => {
+    const html = generate([
+      { name: 'px', type: 'breakpoint', value: '768px' },
+      { name: 'rem', type: 'breakpoint', value: '48rem' },
+      { name: 'em', type: 'breakpoint', value: '64em' },
+    ]);
+
+    expect(all({ html, re: /class="breakpoint-bar" style="([^"]*)"/g })).toEqual([
+      'width:60%',
+      'width:60%',
+      'width:80%',
+    ]);
+  });
+
+  test('z-index tokens show their mode values', () => {
+    const html = generate([
+      { name: 'modal', type: 'z-index', value: 100 },
+      { name: 'toast', type: 'z-index', value: 200, modes: { dark: 300 } },
+    ]);
+
+    expect(all({ html, re: /class="mode-badge">([^<]*)</g })).toEqual(['dark: 300']);
+  });
+
+  test('string easings outside the 0–1 range, and non-bezier ones, get a card', () => {
+    const html = generate([
+      { name: 'back', type: 'easing', value: 'cubic-bezier(0.68, -0.55, 0.265, 1.55)' },
+      { name: 'steps', type: 'easing', value: 'steps(4, end)' },
+    ]);
+
+    expect(all({ html, re: /class="timing-value">([^<]*)</g })).toEqual([
+      'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+      'steps(4, end)',
+    ]);
+    expect(all({ html, re: /animation-timing-function:([^"]*)"/g })).toEqual([
+      'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+      'steps(4, end)',
+    ]);
+    // Only the bezier has a curve to draw.
+    expect(html.match(/<svg/g)).toHaveLength(1);
+    expect(html).toContain('-0.55');
+  });
+
+  test("an aspect ratio written '16:9' draws the same box as '16/9'", () => {
+    const html = generate([
+      { name: 'slash', type: 'aspect-ratio', value: '16/9' },
+      { name: 'colon', type: 'aspect-ratio', value: '16:9' },
+    ]);
+
+    expect(all({ html, re: /class="ratio-box" style="([^"]*)"/g })).toEqual([
+      'width:120px;height:68px',
+      'width:120px;height:68px',
+    ]);
+  });
 });

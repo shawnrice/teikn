@@ -754,4 +754,10 @@ describe('Storybook: emitted stories render and type-check', () => {
     expect(stories.get('Opacity')).toContain('opacity:50%"');
     expect(stories.get('Opacity')).not.toContain('NaN');
   });
+
+  test("an aspect ratio written '16:9' draws the same box as '16/9'", async () => {
+    const stories = await renderStories(group('aspect-ratio', { slash: '16/9', colon: '16:9' }));
+
+    expect(stories.get('AspectRatio')!.match(/width:120px;height:68px/g)).toHaveLength(2);
+  });
 });
