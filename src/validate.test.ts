@@ -539,3 +539,34 @@ describe('a token name that is not a string', () => {
     );
   });
 });
+
+describe('a number that is not finite', () => {
+  test.each([NaN, Infinity, -Infinity])('%p is a warning naming the token', value => {
+    const result = validate([{ name: 'a', type: 'z', value }]);
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([
+      {
+        severity: 'warning',
+        token: 'a',
+        message: `Value is ${value}, which CSS, Sass and JSON cannot represent`,
+      },
+    ]);
+  });
+
+  test('in a mode and in a composite field', () => {
+    const messages = validate([
+      { name: 'a', type: 'z', value: 1, modes: { dark: NaN } },
+      { name: 'b', type: 'thing', value: { ratio: Infinity } },
+    ]).issues.map(i => `${i.token}: ${i.message}`);
+
+    expect(messages).toEqual([
+      'a: [mode "dark"] Value is NaN, which CSS, Sass and JSON cannot represent',
+      'b: Field "ratio" is Infinity, which CSS, Sass and JSON cannot represent',
+    ]);
+  });
+
+  test('a finite number is not reported', () => {
+    expect(validate([{ name: 'a', type: 'z', value: 1e21 }]).issues).toEqual([]);
+  });
+});

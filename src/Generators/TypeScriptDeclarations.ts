@@ -41,6 +41,11 @@ const toTypeAnnotation = (value: unknown, loose: boolean): string => {
     return quoteString(value);
   }
 
+  // `NaN` and `Infinity` are values, not types.
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return 'number';
+  }
+
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value);
   }

@@ -185,3 +185,20 @@ describe('a token type that would end the JSDoc comment', () => {
     expect(new Generator(testOpts).generate(set)).toContain(expected);
   });
 });
+
+describe('a number with no literal type', () => {
+  test.each([NaN, Infinity, -Infinity])('%p is declared as number', value => {
+    const set: Token[] = [{ name: 'a', type: 'z', value, modes: { dark: value } }];
+    const out = new Generator(testOpts).generate(set);
+
+    expect(out).toContain('  readonly a: number;');
+    expect(out).toContain('    readonly a?: number;');
+    expect(out).not.toContain(String(value));
+  });
+
+  test('a finite number keeps its literal type', () => {
+    const set: Token[] = [{ name: 'a', type: 'z', value: -1.5 }];
+
+    expect(new Generator(testOpts).generate(set)).toContain('  readonly a: -1.5;');
+  });
+});

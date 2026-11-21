@@ -157,6 +157,16 @@ const validateValue = (
       return;
     }
 
+    if (typeof fieldValue === 'number' && !Number.isFinite(fieldValue)) {
+      issue(
+        'warning',
+        token.name,
+        `${label}${field ? `Field "${field}"` : 'Value'} is ${fieldValue}, which CSS, Sass and JSON cannot represent`,
+      );
+
+      return;
+    }
+
     if (Array.isArray(fieldValue)) {
       fieldValue.forEach(item => checkRefs(field, item));
 
