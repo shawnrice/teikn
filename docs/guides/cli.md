@@ -29,3 +29,7 @@ teikn list plugins
 
 Generator and plugin names in `--generators` / `--plugins` match the class names documented in
 [Generators](../api/generators.md) and [Plugins](../api/plugins.md).
+
+`--outDir`, `--generators` and `--plugins` apply to a token-file run. With a config file, set them
+in the config; passing them exits with an error, as does `--config` beside a token path, a flag
+given twice, or an extra argument.

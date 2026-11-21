@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 const packagePath = path.resolve(__dirname, '../package.json');
 const { version } = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
-import type { Plugin } from './Plugins/Plugin.js';
+import type { AuditIssue, Plugin } from './Plugins/Plugin.js';
 import { Teikn } from './Teikn.js';
 import { validate } from './validate.js';
 
@@ -36,14 +36,23 @@ const processArgv = () => {
   const command = positional[0] ?? '';
   const args = [...positional.slice(1), ...flags];
 
-  return { caller, command, args, flags };
+  return { caller, command, args, flags, positional: positional.slice(1) };
 };
 
-const { caller, command, args, flags } = processArgv();
+const { caller, command, args, flags, positional } = processArgv();
 
-for (const flag of flags) {
+const flagName = (flag: string) => (flag.split('=')[0] ?? '').toLowerCase();
+
+const givenFlags = (names: string[]) => flags.filter(flag => names.includes(flagName(flag)));
+
+for (const [i, flag] of flags.entries()) {
   const [name = ''] = flag.split('=');
   const takesValue = VALUE_FLAGS.has(name.toLowerCase());
+
+  if (takesValue && flags.findIndex(other => flagName(other) === flagName(flag)) !== i) {
+    console.error(`${name} was given more than once`);
+    process.exit(2);
+  }
 
   if (takesValue && !flag.includes('=')) {
     console.error(`${name} needs a value: ${name}=<value>`);
@@ -107,6 +116,8 @@ const list = (type = '') => {
       console.log('Available Plugins:');
       console.log(
         Object.keys(Teikn.plugins)
+          // Teikn rejects it: type prefixing is built in.
+          .filter(x => x !== 'PrefixTypePlugin')
           .map(x => `  * ${x}`)
           .join(EOL),
       );
@@ -130,14 +141,20 @@ const validateTokens = async () => {
   }
 
   try {
-    const mod = await import(tokenPath);
+    const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
+    const themes = extractThemes(mod);
 
     banner();
     console.log(`Validating tokens from ${tokenPath}...`);
     console.log();
 
     const result = validate(tokens);
+
+    // Themes become modes inside Teikn, so run its checks to cover the overrides.
+    if (result.valid && themes.length > 0) {
+      new Teikn({ generators: [], themes }).generateToStrings(tokens);
+    }
 
     if (result.issues.length === 0) {
       console.log('No issues found. All tokens are valid.');
@@ -161,7 +178,7 @@ const validateTokens = async () => {
 
     process.exit(result.valid ? 0 : 1);
   } catch (error) {
-    console.error('Error loading tokens:', error);
+    console.error('Error validating tokens:', error);
     process.exit(1);
   }
 };
@@ -217,10 +234,11 @@ const loadModuleFromPath = async (tokenPath: string) => {
 };
 
 const extractTokens = (mod: any) => {
-  const input = mod.default || mod;
-  const tokens = Array.isArray(input) ? input : (input.tokens ?? input.default);
+  const tokens = [mod?.default, mod?.default?.tokens, mod?.default?.default, mod, mod?.tokens].find(
+    Array.isArray,
+  );
 
-  if (!tokens || !Array.isArray(tokens)) {
+  if (!tokens) {
     console.error(
       'Could not find tokens in module. Export an array of tokens as the default export, ' +
         'or as a named `tokens` export.',
@@ -308,8 +326,17 @@ const createPlugin = (P: unknown): Plugin => {
   return new PluginClass({});
 };
 
+const logAuditIssues = (issues: AuditIssue[]) => {
+  const severityPrefix: Record<string, string> = { error: 'ERROR', warning: 'WARN', info: 'INFO' };
+
+  for (const issue of issues) {
+    console.warn(`[${severityPrefix[issue.severity]}] ${issue.token}: ${issue.message}`);
+  }
+};
+
 const dryRun = (writer: Teikn, tokens: any) => {
   const files = writer.generateToStrings(tokens);
+  logAuditIssues(writer.audit(tokens));
   console.log();
   console.log('[teikn] Dry run — no files written');
 
@@ -355,11 +382,7 @@ const startWatch = (inputPath: string) => {
 };
 
 const logTransformResult = (result: Awaited<ReturnType<Teikn['transform']>>) => {
-  const severityPrefix: Record<string, string> = { error: 'ERROR', warning: 'WARN', info: 'INFO' };
-
-  for (const issue of result.auditIssues) {
-    console.warn(`[${severityPrefix[issue.severity]}] ${issue.token}: ${issue.message}`);
-  }
+  logAuditIssues(result.auditIssues);
 
   for (const file of result.files) {
     console.log(`Wrote ${file.path}`);
@@ -514,9 +537,21 @@ const main = async () => {
     process.exit(0);
   }
 
+  const extra = positional.slice(command === 'list' || command === 'validate' ? 1 : 0);
+
+  if (extra.length > 0) {
+    console.error(`Unexpected argument: ${extra.join(' ')}`);
+    process.exit(2);
+  }
+
   if (Object.hasOwn(commands, command)) {
     commands[command as keyof typeof commands](...args);
   } else if (command && fs.existsSync(command) && isSupportedFile(command)) {
+    if (givenFlags(['--config']).length > 0) {
+      console.error('--config cannot be combined with a token path; pass one or the other.');
+      process.exit(2);
+    }
+
     await generateTokens();
   } else if (command) {
     console.error(`File not found or unsupported extension: ${command}`);
@@ -524,6 +559,14 @@ const main = async () => {
     process.exit(1);
   } else {
     const configPath = resolveConfigPath();
+
+    const ignored = givenFlags(['--outdir', '--generators', '--plugins']);
+
+    if (configPath && ignored.length > 0) {
+      const names = ignored.map(flag => flag.split('=')[0]).join(', ');
+      console.error(`${names} cannot be combined with a config file; set it in ${configPath}.`);
+      process.exit(2);
+    }
 
     if (configPath) {
       await runFromConfig(configPath);
