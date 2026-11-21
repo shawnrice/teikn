@@ -261,6 +261,28 @@ describe('5. inset', () => {
   });
 });
 
+describe('5b. a parsed shadow goes back with the fields it had', () => {
+  test('`inset: false` is kept and a missing `spread` is not added', () => {
+    const noSpread = { color: srgb(0, 0, 0), offsetX: px(0), offsetY: px(1), blur: px(2) };
+    const full = { ...noSpread, spread: px(0) };
+    const doc = {
+      s: {
+        $type: 'shadow',
+        outset: { $value: { ...full, inset: false } },
+        tight: { $value: noSpread },
+        list: { $value: [{ ...noSpread, inset: false }, full] },
+      },
+    };
+
+    expect(rt(doc)).toEqual(doc);
+    expect(parseDtcg(doc as DtcgDocument).map(t => t.value.constructor.name)).toEqual([
+      'BoxShadow',
+      'BoxShadow',
+      'BoxShadowList',
+    ]);
+  });
+});
+
 describe('6. units DTCG cannot express', () => {
   test('an em shadow throws instead of being relabeled px', () => {
     expect(() => serializeDtcg(group('shadow', { s: new BoxShadow('0 0.5em 1em #000') }))).toThrow(

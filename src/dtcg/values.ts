@@ -314,6 +314,10 @@ const fieldColorToTeikn = (c: unknown): Color | string | null => {
   return color instanceof Color ? color : null;
 };
 
+// The fields a BoxShadow's DTCG layer was parsed with, so a `spread` the
+// document left out and an `inset: false` it spelled out go back as they were.
+const shadowFields = new WeakMap<BoxShadow, ReadonlySet<string>>();
+
 // BoxShadow offsets are plain numbers sharing one unit, so a layer with an
 // aliased length, an aliased layer, or an unrepresentable color yields null and
 // the caller keeps the raw DTCG value instead of corrupting it.
@@ -343,8 +347,7 @@ const shadowToTeikn = (value: unknown): BoxShadow | null => {
   }
 
   const unit = [...units][0] ?? (lengths as ShadowLength[]).find(l => l.unit !== null)?.unit;
-
-  return new BoxShadow({
+  const shadow = new BoxShadow({
     offsetX: offsetX!.value,
     offsetY: offsetY!.value,
     blur: blur!.value,
@@ -353,6 +356,10 @@ const shadowToTeikn = (value: unknown): BoxShadow | null => {
     inset: value.inset === true,
     unit: unit ?? 'px',
   });
+
+  shadowFields.set(shadow, new Set(Object.keys(value)));
+
+  return shadow;
 };
 
 const shadowsToTeikn = (value: unknown): unknown => {
@@ -712,6 +719,7 @@ const transitionToDtcg = (t: Transition, refMap?: DtcgRefMap): Record<string, un
 
 const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<string, unknown> => {
   const { unit } = shadow;
+  const parsedWith = shadowFields.get(shadow);
 
   // DTCG `dimension` only permits px/rem. Relabeling an em shadow as px would
   // silently change its size, so refuse instead.
@@ -730,8 +738,8 @@ const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<st
     offsetX: { value: shadow.offsetX, unit },
     offsetY: { value: shadow.offsetY, unit },
     blur: { value: shadow.blur, unit },
-    spread: { value: shadow.spread, unit },
-    ...(shadow.inset ? { inset: true } : {}),
+    ...(parsedWith?.has('spread') === false ? {} : { spread: { value: shadow.spread, unit } }),
+    ...(shadow.inset || parsedWith?.has('inset') ? { inset: shadow.inset } : {}),
   };
 };
 
