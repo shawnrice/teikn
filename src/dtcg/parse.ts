@@ -261,6 +261,26 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
   const nameOf = ({ node, path }: Entry): Pick<Token, 'name' | 'group'> =>
     recordedName(node.$extensions) ?? naming(path);
 
+  // Two paths that join to one key are one token to everything downstream, and
+  // an alias to either would come back pointing at the other.
+  const taken = new Map<string, string>();
+
+  for (const entry of entries) {
+    const key = tokenKey(nameOf(entry));
+    const path = entry.path.join('.');
+    const other = taken.get(key);
+
+    if (other !== undefined) {
+      throw new Error(
+        `DTCG parse: "${other}" and "${path}" both become the token "${key}". Path segments ` +
+          `below the top-level group are joined with ${JSON.stringify(separator)}; rename one ` +
+          `of the two, or pass a \`separator\` that does not occur in the names.`,
+      );
+    }
+
+    taken.set(key, path);
+  }
+
   // Alias paths (always dotted in DTCG) are rewritten to the key of the token
   // they point at, or they would dangle.
   const localize = (value: unknown): unknown =>
