@@ -1070,17 +1070,50 @@ const wrapComposite = (fields: unknown, type: string, value: DtcgValue): unknown
 
 const shadowLengths = ['offsetX', 'offsetY', 'blur', 'spread'];
 
+// The types whose value can be a list of layers or stops.
+const listTypes: ReadonlySet<string> = new Set([
+  DtcgTypes.shadow,
+  DtcgTypes.gradient,
+  DtcgTypes.transition,
+]);
+
 /**
  * What teikn has no way to hold in a DTCG value, worded to follow the token's
  * name in an error; null when the whole value converts.
  */
 export const unreadableDtcg = (value: unknown, type: string): string | null => {
   if (Array.isArray(value)) {
+    const alias = listTypes.has(type) ? value.find(isAlias) : undefined;
+
+    if (alias !== undefined) {
+      return (
+        `has the alias ${String(alias)} inside its ${type} list. teikn's ${type} lists hold ` +
+        `concrete layers and stops, so only the whole value or a color inside it can be an ` +
+        `alias; write the entry out.`
+      );
+    }
+
     return value.map(item => unreadableDtcg(item, type)).find(problem => problem !== null) ?? null;
   }
 
   if (!isPlainObject(value)) {
     return null;
+  }
+
+  if (type === DtcgTypes.border && isPlainObject(value.style)) {
+    return (
+      `has an object as its border \`style\` (${Object.keys(value.style).join(', ')}). teikn ` +
+      `holds a border's style as a CSS keyword and has no way to print a dash pattern; use a ` +
+      `keyword such as "dashed".`
+    );
+  }
+
+  if (type === DtcgTypes.gradient && isAlias(value.position)) {
+    return (
+      `has the alias ${String(value.position)} as a gradient stop \`position\`. teikn's ` +
+      `gradients hold a stop's position as a plain number, so only a stop's color can be an ` +
+      `alias; write the position out.`
+    );
   }
 
   if (isDtcgColor(value) && Array.isArray(value.components)) {

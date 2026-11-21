@@ -339,3 +339,67 @@ describe('H8: a color space Color does not model is an error naming the token', 
     },
   );
 });
+
+describe('M15: a composite teikn cannot hold is an error naming the token', () => {
+  const layer = { color: srgb, offsetX: px(0), offsetY: px(1), blur: px(2), spread: px(0) };
+  const fade = { duration: ms(200), delay: ms(0), timingFunction: [0, 0, 1, 1] };
+  const stopsOf = (position: unknown) => [
+    { color: srgb, position },
+    { color: srgb, position: 1 },
+  ];
+
+  test.each<[string, unknown, string, string]>([
+    [
+      'a border with an object stroke style',
+      { color: srgb, width: px(1), style: { dashArray: [px(2), px(4)], lineCap: 'round' } },
+      'border',
+      'has an object as its border `style`',
+    ],
+    ['a shadow list with an alias layer', [layer, '{one}'], 'shadow', 'has the alias {one}'],
+    ['a gradient with an alias stop', [...stopsOf(0), '{one}'], 'gradient', 'has the alias {one}'],
+    [
+      'a gradient list with an alias layer',
+      [stopsOf(0), '{one}'],
+      'gradient',
+      'has the alias {one}',
+    ],
+    ['a transition list with an alias layer', [fade, '{one}'], 'transition', 'has the alias {one}'],
+    [
+      'a gradient stop with an aliased position',
+      stopsOf('{one}'),
+      'gradient',
+      'has the alias {one} as a gradient stop `position`',
+    ],
+  ])('%s', (_, $value, $type, problem) => {
+    const doc = (value: unknown, mode?: unknown) =>
+      ({
+        one: { $type: 'number', $value: 0.5 },
+        group: {
+          a: { $type, $value: value, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) },
+        },
+      }) as DtcgDocument;
+
+    expect(() => parseDtcg(doc($value))).toThrow(`DTCG parse: token "group.a" ${problem}`);
+    expect(() => parseDtcg(doc('{one}', $value))).toThrow(`token "group.a" ${problem}`);
+  });
+
+  test('what teikn can hold still parses and prints in every generator', () => {
+    const tokens = parseDtcg({
+      ink: { $type: 'color', $value: srgb },
+      border: { $type: 'border', $value: { color: '{ink}', width: px(1), style: 'dashed' } },
+      shadow: { $type: 'shadow', $value: [layer, { ...layer, color: '{ink}' }] },
+      gradient: { $type: 'gradient', $value: [{ color: '{ink}', position: 0 }, ...stopsOf(0.5)] },
+    } as DtcgDocument);
+    const printed = outputs(tokens);
+
+    expect(tokens.slice(1).map(({ value }) => value.constructor.name)).toEqual([
+      'Border',
+      'BoxShadowList',
+      'LinearGradient',
+    ]);
+
+    for (const file of Object.values(printed)) {
+      expect(file).not.toContain('[object');
+    }
+  });
+});

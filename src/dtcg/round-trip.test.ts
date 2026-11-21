@@ -462,13 +462,6 @@ const cases: Record<string, Case> = {
   'plain border, inexpressible color': {
     tokens: composite('border', { a: { ...borderFields, color: 'currentColor' } }),
   },
-  'plain border, dashArray': {
-    tokens: one('border', {
-      width: hairline,
-      color: red,
-      style: { dashArray: [new Dimension(2, 'px'), new Dimension(4, 'px')], lineCap: 'round' },
-    }),
-  },
 
   // ── plain composites of teikn-only types ──
   'teikn-only composite': {

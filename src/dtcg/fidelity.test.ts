@@ -177,15 +177,15 @@ describe('3. gradient aliases', () => {
     expect(String(tokens[1]!.value)).toContain('rgb(255, 0, 0)');
   });
 
-  test('an aliased position or whole-stop alias keeps the raw value', () => {
-    const doc = {
-      g: {
-        $type: 'gradient',
-        $value: [{ color: '{color.a}', position: '{stop.mid}' }, '{gradient.rest}'],
-      },
-    };
-    expect(first(doc).value).toEqual(doc.g.$value);
-    expect(rt(doc)).toEqual(doc);
+  test('an aliased position or whole-stop alias is refused, naming the token', () => {
+    const stop = { color: '{color.a}', position: 0 };
+
+    expect(() =>
+      parseDtcg({ g: { $type: 'gradient', $value: [{ ...stop, position: '{stop.mid}' }] } }),
+    ).toThrow('token "g" has the alias {stop.mid} as a gradient stop `position`');
+    expect(() =>
+      parseDtcg({ g: { $type: 'gradient', $value: [stop, '{gradient.rest}'] } } as DtcgDocument),
+    ).toThrow('token "g" has the alias {gradient.rest} inside its gradient list');
   });
 });
 
@@ -230,12 +230,12 @@ describe('4. shadow units and aliases', () => {
     expect(() => first(doc)).toThrow('token "s" has the alias {spacing.sm} as its shadow `blur`');
   });
 
-  test('an alias element in a shadow array keeps a plain array', () => {
+  test('an alias element in a shadow array is refused, naming the token', () => {
     const doc = { s: { $type: 'shadow', $value: ['{shadow.a}', shadowDoc().s.$value] } };
-    const { value } = first(doc);
-    expect(value[0]).toBe('{shadow.a}');
-    expect(String(value[1].blur)).toBe('1rem');
-    expect(rt(doc)).toEqual(doc);
+
+    expect(() => parseDtcg(doc as DtcgDocument)).toThrow(
+      'token "s" has the alias {shadow.a} inside its shadow list',
+    );
   });
 
   test('a shadow whose color space is unrepresentable is refused', () => {
@@ -369,7 +369,7 @@ describe('9. string values under structured types', () => {
       e: { $type: 'shadow', $value: 'none' },
       f: { $type: 'cubicBezier', $value: 'steps(4)' },
       g: { $type: 'color', $value: 'currentColor' },
-      h: { $type: 'transition', $value: ['{a}'] },
+      h: { $type: 'transition', $value: ['none'] },
       i: { $type: 'dimension', $value: 16 },
     } as DtcgDocument);
 
@@ -381,7 +381,7 @@ describe('9. string values under structured types', () => {
       'none',
       'steps(4)',
       'currentColor',
-      ['{a}'],
+      ['none'],
       16,
     ]);
   });
