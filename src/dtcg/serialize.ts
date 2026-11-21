@@ -276,6 +276,14 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
   const separator = options?.separator ?? '.';
   const hierarchical = options?.hierarchical ?? true;
 
+  if (hierarchical && separator === '') {
+    throw new Error(
+      'DTCG serialization: `separator` must not be empty when `hierarchical` is true — an empty ' +
+        'separator splits every name into single characters. Pass the separator the names use, ' +
+        'or `hierarchical: false` to join group and name without one.',
+    );
+  }
+
   // A token's group is part of its path, so same-named tokens in different
   // groups (`line-height.tight`, `letter-spacing.tight`) do not collide.
   const keyOf = (token: Token): string =>
