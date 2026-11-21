@@ -523,3 +523,19 @@ describe('a mode with no value', () => {
     );
   });
 });
+
+describe('a token name that is not a string', () => {
+  const set = [{ name: 500, type: 'spacing', value: '4px' }] as unknown as Token[];
+
+  test('is an error, not a TypeError', () => {
+    expect(validate(set).issues).toEqual([
+      { severity: 'error', token: '500', message: 'Token name must be a string, got number' },
+    ]);
+  });
+
+  test('Teikn reports it through validation', () => {
+    expect(() => new Teikn({ generators: [new Json()] }).generateToStrings(set)).toThrow(
+      'Token name must be a string, got number',
+    );
+  });
+});

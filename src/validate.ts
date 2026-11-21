@@ -271,6 +271,11 @@ export const validate = (tokens: Token[]): ValidationResult => {
       issue('error', label, 'Missing required field: type');
     }
 
+    if (token.name && typeof token.name !== 'string') {
+      issue('error', String(label), `Token name must be a string, got ${typeof token.name}`);
+      continue;
+    }
+
     if (token.name?.includes('.')) {
       issue(
         'error',
