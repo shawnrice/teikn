@@ -386,6 +386,25 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
 
       types.set(name, type);
     }
+
+    // A group accessor is keyed by short name, which a name-changing plugin can
+    // make the same for two tokens of one type.
+    for (const { type, entries } of groups ? this.tokenGroups(transformed) : []) {
+      const short = new Map<string, string>();
+
+      for (const { shortName, token } of entries) {
+        const prior = short.get(shortName);
+
+        if (prior !== undefined) {
+          throw new Error(
+            `Generator \`${this.constructor.name}\`: tokens \`${prior}\` and \`${token.name}\` are both ` +
+              `\`${shortName}\` in the ${JSON.stringify(type)} group accessor. Rename one of them.`,
+          );
+        }
+
+        short.set(shortName, token.name);
+      }
+    }
   }
 
   /**

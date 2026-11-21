@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { dp, group, scale, theme, tokens } from '../builders.js';
-import { ColorTransformPlugin } from '../Plugins/index.js';
+import { ColorTransformPlugin, StripTypePrefixPlugin } from '../Plugins/index.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
@@ -12,6 +12,7 @@ import { JavaScript } from './JavaScript.js';
 import { Json } from './Json.js';
 import { Scss } from './Scss.js';
 import { ScssVars } from './ScssVars.js';
+import { TypeScriptDeclarations } from './TypeScriptDeclarations.js';
 import { cssValue } from './value-serializers.js';
 
 const generators = () => [
@@ -118,5 +119,33 @@ describe('emitted-name collisions throw', () => {
 describe('plain border composite', () => {
   test('keeps a zero width', () => {
     expect(cssValue({ width: 0, style: 'solid', color: 'red' })).toBe('0 solid red');
+  });
+});
+
+describe('group accessors reject two tokens with one short name', () => {
+  // StripTypePrefixPlugin leaves `size` and `font-size`; the accessor strips
+  // the type again, so both would be `font('size')`.
+  const set = group('font', { size: '16px', 'font-size': '99px' });
+
+  test.each([
+    ['JavaScript', () => new JavaScript({ groups: true })],
+    ['TypeScriptDeclarations', () => new TypeScriptDeclarations({ groups: true })],
+    ['Scss', () => new Scss({ groups: true })],
+    ['ScssVars', () => new ScssVars({ groups: true })],
+  ])('%s', (_name, make) => {
+    const teikn = new Teikn({ generators: [make()], plugins: [new StripTypePrefixPlugin()] });
+
+    expect(() => teikn.generateToStrings(set)).toThrow(
+      /tokens `size` and `font-size` are both `size` in the "font" group accessor/,
+    );
+  });
+
+  test('without the plugin the short names differ and both resolve', () => {
+    const out = new Teikn({ generators: [new JavaScript({ groups: true })] })
+      .generateToStrings(set)
+      .get('tokens.mjs')!;
+
+    expect(out).toContain('size: tokens.fontSize,');
+    expect(out).toContain("'font-size': tokens.fontFontSize,");
   });
 });
