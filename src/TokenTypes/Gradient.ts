@@ -19,13 +19,39 @@ const toStopColor = (value: Color | string): Color | string =>
 
 // ─── Helpers ──────────────────────────────────────────────────
 
-// Stops are frozen so a gradient instance can't be mutated through `stops`.
-const makeStop = (color: Color | string, position?: string): GradientStop =>
-  Object.freeze(
-    position === undefined || position === ''
-      ? { color: toStopColor(color) }
-      : { color: toStopColor(color), position },
+const numberSrc = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?';
+
+// Every CSS `<length>` unit, so a typo (`5foo`) is not read as a length.
+const lengthUnitSrc =
+  'r?em|r?ex|r?cap|r?ch|r?ic|r?lh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc|px';
+
+// A stop position: a length/percentage, or a unitless zero.
+const positionRe = new RegExp(`^(?:${numberSrc}(?:${lengthUnitSrc}|%)|[+-]?0*\\.?0+)$`, 'i');
+
+// One or two lengths/percentages, or a `{ref}` that resolves to one.
+const assertPosition = (position: unknown): void => {
+  const words = String(position).trim().split(/\s+/);
+
+  if (isRefString(position) || (words.length <= 2 && words.every(w => positionRe.test(w)))) {
+    return;
+  }
+
+  throw new Error(
+    `Invalid gradient stop position: ${JSON.stringify(position)} — expected one or two ` +
+      `lengths or percentages (calc() is not supported)`,
   );
+};
+
+// Stops are frozen so a gradient instance can't be mutated through `stops`.
+const makeStop = (color: Color | string, position?: string): GradientStop => {
+  if (position === undefined || position === null || position === '') {
+    return Object.freeze({ color: toStopColor(color) });
+  }
+
+  assertPosition(position);
+
+  return Object.freeze({ color: toStopColor(color), position });
+};
 
 const normalizeStop = (input: StopInput): GradientStop => {
   if (typeof input === 'string' || input instanceof Color) {
@@ -46,10 +72,6 @@ const freezeStops = (inputs: readonly StopInput[]): readonly GradientStop[] =>
 const splitWords = (str: string): string[] =>
   splitTopLevel(str.trim().replace(/\s+/g, ' '), ' ').filter(Boolean);
 
-const numberSrc = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)';
-
-// A stop position: a length/percentage, or a unitless zero.
-const positionRe = new RegExp(`^(?:${numberSrc}(?:[a-z]+|%)|[+-]?0*\\.?0+)$`, 'i');
 const percentRe = new RegExp(`^(${numberSrc})%$`);
 const mathFnRe = /^(calc|min|max|clamp)\(/i;
 
@@ -148,6 +170,12 @@ const parseDegrees = (str: string): number | null => {
   }
 
   const val = parseFloat(m[1]!);
+
+  // Only a zero angle may omit its unit.
+  if (!m[2] && val !== 0) {
+    throw new Error(`Invalid linear-gradient angle: "${str}" — an angle needs a unit (${str}deg)`);
+  }
+
   const unit = (m[2] || 'deg').toLowerCase();
 
   switch (unit) {
@@ -405,6 +433,13 @@ const parseRadialPrelude = (part: string): RadialPrelude | null => {
   };
 };
 
+const functionRe = /^[a-z-]+\(.*\)$/i;
+const positionWordRe = /^(?:center|top|bottom|left|right)$/i;
+
+// A radius is a non-negative length/percentage; a function (`calc()`) is kept as written.
+const isRadius = (word: string): boolean =>
+  functionRe.test(word) || (positionRe.test(word) && !(parseFloat(word) < 0));
+
 const assertRadial = ({ shape, size, position }: RadialPrelude): void => {
   if (shape !== 'circle' && shape !== 'ellipse') {
     throw new Error(`Invalid radial-gradient shape: "${shape}"`);
@@ -418,7 +453,33 @@ const assertRadial = ({ shape, size, position }: RadialPrelude): void => {
     throw new Error(`Invalid radial-gradient size: "${size}" — a circle takes a single radius`);
   }
 
-  if (typeof position !== 'string' || position.trim() === '') {
+  const radii = splitWords(size);
+  const isExtent = extentRe.test(size.trim().toLowerCase());
+
+  if (!isExtent && (radii.length > 2 || !radii.every(isRadius))) {
+    throw new Error(
+      `Invalid radial-gradient size: "${size}" — expected an extent keyword or one or two ` +
+        `non-negative lengths`,
+    );
+  }
+
+  if (!isExtent && shape === 'circle' && size.trim().endsWith('%')) {
+    throw new Error(
+      `Invalid radial-gradient size: "${size}" — a circle radius cannot be a percentage`,
+    );
+  }
+
+  if (!isExtent && shape === 'ellipse' && radii.length === 1) {
+    throw new Error(`Invalid radial-gradient size: "${size}" — an ellipse takes two radii`);
+  }
+
+  const at = typeof position === 'string' ? splitWords(position) : [];
+
+  if (
+    at.length < 1 ||
+    at.length > 4 ||
+    !at.every(w => positionWordRe.test(w) || positionRe.test(w) || functionRe.test(w))
+  ) {
     throw new Error(`Invalid radial-gradient position: "${position}"`);
   }
 };
@@ -473,8 +534,10 @@ export class RadialGradient implements RefFields {
       return;
     }
 
-    this.#shape = first.shape ?? 'ellipse';
     this.#size = first.size ?? 'farthest-corner';
+    // As in CSS, a lone radius with no shape is a circle.
+    this.#shape =
+      first.shape ?? (typeof this.#size === 'string' ? impliedShape(this.#size) : 'ellipse');
     this.#position = first.position ?? 'center';
     this.#stops = freezeStops(stops ?? []);
     assertRadial({ shape: this.#shape, size: this.#size, position: this.#position });
