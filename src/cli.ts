@@ -141,12 +141,18 @@ const validateTokens = async () => {
   try {
     const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
+    const themes = extractThemes(mod);
 
     banner();
     console.log(`Validating tokens from ${tokenPath}...`);
     console.log();
 
     const result = validate(tokens);
+
+    // Themes become modes inside Teikn, so run its checks to cover the overrides.
+    if (result.valid && themes.length > 0) {
+      new Teikn({ generators: [], themes }).generateToStrings(tokens);
+    }
 
     if (result.issues.length === 0) {
       console.log('No issues found. All tokens are valid.');
@@ -170,7 +176,7 @@ const validateTokens = async () => {
 
     process.exit(result.valid ? 0 : 1);
   } catch (error) {
-    console.error('Error loading tokens:', error);
+    console.error('Error validating tokens:', error);
     process.exit(1);
   }
 };

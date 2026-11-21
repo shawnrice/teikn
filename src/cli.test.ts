@@ -278,6 +278,20 @@ export default group('fontSize', { tiny: '8px' });
     expect(code).toBe(2);
     expect(stderr).toContain('example/raw-tokens.ts');
   });
+
+  test('validate applies the `themes` export', () => {
+    const file = write(
+      'theme-bad.ts',
+      `import { group, theme } from '${INDEX}';
+const colors = group('color', { primary: '#0066cc', surface: '#ffffff' });
+export const themes = [theme('dark', colors, { surface: '{nope}' })];
+export default colors;
+`,
+    );
+    const { stdout, stderr, code } = run('validate', file);
+    expect(code).toBe(1);
+    expect(stdout + stderr).toContain('nope');
+  });
 });
 
 // ─── Built CLI under node ────────────────────────────────────
