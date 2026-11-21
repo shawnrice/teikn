@@ -119,3 +119,35 @@ describe('MinFontSizePlugin type matching', () => {
     expect(issues.map(i => i.token)).toEqual(['tiny', 'caption']);
   });
 });
+
+describe('MinFontSizePlugin options and string lengths', () => {
+  const makeToken = (name: string, value: unknown): Token => ({ name, type: 'font-size', value });
+
+  test.each([
+    ['basePx', NaN],
+    ['basePx', 0],
+    ['minPx', NaN],
+    ['minPx', '12'],
+  ])('rejects %s %p in the constructor', (option, value) => {
+    expect(() => new MinFontSizePlugin({ [option]: value } as never)).toThrow(
+      new RegExp(`MinFontSizePlugin: \`${option}\` must be a (positive|non-negative) number`),
+    );
+  });
+
+  test.each(['.5rem', '8PX', '2mm'])('checks the string %s like a Dimension', value => {
+    expect(new MinFontSizePlugin().audit([makeToken('a', value)])).toHaveLength(1);
+  });
+
+  test('a string em has no px value, like a Dimension em', () => {
+    const plugin = new MinFontSizePlugin();
+
+    expect(plugin.audit([makeToken('a', '0.5em')])).toEqual([]);
+    expect(plugin.audit([makeToken('a', new Dimension(0.5, 'em'))])).toEqual([]);
+  });
+
+  test('the message rounds the px value', () => {
+    const [issue] = new MinFontSizePlugin().audit([makeToken('a', '2mm')]);
+
+    expect(issue!.message).toBe('Font size 2mm (7.56px) is below minimum of 12px');
+  });
+});
