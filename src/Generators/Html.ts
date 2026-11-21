@@ -17,6 +17,7 @@ import {
 } from '../type-classifiers.js';
 import type { GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
+import { cssValue as compositeCss } from './value-serializers.js';
 
 const defaultOptions = { ext: 'html', nameTransformer: kebabCase };
 
@@ -54,8 +55,9 @@ const valueToString = (value: TokenValue | CompositeValue): string => {
     return (value as { toString(): string }).toString();
   }
 
+  // A plain composite, as the CSS shorthand the CSS generators emit for it.
   if (typeof value === 'object') {
-    return JSON.stringify(value);
+    return compositeCss(value);
   }
 
   return String(value);
@@ -96,7 +98,11 @@ const namedTimings: Record<string, [number, number, number, number]> = {
   linear: [0, 0, 1, 1],
 };
 
-const bezierRe = /cubic-bezier\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)/;
+const bezierRe =
+  /cubic-bezier\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/;
+
+// The CSS easing functions that are not a single bezier curve.
+const steppedRe = /^(?:(?:steps|linear)\(.*\)|step-start|step-end)$/i;
 
 const parseBezier = (val: string): [number, number, number, number] | null => {
   const named = namedTimings[val.trim().toLowerCase()];
@@ -212,7 +218,7 @@ const transitionProps = (
     ];
   }
 
-  if (typeof value === 'object' && !(value instanceof Color)) {
+  if (typeof value === 'object' && !isFirstClassValue(value)) {
     return Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, String(v)]);
   }
 
@@ -750,28 +756,32 @@ export class Html extends Generator<HtmlOpts> {
     const bezier =
       token.value instanceof CubicBezier ? token.value.controlPoints : parseBezier(val);
 
-    if (!bezier) {
+    // `steps()` and `linear()` have no curve to draw, but still drive the demo.
+    if (!bezier && !steppedRe.test(val.trim())) {
       return '';
     }
 
-    const [x1, y1, x2, y2] = bezier;
-    const svg = buildBezierSvg(x1, y1, x2, y2);
-    const cssValue = `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`;
+    const timing = bezier ? `cubic-bezier(${bezier.join(', ')})` : val;
+    const [x1, y1, x2, y2] = bezier ?? [0, 0, 0, 0];
 
     return [
       `<div class="timing-card anim-container">`,
       `<div class="timing-layout">`,
-      `<div class="timing-viz">${svg}</div>`,
+      bezier ? `<div class="timing-viz">${buildBezierSvg(x1, y1, x2, y2)}</div>` : '',
       `<div class="timing-info">`,
       `<div class="timing-name">${escapeHtml(name)}</div>`,
-      `<div class="timing-value">${escapeHtml(cssValue)}</div>`,
-      `<div class="timing-points">`,
-      `<div class="timing-point"><div class="timing-point-label">P1</div><div class="timing-point-val">${x1.toFixed(2)}, ${y1.toFixed(2)}</div></div>`,
-      `<div class="timing-point"><div class="timing-point-label">P2</div><div class="timing-point-val">${x2.toFixed(2)}, ${y2.toFixed(2)}</div></div>`,
-      `</div>`,
+      `<div class="timing-value">${escapeHtml(timing)}</div>`,
+      bezier
+        ? [
+            `<div class="timing-points">`,
+            `<div class="timing-point"><div class="timing-point-label">P1</div><div class="timing-point-val">${x1.toFixed(2)}, ${y1.toFixed(2)}</div></div>`,
+            `<div class="timing-point"><div class="timing-point-label">P2</div><div class="timing-point-val">${x2.toFixed(2)}, ${y2.toFixed(2)}</div></div>`,
+            `</div>`,
+          ].join(EOL)
+        : '',
       `<div class="timing-demo-area">`,
       `<div class="timing-track">`,
-      `<div class="timing-ball" style="animation-duration:1.5s;animation-timing-function:${cssValue}"></div>`,
+      `<div class="timing-ball" style="animation-duration:1.5s;animation-timing-function:${escapeHtml(timing)}"></div>`,
       `</div>`,
       `<button class="play-btn">&#9654; Play</button>`,
       `</div>`,
@@ -943,7 +953,8 @@ export class Html extends Generator<HtmlOpts> {
   private renderBreakpointToken(token: Token): string {
     const name = this.options.nameTransformer!(token.name);
     const val = valueToString(token.value);
-    const numericPx = parseFloat(val);
+    // Media queries resolve `rem` and `em` against the initial font size.
+    const numericPx = parseFloat(val) * (/\d\s*r?em$/i.test(val.trim()) ? 16 : 1);
     const maxBar = 1280;
     const pct = numericPx > 0 ? Math.min((numericPx / maxBar) * 100, 100) : 0;
 
@@ -982,7 +993,7 @@ export class Html extends Generator<HtmlOpts> {
   private renderAspectRatioToken(token: Token): string {
     const name = this.options.nameTransformer!(token.name);
     const val = valueToString(token.value);
-    const parts = val.split('/').map(s => parseFloat(s.trim()));
+    const parts = val.split(/[/:]/).map(s => parseFloat(s.trim()));
     const w = parts[0] ?? 1;
     const h = parts[1] ?? 1;
     const boxWidth = 120;
@@ -1045,9 +1056,7 @@ export class Html extends Generator<HtmlOpts> {
       .map(([k, v]) => `<dt>${escapeHtml(k!)}</dt><dd>${escapeHtml(v!)}</dd>`)
       .join(EOL);
 
-    const transitionStyle = isTransitionInstance
-      ? `transition: ${cssValue}`
-      : `transition: all ${cssValue}`;
+    const transitionStyle = `transition: ${cssValue}`;
 
     return [
       `<div class="transition-card">`,
@@ -1103,7 +1112,12 @@ export class Html extends Generator<HtmlOpts> {
           return `<span class="mode-badge"><span class="mode-swatch" style="background:${escapeHtml(colorStr)}"></span>${escapeHtml(mode)}: ${escapeHtml(colorStr)}</span>`;
         }
 
-        return `<span class="mode-badge">${escapeHtml(mode)}: ${escapeHtml(valueToString(val))}</span>`;
+        const shown =
+          typeof val === 'object' && !isFirstClassValue(val)
+            ? JSON.stringify(val)
+            : valueToString(val);
+
+        return `<span class="mode-badge">${escapeHtml(mode)}: ${escapeHtml(shown)}</span>`;
       })
       .join('');
 
@@ -1269,7 +1283,7 @@ export class Html extends Generator<HtmlOpts> {
 
     // Z-layer gets a special stacked visualization (no flip cards)
     const vizs = isZLayer
-      ? tokens.map((t, i) => this.renderZLayerToken(t, i, tokens.length))
+      ? tokens.map((t, i) => this.addModeVariants(this.renderZLayerToken(t, i, tokens.length), t))
       : tokens
           .map(t => {
             const viz = this.renderVisualization(t);

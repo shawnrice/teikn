@@ -6,7 +6,7 @@ import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
-import { Transition } from '../TokenTypes/Transition.js';
+import { Transition, TransitionList } from '../TokenTypes/Transition.js';
 import { CssVars } from './CssVars.js';
 import { Html as Generator } from './Html.js';
 import { JavaScript } from './JavaScript.js';
@@ -484,14 +484,14 @@ describe('Html Generator tests', () => {
     expect(html).toContain('transition-demo-box');
   });
 
-  test('It renders transition tokens with plain string value using "all" prefix', () => {
+  test('It renders transition tokens with plain string value', () => {
     const tokens: Token[] = [{ name: 'transitionSimple', type: 'transition', value: '0.2s ease' }];
     const html = new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
 
     expect(html).toContain('transition-card');
     expect(html).toContain('transition-simple');
-    // Plain string: transition style uses "transition: all VALUE"
-    expect(html).toContain('transition: all 0.2s ease');
+    // A bare `0.2s ease` already applies to every property.
+    expect(html).toContain('transition: 0.2s ease');
   });
 
   // ── Generic composite fallback ───────────────────────────────
@@ -682,5 +682,103 @@ describe('Html color cards carry alpha', () => {
     expect(all(/class="mode-swatch" style="background:([^"]*)"/g)).toEqual([darkShown]);
     expect(html).toContain(`</span>dark: ${darkShown}</span>`);
     expect(all(/class="contrast-label">([^<]*)</g)).toEqual(contrast);
+  });
+});
+
+describe('Html: previews for values that are not a single first-class instance', () => {
+  const generate = (tokens: Token[]): string =>
+    new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
+  const all = ({ html, re }: { html: string; re: RegExp }): string[] =>
+    [...html.matchAll(re)].map(m => m[1]!);
+
+  test('every transition form previews as valid CSS (M24)', () => {
+    const fade = new Transition('200ms', 'ease', '0s', 'opacity');
+    const list = new TransitionList([fade, new Transition('300ms', 'linear', '0s', 'transform')]);
+    const html = generate([
+      { name: 'fade', type: 'transition', value: fade },
+      { name: 'list', type: 'transition', value: list },
+      { name: 'str', type: 'transition', value: 'opacity 0.2s ease' },
+      { name: 'bare', type: 'transition', value: '0.2s ease' },
+      { name: 'plain', type: 'transition', value: { duration: '0.2s', timingFunction: 'ease' } },
+    ]);
+
+    expect(all({ html, re: /class="transition-demo-box" style="([^"]*)"/g })).toEqual([
+      `transition: ${fade}`,
+      `transition: ${list}`,
+      'transition: opacity 0.2s ease',
+      'transition: 0.2s ease',
+      'transition: 0.2s ease',
+    ]);
+    expect(all({ html, re: /class="transition-value">([^<]*)</g }).at(-1)).toBe('0.2s ease');
+    expect(html).not.toContain('__teikn_fcv__');
+    expect(html).toContain(`<dt>value</dt><dd>${list}</dd>`);
+    expect(html).toContain('<dt>timingFunction</dt><dd>ease</dd>');
+  });
+
+  test('a plain composite shadow previews as a CSS box-shadow (M25)', () => {
+    const html = generate([
+      {
+        name: 'plain',
+        type: 'shadow',
+        value: { offsetX: 0, offsetY: '2px', blur: '4px', spread: 0, color: '#000' },
+      },
+    ]);
+
+    expect(html).toContain('<div class="shadow-box" style="box-shadow:0 2px 4px 0 #000"></div>');
+    expect(html).toContain('<div class="shadow-value">0 2px 4px 0 #000</div>');
+  });
+
+  test('rem and em breakpoints are scaled as 16px each', () => {
+    const html = generate([
+      { name: 'px', type: 'breakpoint', value: '768px' },
+      { name: 'rem', type: 'breakpoint', value: '48rem' },
+      { name: 'em', type: 'breakpoint', value: '64em' },
+    ]);
+
+    expect(all({ html, re: /class="breakpoint-bar" style="([^"]*)"/g })).toEqual([
+      'width:60%',
+      'width:60%',
+      'width:80%',
+    ]);
+  });
+
+  test('z-index tokens show their mode values', () => {
+    const html = generate([
+      { name: 'modal', type: 'z-index', value: 100 },
+      { name: 'toast', type: 'z-index', value: 200, modes: { dark: 300 } },
+    ]);
+
+    expect(all({ html, re: /class="mode-badge">([^<]*)</g })).toEqual(['dark: 300']);
+  });
+
+  test('string easings outside the 0–1 range, and non-bezier ones, get a card', () => {
+    const html = generate([
+      { name: 'back', type: 'easing', value: 'cubic-bezier(0.68, -0.55, 0.265, 1.55)' },
+      { name: 'steps', type: 'easing', value: 'steps(4, end)' },
+    ]);
+
+    expect(all({ html, re: /class="timing-value">([^<]*)</g })).toEqual([
+      'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+      'steps(4, end)',
+    ]);
+    expect(all({ html, re: /animation-timing-function:([^"]*)"/g })).toEqual([
+      'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+      'steps(4, end)',
+    ]);
+    // Only the bezier has a curve to draw.
+    expect(html.match(/<svg/g)).toHaveLength(1);
+    expect(html).toContain('-0.55');
+  });
+
+  test("an aspect ratio written '16:9' draws the same box as '16/9'", () => {
+    const html = generate([
+      { name: 'slash', type: 'aspect-ratio', value: '16/9' },
+      { name: 'colon', type: 'aspect-ratio', value: '16:9' },
+    ]);
+
+    expect(all({ html, re: /class="ratio-box" style="([^"]*)"/g })).toEqual([
+      'width:120px;height:68px',
+      'width:120px;height:68px',
+    ]);
   });
 });

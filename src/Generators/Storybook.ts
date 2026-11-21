@@ -50,7 +50,7 @@ const componentByKind: Record<PreviewKind, ComponentMapping> = {
   fontSize: { component: 'FontSample', layout: 'list', extraProps: ' styleProp="fontSize"' },
   fontFamily: { component: 'FontSample', layout: 'list', extraProps: ' styleProp="fontFamily"' },
   fontWeight: { component: 'FontSample', layout: 'list', extraProps: ' styleProp="fontWeight"' },
-  shadow: { component: 'ShadowBox', layout: 'grid' },
+  shadow: { component: 'ShadowBox', layout: 'grid', valueType: 'composite' },
   duration: { component: 'DurationBar', layout: 'list' },
   timing: { component: 'TimingDemo', layout: 'list' },
   borderWidth: { component: 'BorderWidthDemo', layout: 'list' },
@@ -66,7 +66,7 @@ const componentByKind: Record<PreviewKind, ComponentMapping> = {
   size: { component: 'SizeBox', layout: 'grid' },
   aspectRatio: { component: 'RatioBox', layout: 'grid' },
   zLayer: { component: 'ZLayerStack', layout: 'none' },
-  transition: { component: 'TransitionDemo', layout: 'list' },
+  transition: { component: 'TransitionDemo', layout: 'list', valueType: 'composite' },
   table: { component: 'TokenTable', layout: 'none' },
 };
 
@@ -85,6 +85,8 @@ const TAKEN_STORY_NAMES = new Set([
   'Meta',
   'StoryObj',
   'Story',
+  // Globals the file calls.
+  'String',
 ]);
 
 // camelCase keeps any Unicode letter or number, but not all of those may
@@ -111,7 +113,11 @@ const buildRenderBody = (mapping: ComponentMapping, keysVarName: string, ts = tr
   const { component, layout, extraProps = '', valueType } = mapping;
   const lines: string[] = [];
 
-  const compositeExpr = ts ? 'tokens[key] as Record<string, unknown>' : 'tokens[key]';
+  // Through `unknown`: the declared type of a token is its literal value, which
+  // TypeScript will not cast straight to the prop type when the two do not overlap.
+  const compositeExpr = ts
+    ? 'tokens[key] as unknown as Record<string, unknown> | string'
+    : 'tokens[key]';
   const valueCast = valueType === 'composite' ? compositeExpr : 'String(tokens[key])';
 
   if (component === 'ZLayerStack') {
@@ -124,7 +130,7 @@ const buildRenderBody = (mapping: ComponentMapping, keysVarName: string, ts = tr
 
   if (component === 'TokenTable') {
     lines.push(
-      `        <TokenTable items={${keysVarName}.map(key => ({ name: key, value: String(tokens[key]) }))} />`,
+      `        <TokenTable items={${keysVarName}.map(key => ({ name: key, value: tokens[key] }))} />`,
     );
 
     return lines;
