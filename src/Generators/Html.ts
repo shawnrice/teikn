@@ -17,6 +17,7 @@ import {
 } from '../type-classifiers.js';
 import type { GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
+import { cssValue as compositeCss } from './value-serializers.js';
 
 const defaultOptions = { ext: 'html', nameTransformer: kebabCase };
 
@@ -54,8 +55,9 @@ const valueToString = (value: TokenValue | CompositeValue): string => {
     return (value as { toString(): string }).toString();
   }
 
+  // A plain composite, as the CSS shorthand the CSS generators emit for it.
   if (typeof value === 'object') {
-    return JSON.stringify(value);
+    return compositeCss(value);
   }
 
   return String(value);
@@ -212,7 +214,7 @@ const transitionProps = (
     ];
   }
 
-  if (typeof value === 'object' && !(value instanceof Color)) {
+  if (typeof value === 'object' && !isFirstClassValue(value)) {
     return Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, String(v)]);
   }
 
@@ -1045,9 +1047,7 @@ export class Html extends Generator<HtmlOpts> {
       .map(([k, v]) => `<dt>${escapeHtml(k!)}</dt><dd>${escapeHtml(v!)}</dd>`)
       .join(EOL);
 
-    const transitionStyle = isTransitionInstance
-      ? `transition: ${cssValue}`
-      : `transition: all ${cssValue}`;
+    const transitionStyle = `transition: ${cssValue}`;
 
     return [
       `<div class="transition-card">`,
@@ -1103,7 +1103,12 @@ export class Html extends Generator<HtmlOpts> {
           return `<span class="mode-badge"><span class="mode-swatch" style="background:${escapeHtml(colorStr)}"></span>${escapeHtml(mode)}: ${escapeHtml(colorStr)}</span>`;
         }
 
-        return `<span class="mode-badge">${escapeHtml(mode)}: ${escapeHtml(valueToString(val))}</span>`;
+        const shown =
+          typeof val === 'object' && !isFirstClassValue(val)
+            ? JSON.stringify(val)
+            : valueToString(val);
+
+        return `<span class="mode-badge">${escapeHtml(mode)}: ${escapeHtml(shown)}</span>`;
       })
       .join('');
 

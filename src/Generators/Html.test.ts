@@ -6,7 +6,7 @@ import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
-import { Transition } from '../TokenTypes/Transition.js';
+import { Transition, TransitionList } from '../TokenTypes/Transition.js';
 import { CssVars } from './CssVars.js';
 import { Html as Generator } from './Html.js';
 import { JavaScript } from './JavaScript.js';
@@ -484,14 +484,14 @@ describe('Html Generator tests', () => {
     expect(html).toContain('transition-demo-box');
   });
 
-  test('It renders transition tokens with plain string value using "all" prefix', () => {
+  test('It renders transition tokens with plain string value', () => {
     const tokens: Token[] = [{ name: 'transitionSimple', type: 'transition', value: '0.2s ease' }];
     const html = new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
 
     expect(html).toContain('transition-card');
     expect(html).toContain('transition-simple');
-    // Plain string: transition style uses "transition: all VALUE"
-    expect(html).toContain('transition: all 0.2s ease');
+    // A bare `0.2s ease` already applies to every property.
+    expect(html).toContain('transition: 0.2s ease');
   });
 
   // ── Generic composite fallback ───────────────────────────────
@@ -682,5 +682,49 @@ describe('Html color cards carry alpha', () => {
     expect(all(/class="mode-swatch" style="background:([^"]*)"/g)).toEqual([darkShown]);
     expect(html).toContain(`</span>dark: ${darkShown}</span>`);
     expect(all(/class="contrast-label">([^<]*)</g)).toEqual(contrast);
+  });
+});
+
+describe('Html: previews for values that are not a single first-class instance', () => {
+  const generate = (tokens: Token[]): string =>
+    new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
+  const all = ({ html, re }: { html: string; re: RegExp }): string[] =>
+    [...html.matchAll(re)].map(m => m[1]!);
+
+  test('every transition form previews as valid CSS (M24)', () => {
+    const fade = new Transition('200ms', 'ease', '0s', 'opacity');
+    const list = new TransitionList([fade, new Transition('300ms', 'linear', '0s', 'transform')]);
+    const html = generate([
+      { name: 'fade', type: 'transition', value: fade },
+      { name: 'list', type: 'transition', value: list },
+      { name: 'str', type: 'transition', value: 'opacity 0.2s ease' },
+      { name: 'bare', type: 'transition', value: '0.2s ease' },
+      { name: 'plain', type: 'transition', value: { duration: '0.2s', timingFunction: 'ease' } },
+    ]);
+
+    expect(all({ html, re: /class="transition-demo-box" style="([^"]*)"/g })).toEqual([
+      `transition: ${fade}`,
+      `transition: ${list}`,
+      'transition: opacity 0.2s ease',
+      'transition: 0.2s ease',
+      'transition: 0.2s ease',
+    ]);
+    expect(all({ html, re: /class="transition-value">([^<]*)</g }).at(-1)).toBe('0.2s ease');
+    expect(html).not.toContain('__teikn_fcv__');
+    expect(html).toContain(`<dt>value</dt><dd>${list}</dd>`);
+    expect(html).toContain('<dt>timingFunction</dt><dd>ease</dd>');
+  });
+
+  test('a plain composite shadow previews as a CSS box-shadow (M25)', () => {
+    const html = generate([
+      {
+        name: 'plain',
+        type: 'shadow',
+        value: { offsetX: 0, offsetY: '2px', blur: '4px', spread: 0, color: '#000' },
+      },
+    ]);
+
+    expect(html).toContain('<div class="shadow-box" style="box-shadow:0 2px 4px 0 #000"></div>');
+    expect(html).toContain('<div class="shadow-value">0 2px 4px 0 #000</div>');
   });
 });
