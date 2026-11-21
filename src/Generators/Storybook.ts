@@ -157,7 +157,9 @@ const buildRenderBody = (mapping: ComponentMapping, keysVarName: string, ts = tr
 
 export class Storybook extends Generator<StorybookOpts> {
   constructor(options = {}) {
-    super(Object.assign({}, defaultOptions, options));
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as StorybookOpts;
+    super(Object.assign({}, defaultOptions, options, { nameTransformer }));
   }
 
   override describe(): GeneratorInfo {

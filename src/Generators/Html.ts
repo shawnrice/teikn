@@ -522,7 +522,9 @@ document.addEventListener('click', function(e) {
 
 export class Html extends Generator<HtmlOpts> {
   constructor(options = {}) {
-    super(Object.assign({}, defaultOptions, options));
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as HtmlOpts;
+    super(Object.assign({}, defaultOptions, options, { nameTransformer }));
   }
 
   override stringifyValue(token: Token): Token {

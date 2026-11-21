@@ -8,10 +8,12 @@ import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
 import { CssVars } from './CssVars.js';
+import { Html } from './Html.js';
 import { JavaScript } from './JavaScript.js';
 import { Json } from './Json.js';
 import { Scss } from './Scss.js';
 import { ScssVars } from './ScssVars.js';
+import { Storybook } from './Storybook.js';
 import { TypeScript } from './TypeScript.js';
 import { TypeScriptDeclarations } from './TypeScriptDeclarations.js';
 import { cssValue } from './value-serializers.js';
@@ -181,11 +183,14 @@ describe('nameTransformer passed as undefined keeps its default', () => {
     ['Json', Json],
     ['TypeScriptDeclarations', TypeScriptDeclarations],
     ['TypeScript', TypeScript],
+    ['Html', Html],
+    ['Storybook', Storybook],
   ])('%s', (_name, Gen) => {
     const files = (options: object) => [...new Gen(options).generateFiles(set)];
 
-    expect(files({ version: 'test', nameTransformer: undefined })).toEqual(
-      files({ version: 'test' }),
-    );
+    // `importPath` is read by Storybook only, which has no sibling generator here.
+    const base = { version: 'test', importPath: './tokens.mjs' };
+
+    expect(files({ ...base, nameTransformer: undefined })).toEqual(files(base));
   });
 });
