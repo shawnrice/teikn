@@ -645,3 +645,53 @@ describe('ColorTransformPlugin leaves values that are not parseable colors alone
     }
   });
 });
+
+describe('ReducedMotionPlugin zeroDuration: false', () => {
+  const outputs = everyOutput({
+    tokens: [
+      ...group('duration', { z: '0s', slow: '2s' }),
+      ...group('transition', { t: 'opacity 0.2s ease', instant: 'opacity 0s ease' }),
+    ],
+    plugins: [new ReducedMotionPlugin({ zeroDuration: false })],
+  });
+  const [cssOut, scss, scssVars, js, json, dtcg] = outputs as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  test('applies to transitions, and never lengthens a duration', () => {
+    expect(cssOut).toContain('--duration-reduced-z: 0s;');
+    expect(cssOut).toContain('--duration-reduced-slow: 0.01s;');
+    expect(cssOut).toContain('--transition-reduced-t: opacity 0.01s linear;');
+    expect(cssOut).toContain('--transition-reduced-instant: opacity 0s linear;');
+
+    expect(scss).toContain("'duration-reduced-z': 0s,");
+    expect(scss).toContain("'transition-reduced-t': opacity 0.01s linear,");
+    expect(scss).toContain("'transition-reduced-instant': opacity 0s linear,");
+
+    expect(scssVars).toContain('$duration-reduced-z: 0s;');
+    expect(scssVars).toContain('$transition-reduced-t: opacity 0.01s linear;');
+    expect(scssVars).toContain('$transition-reduced-instant: opacity 0s linear;');
+
+    expect(js).toContain("durationReducedZ: '0s',");
+    expect(js).toContain("transitionReducedT: 'opacity 0.01s linear',");
+    expect(js).toContain("transitionReducedInstant: 'opacity 0s linear',");
+
+    const parsedJson = JSON.parse(json);
+    expect(parsedJson.durationReducedZ.value).toBe('0s');
+    expect(parsedJson.transitionReducedT.value).toBe('opacity 0.01s linear');
+    expect(parsedJson.transitionReducedInstant.value).toBe('opacity 0s linear');
+
+    const parsedDtcg = JSON.parse(dtcg);
+    expect(parsedDtcg['duration-reduced-z'].$value).toEqual({ value: 0, unit: 's' });
+    expect(parsedDtcg['transition-reduced-t'].$value.duration).toEqual({ value: 0.01, unit: 's' });
+    expect(parsedDtcg['transition-reduced-instant'].$value.duration).toEqual({
+      value: 0,
+      unit: 's',
+    });
+  });
+});
