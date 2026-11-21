@@ -1,4 +1,4 @@
-import { CSS_NUMBER, formatNumber, tidy } from './parse-utils.js';
+import { CSS_NUMBER, formatNumber, tidy, tidySum } from './parse-utils.js';
 import { assertNotRef } from './ref-guard.js';
 
 // ─── Unit Types ─────────────────────────────────────────────
@@ -297,7 +297,7 @@ export class Dimension {
       throw new Error(`Cannot add ${this.#unit} and ${other.#unit} — convert first`);
     }
 
-    return new Dimension(tidy(this.#value + other.#value), this.#unit);
+    return new Dimension(tidySum({ a: this.#value, b: other.#value }), this.#unit);
   }
 
   subtract(other: Dimension): Dimension {
@@ -305,7 +305,7 @@ export class Dimension {
       throw new Error(`Cannot subtract ${this.#unit} and ${other.#unit} — convert first`);
     }
 
-    return new Dimension(tidy(this.#value - other.#value), this.#unit);
+    return new Dimension(tidySum({ a: this.#value, b: -other.#value }), this.#unit);
   }
 
   negate(): Dimension {

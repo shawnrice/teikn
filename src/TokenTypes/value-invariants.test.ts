@@ -67,6 +67,48 @@ describe('tidy only strips float noise', () => {
   });
 });
 
+describe('sums and differences are tidied relative to their operands', () => {
+  test('cancellation noise is stripped', () => {
+    expect(String(new Dimension(4.1, 'rem').subtract(new Dimension(4, 'rem')))).toBe('0.1rem');
+    expect(String(new Dimension('0.3rem').subtract(new Dimension('0.28rem')))).toBe('0.02rem');
+    expect(String(new Dimension(16.2, 'px').add(new Dimension(-16, 'px')))).toBe('0.2px');
+    expect(String(new Dimension(1000000.1, 'px').subtract(new Dimension(1000000, 'px')))).toBe(
+      '0.1px',
+    );
+    expect(String(new Duration('2.3s').subtract(new Duration('2.2s')))).toBe('0.1s');
+    expect(String(new Duration(5899.3, 'ms').subtract(new Duration(6, 's')))).toBe('-100.7ms');
+    expect(String(new Transition('2.3s', 'ease', '2.2s').shift('-2.3s'))).toBe('2.3s ease -0.1s');
+    expect(String(new CubicBezier(0.3, 0.07, 1, 1.005).reverse())).toBe(
+      'cubic-bezier(0, -0.005, 0.7, 0.93)',
+    );
+    expect(String(new CubicBezier(0.9999, 0, 1, 1).reverse())).toBe(
+      'cubic-bezier(0, 0, 0.0001, 1)',
+    );
+  });
+
+  test('every two-decimal subtraction in a sweep is exact', () => {
+    const noisy: string[] = [];
+
+    for (let a = 0; a <= 2000; a++) {
+      for (let b = 0; b <= 2000; b += 7) {
+        const diff = new Dimension(a / 100, 'px').subtract(new Dimension(b / 100, 'px')).value;
+        const sum = new Duration(a / 100, 's').add(new Duration(-b / 100, 's')).value;
+
+        if (diff !== (a - b) / 100 || sum !== (a - b) / 100) {
+          noisy.push(`${a / 100} - ${b / 100} = ${diff} / ${sum}`);
+        }
+      }
+    }
+
+    expect(noisy).toEqual([]);
+  });
+
+  test('a difference that is not near a decimal is left alone', () => {
+    expect(new Dimension(4 / 3, 'px').subtract(new Dimension(1, 'px')).value).toBe(4 / 3 - 1);
+    expect(new Duration(1e-95, 's').subtract(new Duration(3e-96, 's')).value).toBe(1e-95 - 3e-96);
+  });
+});
+
 describe('BoxShadow zero lengths are unit-agnostic', () => {
   test('a zero with a unit does not count as a mixed unit', () => {
     const shadow = new BoxShadow('0px 0.25rem 0.5rem red');

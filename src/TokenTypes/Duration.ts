@@ -1,4 +1,4 @@
-import { CSS_NUMBER, formatNumber, tidy } from './parse-utils.js';
+import { CSS_NUMBER, formatNumber, tidy, tidySum } from './parse-utils.js';
 import { assertNotRef } from './ref-guard.js';
 
 // ─── Unit Type ──────────────────────────────────────────────
@@ -136,22 +136,22 @@ export class Duration {
 
   add(other: Duration): Duration {
     if (this.#unit === other.#unit) {
-      return new Duration(tidy(this.#value + other.#value), this.#unit);
+      return new Duration(tidySum({ a: this.#value, b: other.#value }), this.#unit);
     }
 
     const converted = other.to(this.#unit);
 
-    return new Duration(tidy(this.#value + converted.value), this.#unit);
+    return new Duration(tidySum({ a: this.#value, b: converted.value }), this.#unit);
   }
 
   subtract(other: Duration): Duration {
     if (this.#unit === other.#unit) {
-      return new Duration(tidy(this.#value - other.#value), this.#unit);
+      return new Duration(tidySum({ a: this.#value, b: -other.#value }), this.#unit);
     }
 
     const converted = other.to(this.#unit);
 
-    return new Duration(tidy(this.#value - converted.value), this.#unit);
+    return new Duration(tidySum({ a: this.#value, b: -converted.value }), this.#unit);
   }
 
   // ─── Comparison ─────────────────────────────────────────────
