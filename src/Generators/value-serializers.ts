@@ -52,7 +52,7 @@ export const cssValue = (value: unknown): string => {
 
   const obj = value as Record<string, unknown>;
 
-  if ('width' in obj && 'style' in obj && 'color' in obj) {
+  if ('width' in obj && 'style' in obj && 'color' in obj && Object.keys(obj).length === 3) {
     // border shorthand: width style color
     return [obj.width, obj.style, obj.color].filter(v => v != null && v !== '').join(' ');
   }
@@ -65,6 +65,36 @@ export const cssValue = (value: unknown): string => {
   // internal commas from being parsed as map-entry separators; see
   // `cssMapValue` below.
   return Object.values(obj).join(' ');
+};
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v);
+
+const holdsObject = (v: unknown): boolean =>
+  isPlainObject(v) || (Array.isArray(v) && v.some(holdsObject));
+
+/** Throw, naming the token, for a plain composite `cssValue` has no way to write. */
+export const assertCssValue = (token: Token): void => {
+  const values: [string, unknown][] = [
+    ['', token.value],
+    ...Object.entries(token.modes ?? {}).map(([mode, v]): [string, unknown] => [
+      `mode "${mode}" `,
+      v,
+    ]),
+  ];
+
+  for (const [where, value] of values) {
+    const nested = isPlainObject(value)
+      ? Object.keys(value).find(key => holdsObject(value[key]))
+      : undefined;
+
+    if (nested !== undefined) {
+      throw new Error(
+        `Token "${token.name}": ${where}field "${nested}" is a nested object, which has no CSS value. ` +
+          `Flatten the composite or split it into separate tokens.`,
+      );
+    }
+  }
 };
 
 // Sass ends a line (and so a `//` comment or a string) at any of these.
@@ -111,11 +141,18 @@ const sassVerbatim = (serialized: string): string | null =>
     ? `#{${sassQuote(serialized)}}`
     : null;
 
+// Sass's own `lab()` and `lch()` take one space-separated argument and reject
+// the comma form, so that call alone is passed through as written.
+const SASS_SINGLE_ARGUMENT = /(?<![\w-])(?:lab|lch)\([^()]*,[^()]*\)/gi;
+
+const sassCalls = (serialized: string): string =>
+  serialized.replace(SASS_SINGLE_ARGUMENT, call => `#{${sassQuote(call)}}`);
+
 /** Serialize a value for a Sass variable, keeping any `/` in it from being divided. */
 export const sassValue = (value: unknown): string => {
   const serialized = cssValue(value);
 
-  return sassVerbatim(serialized) ?? serialized;
+  return sassVerbatim(serialized) ?? sassCalls(serialized);
 };
 
 /**
@@ -145,7 +182,7 @@ export const cssMapValue = (value: unknown): string => {
   // cases this guards.
   return (
     sassVerbatim(serialized) ??
-    (splitTopLevel(serialized).length > 1 ? `(${serialized})` : serialized)
+    (splitTopLevel(serialized).length > 1 ? `(${sassCalls(serialized)})` : sassCalls(serialized))
   );
 };
 

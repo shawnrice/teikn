@@ -1,10 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 
+import { composite, group } from '../builders.js';
+import { Teikn } from '../Teikn.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Duration } from '../TokenTypes/Duration.js';
 import { Transition } from '../TokenTypes/Transition.js';
+import { CssVars } from './CssVars.js';
+import { JavaScript } from './JavaScript.js';
+import { Json } from './Json.js';
+import { Scss } from './Scss.js';
+import { ScssVars } from './ScssVars.js';
 import {
   cssMapValue,
   cssValue,
@@ -264,5 +271,67 @@ describe('valueDependencies', () => {
     const refMap = new Map<unknown, string>([[dur, 'fast']]);
     // timingFunction is not in refMap (it's a new CubicBezier from "ease")
     expect(valueDependencies(t, refMap)).toEqual(['fast']);
+  });
+});
+
+describe('cssValue with a border-shaped composite that has more fields', () => {
+  const outline = { width: '2px', style: 'solid', color: 'blue', offset: '4px' };
+
+  test('keeps every field', () => {
+    expect(cssValue(outline)).toBe('2px solid blue 4px');
+  });
+
+  test('a composite of exactly width, style and color is still ordered as a border', () => {
+    expect(cssValue({ color: 'red', style: 'dashed', width: '1px' })).toBe('1px dashed red');
+  });
+
+  test('CssVars, Scss and ScssVars emit the extra field JavaScript and Json keep', () => {
+    const out = new Teikn({
+      generators: [
+        new CssVars(),
+        new Scss(),
+        new ScssVars({ filename: 'vars' }),
+        new JavaScript(),
+        new Json(),
+      ],
+    }).generateToStrings(composite('outline', { focus: outline }));
+
+    expect(out.get('tokens.css')).toContain('--outline-focus: 2px solid blue 4px;');
+    expect(out.get('tokens.scss')).toContain("'outline-focus': 2px solid blue 4px,");
+    expect(out.get('vars.scss')).toContain('$outline-focus: 2px solid blue 4px;');
+    expect(out.get('tokens.mjs')).toContain('"offset":"4px"');
+    expect(out.get('tokens.json')).toContain('"offset": "4px"');
+  });
+});
+
+describe('a nested object in a plain composite', () => {
+  const set = group('foo', { a: { value: { x: { y: 1 } } as never } });
+
+  test.each([
+    ['CssVars', () => new CssVars()],
+    ['Scss', () => new Scss()],
+    ['ScssVars', () => new ScssVars()],
+  ])('%s names the token when it cannot write the value', (_name, make) => {
+    expect(() => new Teikn({ generators: [make()] }).generateToStrings(set)).toThrow(
+      'Token "foo-a": field "x" is a nested object, which has no CSS value. ' +
+        'Flatten the composite or split it into separate tokens.',
+    );
+  });
+
+  test('a mode value is named too', () => {
+    const themed = group('foo', {
+      a: { value: { x: 1 } as never, modes: { dark: { x: [{ y: 1 }] } as never } },
+    });
+
+    expect(() => new Teikn({ generators: [new CssVars()] }).generateToStrings(themed)).toThrow(
+      'Token "foo-a": mode "dark" field "x" is a nested object',
+    );
+  });
+
+  test('JavaScript and Json still emit it', () => {
+    const out = new Teikn({ generators: [new JavaScript(), new Json()] }).generateToStrings(set);
+
+    expect(out.get('tokens.mjs')).toContain('fooA: {"x":{"y":1}},');
+    expect(JSON.parse(out.get('tokens.json')!).fooA.value).toEqual({ x: { y: 1 } });
   });
 });

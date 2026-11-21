@@ -14,6 +14,9 @@ export type ValidationResult = { valid: boolean; issues: ValidationIssue[] };
 
 const REF_PATTERN = /^\{([^}]+)\}$/;
 
+// A `{name}` that is only part of a string (`#{…}` is Sass interpolation).
+const EMBEDDED_REF = /(?<!#)\{[^{}]+\}/;
+
 const isComposite = (v: unknown): v is CompositeValue =>
   typeof v === 'object' && v !== null && !isFirstClassValue(v) && !Array.isArray(v);
 
@@ -141,6 +144,29 @@ const validateValue = (
       return;
     }
 
+    const embedded = typeof fieldValue === 'string' ? fieldValue.match(EMBEDDED_REF) : null;
+
+    if (embedded) {
+      issue(
+        'warning',
+        token.name,
+        `${label}Reference ${embedded[0]} ${field ? `in field "${field}" ` : ''}is part of a longer string ` +
+          `and is not resolved. A reference must be the whole value.`,
+      );
+
+      return;
+    }
+
+    if (typeof fieldValue === 'number' && !Number.isFinite(fieldValue)) {
+      issue(
+        'warning',
+        token.name,
+        `${label}${field ? `Field "${field}"` : 'Value'} is ${fieldValue}, which CSS, Sass and JSON cannot represent`,
+      );
+
+      return;
+    }
+
     if (Array.isArray(fieldValue)) {
       fieldValue.forEach(item => checkRefs(field, item));
 
@@ -163,6 +189,21 @@ const validateValue = (
   };
 
   checkRefs('', value);
+};
+
+const validateModes = (
+  token: Token,
+  tokenKeys: KeyAliasIndex,
+  issue: (severity: ValidationSeverity, tokenName: string, message: string) => void,
+): void => {
+  for (const [mode, modeValue] of Object.entries(token.modes ?? {})) {
+    if (modeValue === undefined || modeValue === null) {
+      issue('error', token.name, `[mode "${mode}"] Missing value`);
+      continue;
+    }
+
+    validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
+  }
 };
 
 type CheckResolvesArgs = {
@@ -240,6 +281,11 @@ export const validate = (tokens: Token[]): ValidationResult => {
       issue('error', label, 'Missing required field: type');
     }
 
+    if (token.name && typeof token.name !== 'string') {
+      issue('error', String(label), `Token name must be a string, got ${typeof token.name}`);
+      continue;
+    }
+
     if (token.name?.includes('.')) {
       issue(
         'error',
@@ -300,11 +346,7 @@ export const validate = (tokens: Token[]): ValidationResult => {
 
     validateValue(token.value, token, '', tokenKeys, issue);
 
-    if (token.modes) {
-      for (const [mode, modeValue] of Object.entries(token.modes)) {
-        validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
-      }
-    }
+    validateModes(token, tokenKeys, issue);
   }
 
   // Walks refs (follow the chain) and composites (visit each field). With a

@@ -24,6 +24,20 @@ class PluginC extends Plugin {
 // ─── Tests ───────────────────────────────────────────────────
 
 describe('sortPlugins', () => {
+  test('keeps every anonymous plugin: a class with no name is not a duplicate', () => {
+    const make = (): Plugin =>
+      new (class extends Plugin {
+        tokenType: RegExp = /.*/;
+        outputType: RegExp = /.*/;
+      })();
+    const [first, second, named] = [make(), make(), new PluginA()];
+
+    expect(sortPlugins([first, named, second])).toEqual([first, named, second]);
+    expect(() => sortPlugins([named, first, new PluginA()])).toThrow(
+      'Duplicate plugin instance: two instances of `PluginA`',
+    );
+  });
+
   test('preserves order when no dependencies', () => {
     const a = new PluginA();
     const result = sortPlugins([a]);

@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
+import { group } from './builders.js';
+import { CssVars } from './Generators/CssVars.js';
+import { JavaScript } from './Generators/JavaScript.js';
+import { Json } from './Generators/Json.js';
+import { Scss } from './Generators/Scss.js';
+import { ScssVars } from './Generators/ScssVars.js';
 import { camelCase, camelToKebabCase, deriveShortName, kebabCase } from './string-utils.js';
+import { Teikn } from './Teikn.js';
 
 describe('camelCase', () => {
   test('converts kebab-case', () => {
@@ -197,5 +204,42 @@ describe('deriveShortName', () => {
 
   test('does not false-positive on name extending type without uppercase boundary', () => {
     expect(deriveShortName('colors', 'color')).toBe('colors');
+  });
+});
+
+describe('kebabCase with non-ASCII letters', () => {
+  test.each([
+    ['color-über', 'color-über'],
+    ['colorÉcole', 'color-école'],
+    ['naïveÜber', 'naïve-über'],
+    ['color-mainÉcran', 'color-main-écran'],
+    ['café2', 'café-2'],
+    ['colorPrimary2', 'color-primary-2'],
+  ])('%s → %s', (input, expected) => {
+    expect(kebabCase(input)).toBe(expected);
+  });
+
+  test('camelToKebabCase splits before a non-ASCII capital', () => {
+    expect(camelToKebabCase('colorÜber')).toBe('color-über');
+  });
+
+  test('CssVars and Scss keep the boundary ScssVars and JavaScript keep', () => {
+    const out = new Teikn({
+      generators: [
+        new CssVars(),
+        new Scss(),
+        new ScssVars({ filename: 'vars' }),
+        new JavaScript(),
+        new Json(),
+      ],
+    }).generateToStrings(group('color', { über: '#111', mainÉcran: '#222' }));
+
+    expect(out.get('tokens.css')).toContain('--color-über: #111;');
+    expect(out.get('tokens.css')).toContain('--color-main-écran: #222;');
+    expect(out.get('tokens.scss')).toContain("'color-über': #111,");
+    expect(out.get('tokens.scss')).toContain("'color-main-écran': #222,");
+    expect(out.get('vars.scss')).toContain('$color-über: #111;');
+    expect(out.get('tokens.mjs')).toContain("'colorÜber': '#111'");
+    expect(out.get('tokens.json')).toContain('"colorMainÉcran"');
   });
 });

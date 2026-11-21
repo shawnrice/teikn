@@ -234,13 +234,30 @@ describe('builders', () => {
         { transform: n => `${n}px`, usage: 'spacing step' },
       );
 
-      expect(result.map(t => t.value)).toEqual(['4px', '8px', '1rem', 32]);
+      expect(result.map(t => t.value)).toEqual(['4px', '8px', '1rem', '32px']);
       expect(result.map(t => t.usage)).toEqual([
         'spacing step',
         'spacing step',
         'spacing step',
         'own usage',
       ]);
+    });
+
+    test('object form applies transform inside tuple and object entries', () => {
+      const result = scale(
+        'spacing',
+        {
+          sm: [4, 'small gap'],
+          md: 8,
+          lg: { value: 16, usage: 'large gap', modes: { compact: 12, loose: '2rem' } },
+          xl: { value: '3rem' },
+        },
+        { transform: n => `${n * 0.0625}rem` },
+      );
+
+      expect(result.map(t => t.value)).toEqual(['0.25rem', '0.5rem', '1rem', '3rem']);
+      expect(result.map(t => t.usage)).toEqual(['small gap', undefined, 'large gap', undefined]);
+      expect(result[2]!.modes).toEqual({ compact: '0.75rem', loose: '2rem' });
     });
 
     test('object and array forms agree for the same options', () => {
@@ -549,6 +566,13 @@ describe('builders', () => {
       const result = ref('primary', 'Link color');
       expect(result.value).toBe('{primary}');
       expect(result.usage).toBe('Link color');
+    });
+
+    test('rejects a name already wrapped in braces', () => {
+      expect(() => ref('{primary}')).toThrow(
+        'ref(): pass the token name without braces: ref("primary"), not ref("{primary}")',
+      );
+      expect(() => ref('{color.primary}', { link: true })).toThrow('without braces');
     });
   });
 

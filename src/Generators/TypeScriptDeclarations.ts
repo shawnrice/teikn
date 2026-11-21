@@ -41,6 +41,11 @@ const toTypeAnnotation = (value: unknown, loose: boolean): string => {
     return quoteString(value);
   }
 
+  // `NaN` and `Infinity` are values, not types.
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return 'number';
+  }
+
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value);
   }
@@ -79,7 +84,9 @@ export type TypeScriptDeclarationsOpts = {
 export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts> {
   constructor(options: Partial<TypeScriptDeclarationsOpts> = {}) {
     const ext = { cjs: 'd.cts', esm: 'd.mts', none: 'd.ts' }[options.module ?? 'none'];
-    super({ ...defaultOptions, ...options, ext });
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options;
+    super({ ...defaultOptions, ...options, nameTransformer, ext });
   }
 
   override describe(): GeneratorInfo {
@@ -122,7 +129,7 @@ export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts
     return [
       `  /**`,
       ...(token.usage ? jsDocLines(token.usage) : []),
-      `   *  Type: ${token.type}`,
+      ...jsDocLines(`Type: ${token.type}`),
       deprecationTag,
       `   */`,
       `  readonly ${key}: ${typeAnnotation};`,

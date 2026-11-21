@@ -689,3 +689,64 @@ describe('Sass compiles a value to what CssVars emits', () => {
     expect(evaluate(generate(new ScssVars(testOpts), set), '$font-body')).toBe('1rem/1.5 Inter');
   });
 });
+
+// Sass has its own `lab()` and `lch()`, which take one space-separated argument.
+describe('lab() and lch() colors compile to what CssVars emits', () => {
+  const labColors = group('color', {
+    lab: new Color('lab(50 20 -30)'),
+    labAlpha: new Color('lab(50 20 -30 / 0.5)'),
+    lch: new Color('lch(50 30 120)'),
+    lchAlpha: new Color('lch(50 30 120 / 0.5)'),
+    raw: 'lab(50, 20, -30)',
+  });
+
+  roundTrips('lab and lch colors', labColors);
+
+  roundTrips('ColorTransformPlugin({ type: "lab" })', group('color', { primary: '#336699' }), {
+    plugins: [new ColorTransformPlugin({ type: 'lab' })],
+  });
+
+  roundTrips(
+    'lab colors nested in a border, a shadow and a gradient',
+    tokens(
+      group('border', { b: new Border({ width: '1px', style: 'solid', color: 'lab(50 20 -30)' }) }),
+      group('shadow', { s: new BoxShadow({ offsetX: 0, offsetY: 1, color: 'lch(50 30 120)' }) }),
+      group('gradient', { g: new LinearGradient(90, ['lab(50 20 -30)', '#ffffff']) }),
+    ),
+  );
+
+  test('CssVars output is unchanged', () => {
+    expect(generate(new CssVars(testOpts), labColors)).toContain('--color-lab: lab(50, 20, -30);');
+  });
+
+  test('a mode value and a group accessor compile too', () => {
+    const set = group('color', {
+      a: { value: '#111', modes: { dark: new Color('lab(50 20 -30)') } },
+    });
+
+    expect(evaluate(generate(new Scss(testOpts), set), 'map.get($modes, dark, color-a)')).toBe(
+      'lab(50, 20, -30)',
+    );
+    expect(evaluate(generate(new ScssVars(testOpts), set), '$color-a-dark')).toBe(
+      'lab(50, 20, -30)',
+    );
+
+    for (const generator of [Scss, ScssVars]) {
+      const scss = generate(new generator({ ...testOpts, groups: true }), labColors);
+
+      expect(evaluate(scss, "color('lab')")).toBe('lab(50, 20, -30)');
+    }
+  });
+
+  test('ScssVars keeps a $reference next to a lab color', () => {
+    const thin = dp(16);
+    const set = tokens(
+      group('size', { thin }),
+      group('border', { b: new Border({ width: thin, style: 'solid', color: 'lab(50 20 -30)' }) }),
+    );
+    const scss = generate(new ScssVars(testOpts), set);
+
+    expect(scss).toContain('$border-b: $size-thin solid ');
+    expect(evaluate(scss, '$border-b')).toBe(`${thin} solid lab(50, 20, -30)`);
+  });
+});

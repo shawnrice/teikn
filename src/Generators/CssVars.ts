@@ -6,7 +6,7 @@ import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import type { PrefixOptions } from './prefix-utils.js';
 import { composeSymbol } from './prefix-utils.js';
-import { cssValue, stringifyWithRefs } from './value-serializers.js';
+import { assertCssValue, cssValue, stringifyWithRefs } from './value-serializers.js';
 
 const defaultOptions = { ext: 'css', nameTransformer: kebabCase };
 
@@ -74,8 +74,19 @@ export class CssVars extends Generator<CssVarsOpts> {
   #modeOrigin: Map<string, string> = new Map();
 
   constructor(options = {}) {
-    const opts = Object.assign({}, defaultOptions, options);
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as CssVarsOpts;
+    const opts = Object.assign({}, defaultOptions, options, { nameTransformer });
     super(opts);
+
+    const { prefix, separator = '-' } = this.options;
+
+    if ([prefix].flat().some(Boolean) && !/^[\w\u0080-\u{10ffff}-]*$/u.test(separator)) {
+      throw new Error(
+        `CssVars: separator ${JSON.stringify(separator)} cannot be written in a custom property name. ` +
+          'Use letters, digits, `-` or `_`.',
+      );
+    }
 
     if (this.options.groups) {
       throw new Error(
@@ -140,6 +151,7 @@ export class CssVars extends Generator<CssVarsOpts> {
   }
 
   generateToken(token: Token): string {
+    assertCssValue(token);
     const { usage, value, link } = token;
     const key = `--${this.#emit(token.name)}`;
     // A linked ref (`ref(name, { link: true })`) emits a live `var(--target)`

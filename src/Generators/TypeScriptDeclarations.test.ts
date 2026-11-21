@@ -173,3 +173,50 @@ describe('TypeScriptDeclarations: loose mode', () => {
     expect(output).toContain('readonly fontSize: string');
   });
 });
+
+describe('a token type that would end the JSDoc comment', () => {
+  test.each([
+    ['a*/b', '   *  Type: a*\\/b\n   */'],
+    ['a\nb', '   *  Type: a\n   *  b\n   */'],
+    ['font-size', '   *  Type: font-size\n   */'],
+  ])('%j is written inside the comment', (type, expected) => {
+    const set: Token[] = [{ name: 'k', type, value: 'v' }];
+
+    expect(new Generator(testOpts).generate(set)).toContain(expected);
+  });
+});
+
+describe('a number with no literal type', () => {
+  test.each([NaN, Infinity, -Infinity])('%p is declared as number', value => {
+    const set: Token[] = [{ name: 'a', type: 'z', value, modes: { dark: value } }];
+    const out = new Generator(testOpts).generate(set);
+
+    expect(out).toContain('  readonly a: number;');
+    expect(out).toContain('    readonly a?: number;');
+    expect(out).not.toContain(String(value));
+  });
+
+  test('a finite number keeps its literal type', () => {
+    const set: Token[] = [{ name: 'a', type: 'z', value: -1.5 }];
+
+    expect(new Generator(testOpts).generate(set)).toContain('  readonly a: -1.5;');
+  });
+});
+
+describe('group accessor names', () => {
+  test('a type that is an identifier outside ASCII is accepted', () => {
+    const set: Token[] = [{ name: 'größe-klein', type: 'größe', value: '4px' }];
+
+    expect(new Generator({ ...testOpts, groups: true }).generate(set)).toContain(
+      "export declare const größe: (name: 'klein') => string;",
+    );
+  });
+
+  test('a type named `then` is rejected with groups', () => {
+    const set: Token[] = [{ name: 'then-a', type: 'then', value: '1px' }];
+
+    expect(() => new Generator({ ...testOpts, groups: true }).generate(set)).toThrow(
+      'makes the module a thenable',
+    );
+  });
+});

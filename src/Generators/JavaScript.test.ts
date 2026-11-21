@@ -130,3 +130,57 @@ describe('JavaScript generator (CJS mode)', () => {
     expect(new JavaScript({ module: 'cjs', ext: 'js' }).file).toBe('tokens.js');
   });
 });
+
+describe('a token type that would end the JSDoc comment', () => {
+  test.each(['a*/b', '*/ throw 1; /*', 'a\nb'])('%j leaves a module that loads', type => {
+    const set: Token[] = [{ name: 'k', type, value: 'v', usage: 'u' }];
+    const source = new JavaScript({ ...testOpts, module: 'cjs' }).generate(set);
+    const module = { exports: {} as { tokens?: Record<string, unknown> } };
+
+    // oxlint-disable-next-line no-new-func
+    new Function('module', source)(module);
+
+    expect(module.exports.tokens).toEqual({ k: 'v' });
+    expect(source).not.toContain(`Type: ${type}`);
+  });
+
+  test('an ordinary type is written as before', () => {
+    const set: Token[] = [{ name: 'k', type: 'font-size', value: 'v' }];
+
+    expect(new JavaScript(testOpts).generate(set)).toContain('   *  Type: font-size\n   */');
+  });
+});
+
+describe('group accessor names', () => {
+  const load = (source: string): Record<string, (name: string) => unknown> => {
+    const module = { exports: {} as Record<string, (name: string) => unknown> };
+
+    // oxlint-disable-next-line no-new-func
+    new Function('module', source)(module);
+
+    return module.exports;
+  };
+
+  test('a type that is an identifier outside ASCII is accepted', () => {
+    const set: Token[] = [{ name: 'größe-klein', type: 'größe', value: '4px' }];
+    const cjs = new JavaScript({ ...testOpts, groups: true, module: 'cjs' }).generate(set);
+
+    expect(load(cjs)['größe']!('klein')).toBe('4px');
+    expect(new JavaScript({ ...testOpts, groups: true }).generate(set)).toContain(
+      'export const größe = (name) => {',
+    );
+  });
+
+  test.each(['esm', 'cjs'] as const)(
+    'a type named `then` is rejected in %s: it would make the module a thenable',
+    module => {
+      const set: Token[] = [{ name: 'then-a', type: 'then', value: '1px' }];
+
+      expect(() => new JavaScript({ ...testOpts, groups: true, module }).generate(set)).toThrow(
+        'JavaScript: token type "then" produces the name `then`, which makes the module a thenable ' +
+          'that `await import()` cannot resolve. Rename the type.',
+      );
+      expect(() => new JavaScript({ ...testOpts, module }).generate(set)).not.toThrow();
+    },
+  );
+});
