@@ -566,3 +566,14 @@ describe('Teikn: audit and transform see the generation token set', () => {
     }
   });
 });
+
+describe('Teikn.audit with duplicate plugins', () => {
+  test('rejects two instances of one plugin, as generation does', () => {
+    const plugins = [new PalettePlugin({ steps: [100] }), new PalettePlugin({ steps: [200] })];
+    const writer = new Teikn({ generators: [new Json()], plugins });
+    const seeds: Token[] = [{ name: 'brand', type: 'color', value: '#36c' }];
+
+    expect(() => writer.generateToStrings(seeds)).toThrow('Duplicate plugin instance');
+    expect(() => writer.audit(seeds)).toThrow('Duplicate plugin instance');
+  });
+});
