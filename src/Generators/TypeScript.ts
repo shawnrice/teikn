@@ -25,7 +25,7 @@ export type TypeScriptOpts = {
 const defaultOptions = {
   // `ext` is inert — the meta never emits a single file. `filenames()`
   // and `generateFiles()` are overridden to enumerate the real outputs.
-  ext: 'd.ts',
+  ext: 'd.mts',
   nameTransformer: camelCase,
 };
 
@@ -35,7 +35,7 @@ const defaultOptions = {
  * matching filename / name transforms / plugins.
  *
  * Internally composes `JavaScript` (for the runtime, default ESM) and
- * `TypeScriptDeclarations` (for the `.d.ts`). Users who want only one
+ * `TypeScriptDeclarations` (for the `.d.mts` / `.d.cts`). Users who want only one
  * can construct those classes directly.
  */
 export class TypeScript extends Generator<TypeScriptOpts> {
@@ -44,7 +44,7 @@ export class TypeScript extends Generator<TypeScriptOpts> {
 
   constructor(options: Partial<TypeScriptOpts> = {}) {
     // ext is meaningless here: runtime ext derives from module, and
-    // declarations are always .d.ts. Reject explicitly so a caller's
+    // the declarations ext follows it. Reject explicitly so a caller's
     // intent doesn't silently no-op.
     if (options.ext !== undefined) {
       throw new Error(
@@ -100,7 +100,7 @@ export class TypeScript extends Generator<TypeScriptOpts> {
   override generateFiles(tokens: Token[], plugins: Plugin[] = []): Map<string, string> {
     // Each sub-generator filters plugins by its own ext in prepareTokens,
     // so let each prepare its own view. Plugins targeting `.mjs` (or
-    // `.cjs`) apply to the runtime; plugins targeting `.d.ts` apply to
+    // `.cjs`) apply to the runtime; plugins targeting `.d.mts` (or `.d.cts`) apply to
     // the declarations. Plugins that want to apply to both can declare
     // a regex or `*` outputType.
     const merged = new Map<string, string>();

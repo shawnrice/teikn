@@ -216,7 +216,7 @@ export class Storybook extends Generator<StorybookOpts> {
     }
 
     // Prefer TypeScript meta siblings over plain JavaScript siblings: the
-    // meta owns more of the consumer surface (.mjs + .d.ts pair) and a user
+    // meta owns more of the consumer surface (.mjs + .d.mts pair) and a user
     // who constructed both almost certainly intends the meta to be the
     // canonical import target.
     const meta = this.siblings.find((g): g is TypeScript => g instanceof TypeScript);
