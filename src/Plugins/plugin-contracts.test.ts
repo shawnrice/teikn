@@ -695,3 +695,18 @@ describe('ReducedMotionPlugin zeroDuration: false', () => {
     });
   });
 });
+
+describe('NameConventionPlugin keeps non-ASCII letters in every generator', () => {
+  test.each(['snake_case', 'PascalCase'] as const)('%s', convention => {
+    const outputs = everyOutput({
+      tokens: group('color', { café: '#0f0' }),
+      plugins: [new NameConventionPlugin({ convention })],
+    });
+
+    expect(outputs).toHaveLength(6);
+
+    for (const output of outputs) {
+      expect(output.toLowerCase()).toContain('café');
+    }
+  });
+});

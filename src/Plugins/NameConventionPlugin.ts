@@ -9,8 +9,8 @@ export type NameConventionPluginOptions = { convention: NameConvention };
 // Split a name into word segments, handling camel, kebab, snake, and mixed
 const toWords = (str: string): string[] =>
   str
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .split(/[\W_-]+/g)
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1_$2')
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
     .map(w => w.toLowerCase());
 
