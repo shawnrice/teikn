@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 const packagePath = path.resolve(__dirname, '../package.json');
 const { version } = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
-import type { Plugin } from './Plugins/Plugin.js';
+import type { AuditIssue, Plugin } from './Plugins/Plugin.js';
 import { Teikn } from './Teikn.js';
 import { validate } from './validate.js';
 
@@ -326,8 +326,17 @@ const createPlugin = (P: unknown): Plugin => {
   return new PluginClass({});
 };
 
+const logAuditIssues = (issues: AuditIssue[]) => {
+  const severityPrefix: Record<string, string> = { error: 'ERROR', warning: 'WARN', info: 'INFO' };
+
+  for (const issue of issues) {
+    console.warn(`[${severityPrefix[issue.severity]}] ${issue.token}: ${issue.message}`);
+  }
+};
+
 const dryRun = (writer: Teikn, tokens: any) => {
   const files = writer.generateToStrings(tokens);
+  logAuditIssues(writer.audit(tokens));
   console.log();
   console.log('[teikn] Dry run — no files written');
 
@@ -373,11 +382,7 @@ const startWatch = (inputPath: string) => {
 };
 
 const logTransformResult = (result: Awaited<ReturnType<Teikn['transform']>>) => {
-  const severityPrefix: Record<string, string> = { error: 'ERROR', warning: 'WARN', info: 'INFO' };
-
-  for (const issue of result.auditIssues) {
-    console.warn(`[${severityPrefix[issue.severity]}] ${issue.token}: ${issue.message}`);
-  }
+  logAuditIssues(result.auditIssues);
 
   for (const file of result.files) {
     console.log(`Wrote ${file.path}`);

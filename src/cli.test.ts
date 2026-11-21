@@ -296,6 +296,14 @@ export default { name: 'my design system' };
     expect(run('list', 'plugins').stdout).not.toContain('PrefixTypePlugin');
   });
 
+  test('--dry-run prints the audit warnings a real run prints', () => {
+    const flags = ['--plugins=MinFontSizePlugin', `--outDir=${path.join(tmpDir, 'audit')}`];
+    const warning = '[WARN] tiny: Font size 8px';
+
+    expect(run(tokens, ...flags).stderr).toContain(warning);
+    expect(run(tokens, ...flags, '--dry-run').stderr).toContain(warning);
+  });
+
   test('validate applies the `themes` export', () => {
     const file = write(
       'theme-bad.ts',
