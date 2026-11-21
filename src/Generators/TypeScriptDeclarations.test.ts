@@ -202,3 +202,13 @@ describe('a number with no literal type', () => {
     expect(new Generator(testOpts).generate(set)).toContain('  readonly a: -1.5;');
   });
 });
+
+describe('group accessor names', () => {
+  test('a type that is an identifier outside ASCII is accepted', () => {
+    const set: Token[] = [{ name: 'größe-klein', type: 'größe', value: '4px' }];
+
+    expect(new Generator({ ...testOpts, groups: true }).generate(set)).toContain(
+      "export declare const größe: (name: 'klein') => string;",
+    );
+  });
+});

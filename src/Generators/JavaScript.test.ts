@@ -150,3 +150,24 @@ describe('a token type that would end the JSDoc comment', () => {
     expect(new JavaScript(testOpts).generate(set)).toContain('   *  Type: font-size\n   */');
   });
 });
+
+describe('group accessor names', () => {
+  const load = (source: string): Record<string, (name: string) => unknown> => {
+    const module = { exports: {} as Record<string, (name: string) => unknown> };
+
+    // oxlint-disable-next-line no-new-func
+    new Function('module', source)(module);
+
+    return module.exports;
+  };
+
+  test('a type that is an identifier outside ASCII is accepted', () => {
+    const set: Token[] = [{ name: 'größe-klein', type: 'größe', value: '4px' }];
+    const cjs = new JavaScript({ ...testOpts, groups: true, module: 'cjs' }).generate(set);
+
+    expect(load(cjs)['größe']!('klein')).toBe('4px');
+    expect(new JavaScript({ ...testOpts, groups: true }).generate(set)).toContain(
+      'export const größe = (name) => {',
+    );
+  });
+});
