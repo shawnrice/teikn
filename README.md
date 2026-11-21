@@ -64,18 +64,18 @@ See [Concepts](docs/concepts.md) for the full model.
 
 Each generator targets a different output format:
 
-| Generator                  | Extension        | Description                                                                                   |
-| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
-| **CssVars**                | `.css`           | CSS custom properties (`--token-name`) with optional media query mode support                 |
-| **Scss**                   | `.scss`          | SCSS map with `get-token()` function and optional typed group accessors                       |
-| **ScssVars**               | `.scss`          | SCSS variables (`$token-name`) with mode support                                              |
-| **Json**                   | `.json`          | Plain JSON object                                                                             |
-| **JavaScript**             | `.mjs` / `.cjs`  | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
-| **TypeScript**             | `.mjs` + `.d.ts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
-| **TypeScriptDeclarations** | `.d.ts`          | TypeScript type declarations only (use directly to skip runtime emission)                     |
-| **Html**                   | `.html`          | Visual documentation page with color swatches, font samples, spacing bars, and more           |
-| **Storybook**              | `.stories.tsx`   | React Storybook stories with interactive visual components                                    |
-| **Dtcg**                   | `.tokens.json`   | W3C Design Token Community Group format for tool interoperability                             |
+| Generator                  | Extension         | Description                                                                                   |
+| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| **CssVars**                | `.css`            | CSS custom properties (`--token-name`) with optional media query mode support                 |
+| **Scss**                   | `.scss`           | SCSS map with `get-token()` function and optional typed group accessors                       |
+| **ScssVars**               | `.scss`           | SCSS variables (`$token-name`) with mode support                                              |
+| **Json**                   | `.json`           | Plain JSON object                                                                             |
+| **JavaScript**             | `.mjs` / `.cjs`   | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
+| **TypeScript**             | `.mjs` + `.d.mts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
+| **TypeScriptDeclarations** | `.d.ts`           | TypeScript type declarations only (use directly to skip runtime emission)                     |
+| **Html**                   | `.html`           | Visual documentation page with color swatches, font samples, spacing bars, and more           |
+| **Storybook**              | `.stories.tsx`    | React Storybook stories with interactive visual components                                    |
+| **Dtcg**                   | `.tokens.json`    | W3C Design Token Community Group format for tool interoperability                             |
 
 Options and the reference-emission rules are in the [Generators reference](docs/api/generators.md).
 

@@ -9,9 +9,8 @@ const writer = new Teikn({
   generators: [
     new Teikn.generators.CssVars(),
     new Teikn.generators.Scss({ groups: true }),
-    new Teikn.generators.ScssVars(),
+    new Teikn.generators.ScssVars({ filename: 'variables' }),
     new Teikn.generators.Json(),
-    new Teikn.generators.JavaScript({ groups: true }),
     new Teikn.generators.TypeScript({ groups: true }),
     new Teikn.generators.Html(),
     new Teikn.generators.Storybook(),
@@ -20,18 +19,21 @@ const writer = new Teikn({
 });
 ```
 
-| Generator                  | Extension        | Description                                                                                   |
-| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
-| **CssVars**                | `.css`           | CSS custom properties (`--token-name`) with optional media query mode support                 |
-| **Scss**                   | `.scss`          | SCSS map with `get-token()` function and optional typed group accessors                       |
-| **ScssVars**               | `.scss`          | SCSS variables (`$token-name`) with mode support                                              |
-| **Json**                   | `.json`          | Plain JSON object                                                                             |
-| **JavaScript**             | `.mjs` / `.cjs`  | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
-| **TypeScript**             | `.mjs` + `.d.ts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
-| **TypeScriptDeclarations** | `.d.ts`          | TypeScript type declarations only (use directly to skip runtime emission)                     |
-| **Html**                   | `.html`          | Visual documentation page with color swatches, font samples, spacing bars, and more           |
-| **Storybook**              | `.stories.tsx`   | React Storybook stories with interactive visual components                                    |
-| **Dtcg**                   | `.tokens.json`   | W3C Design Token Community Group format for tool interoperability                             |
+Two generators cannot write the same file. `Scss` and `ScssVars` both default to `tokens.scss`, so
+one of them needs a `filename`; `TypeScript` already emits what `JavaScript` does.
+
+| Generator                  | Extension         | Description                                                                                   |
+| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| **CssVars**                | `.css`            | CSS custom properties (`--token-name`) with optional media query mode support                 |
+| **Scss**                   | `.scss`           | SCSS map with `get-token()` function and optional typed group accessors                       |
+| **ScssVars**               | `.scss`           | SCSS variables (`$token-name`) with mode support                                              |
+| **Json**                   | `.json`           | Plain JSON object                                                                             |
+| **JavaScript**             | `.mjs` / `.cjs`   | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
+| **TypeScript**             | `.mjs` + `.d.mts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
+| **TypeScriptDeclarations** | `.d.ts`           | TypeScript type declarations only (use directly to skip runtime emission)                     |
+| **Html**                   | `.html`           | Visual documentation page with color swatches, font samples, spacing bars, and more           |
+| **Storybook**              | `.stories.tsx`    | React Storybook stories with interactive visual components                                    |
+| **Dtcg**                   | `.tokens.json`    | W3C Design Token Community Group format for tool interoperability                             |
 
 ## Common Options
 
@@ -53,13 +55,13 @@ All generators accept:
 
 ## TypeScript / JavaScript output
 
-The `TypeScript` meta generator emits a runtime `.mjs` and a companion `.d.ts` from a single
+The `TypeScript` meta generator emits a runtime `.mjs` and a companion `.d.mts` from a single
 construction:
 
 ```typescript
 generators: [
-  new Teikn.generators.TypeScript(),                    // → tokens.mjs + tokens.d.ts
-  // new Teikn.generators.TypeScript({ module: 'cjs' }), // → tokens.cjs + tokens.d.ts
+  new Teikn.generators.TypeScript(),                    // → tokens.mjs + tokens.d.mts
+  // new Teikn.generators.TypeScript({ module: 'cjs' }), // → tokens.cjs + tokens.d.cts
   // new Teikn.generators.JavaScript(),                  // runtime only, no types
   // new Teikn.generators.TypeScriptDeclarations(),      // types only, no runtime
 ],

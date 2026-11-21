@@ -139,9 +139,8 @@ Creates a named override layer:
 import { theme } from 'teikn';
 
 const dark = theme('dark', colors, {
+  primary: new Color('#4d94db'),
   surface: new Color('#1a1a1a'),
-  background: new Color('#121212'),
-  textPrimary: new Color('#e0e0e0'),
 });
 ```
 
@@ -150,24 +149,21 @@ Themes validate that override keys match token names in the source. Unknown keys
 Themes stack:
 
 ```typescript
-const highContrast = theme('high-contrast', dark, { textPrimary: new Color('#ffffff') });
+const highContrast = theme('high-contrast', dark, { primary: new Color('#ffffff') });
 ```
 
 You can theme across groups by passing the merged `tokens()` output:
 
 ```typescript
 const allTokens = tokens(colors, spacing);
-const dark = theme('dark', allTokens, {
-  surface: new Color('#1a1a1a'),
-  textPrimary: new Color('#e0e0e0'),
-});
+const dark = theme('dark', allTokens, { surface: new Color('#1a1a1a'), md: dp(12) });
 ```
 
 Multiple theme dimensions (color scheme, density, brand) are independent layers. Pass them all to
 `Teikn` and generators output each as a scoped override:
 
 ```typescript
-const dense = theme('dense', spacing, { gap: '4px', padding: '8px' });
+const dense = theme('dense', spacing, { sm: dp(4), md: dp(8) });
 
 const writer = new Teikn({ themes: [dark, dense], generators: [new CssVars()] });
 await writer.transform(tokens(colors, spacing));

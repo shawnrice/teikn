@@ -19,7 +19,7 @@ blue.setAlpha(0.5); // transparent variant
 
 const spacing = dp(16); // Dimension(1, 'rem')
 spacing.scale(2); // Dimension(2, 'rem')
-spacing.toPx(); // Dimension(32, 'px')
+spacing.toPx(); // Dimension(16, 'px')
 ```
 
 Every value type is **immutable** --- methods return new instances. Every value type serializes to
@@ -144,6 +144,13 @@ construction, not by configuration.
 A **theme** overrides specific token values without replacing the full set:
 
 ```typescript
+const colors = group('color', {
+  surface: new Color('#ffffff'),
+  background: new Color('#fafafa'),
+  textPrimary: new Color('#1a1a2e'),
+});
+const darkSurface = new Color('#1a1a1a');
+
 const dark = theme('dark', colors, {
   surface: darkSurface,
   background: darkSurface.shade(0.3),
@@ -176,7 +183,7 @@ A **generator** transforms a `Token[]` into a file. Teikn ships with:
 | `Dtcg`                   | `tokens.tokens.json`                  | W3C Design Token Community Group format                 |
 | `JavaScript`             | `tokens.mjs` (default) / `tokens.cjs` | JS runtime; ESM by default, CJS via `module: "cjs"`     |
 | `TypeScriptDeclarations` | `tokens.d.ts`                         | Ambient TS declarations, literal types by default       |
-| `TypeScript`             | `tokens.mjs` + `tokens.d.ts`          | Meta generator — emits runtime + declarations as a pair |
+| `TypeScript`             | `tokens.mjs` + `tokens.d.mts`         | Meta generator — emits runtime + declarations as a pair |
 | `Html`                   | `tokens.html`                         | Visual documentation page                               |
 | `Storybook`              | `*.stories.tsx`                       | Storybook stories                                       |
 
