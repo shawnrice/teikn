@@ -90,6 +90,12 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
 
     const { viewportMin = DEFAULT_VIEWPORT_MIN, viewportMax = DEFAULT_VIEWPORT_MAX } = options;
 
+    if (!Number.isFinite(viewportMin) || !Number.isFinite(viewportMax)) {
+      throw new Error(
+        `ClampPlugin: viewportMin (${viewportMin}) and viewportMax (${viewportMax}) must be finite`,
+      );
+    }
+
     if (!(viewportMin < viewportMax)) {
       throw new Error(
         `ClampPlugin: viewportMin (${viewportMin}) must be less than viewportMax (${viewportMax})`,
@@ -157,6 +163,13 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
     const generated = pairs.map((pair): Token => {
       const min = remOf(pair, 'min');
       const max = remOf(pair, 'max');
+
+      if (min.rem > max.rem) {
+        throw new Error(
+          `ClampPlugin pair "${pair.output}": min token "${pair.min}" (${round(min.rem)}rem) is ` +
+            `larger than max token "${pair.max}" (${round(max.rem)}rem)`,
+        );
+      }
 
       return {
         name: pair.output,
