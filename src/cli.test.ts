@@ -279,6 +279,19 @@ export default group('fontSize', { tiny: '8px' });
     expect(stderr).toContain('example/raw-tokens.ts');
   });
 
+  test('a named `tokens` export wins over an unrelated default export', () => {
+    const file = write(
+      'named-with-default.ts',
+      `import { group } from '${INDEX}';
+export const tokens = group('color', { primary: '#0066cc' });
+export default { name: 'my design system' };
+`,
+    );
+    const { stdout, code } = run(file, '--dry-run');
+    expect(code).toBe(0);
+    expect(stdout).toContain('tokens.json');
+  });
+
   test('validate applies the `themes` export', () => {
     const file = write(
       'theme-bad.ts',

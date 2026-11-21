@@ -232,10 +232,11 @@ const loadModuleFromPath = async (tokenPath: string) => {
 };
 
 const extractTokens = (mod: any) => {
-  const input = mod.default || mod;
-  const tokens = Array.isArray(input) ? input : (input.tokens ?? input.default);
+  const tokens = [mod?.default, mod?.default?.tokens, mod?.default?.default, mod, mod?.tokens].find(
+    Array.isArray,
+  );
 
-  if (!tokens || !Array.isArray(tokens)) {
+  if (!tokens) {
     console.error(
       'Could not find tokens in module. Export an array of tokens as the default export, ' +
         'or as a named `tokens` export.',
