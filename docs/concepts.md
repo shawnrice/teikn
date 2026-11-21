@@ -182,7 +182,7 @@ A **generator** transforms a `Token[]` into a file. Teikn ships with:
 | `Json`                   | `tokens.json`                         | Flat JSON                                               |
 | `Dtcg`                   | `tokens.tokens.json`                  | W3C Design Token Community Group format                 |
 | `JavaScript`             | `tokens.mjs` (default) / `tokens.cjs` | JS runtime; ESM by default, CJS via `module: "cjs"`     |
-| `TypeScriptDeclarations` | `tokens.d.ts`                         | Ambient TS declarations, literal types by default       |
+| `TypeScriptDeclarations` | `tokens.d.mts`                        | Ambient TS declarations, literal types by default       |
 | `TypeScript`             | `tokens.mjs` + `tokens.d.mts`         | Meta generator — emits runtime + declarations as a pair |
 | `Html`                   | `tokens.html`                         | Visual documentation page                               |
 | `Storybook`              | `*.stories.tsx`                       | Storybook stories                                       |

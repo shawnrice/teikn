@@ -162,7 +162,7 @@ describe('TypeScriptDeclarations: names, usage, modes', () => {
     const out = run({
       generators: [new TypeScriptDeclarations(testOpts)],
       tokens: [{ name: 'a', type: 'color', value: '#fff', usage: 'x */ y\nline two' }],
-    }).get('tokens.d.ts')!;
+    }).get('tokens.d.mts')!;
 
     expect(out).toContain('   *  x *\\/ y');
     expect(out).toContain('   *  line two');
@@ -175,7 +175,7 @@ describe('TypeScriptDeclarations: names, usage, modes', () => {
         { name: 'flat', type: '2d', value: 'x' },
         { name: "it's", type: 'color', value: '#fff' },
       ],
-    }).get('tokens.d.ts')!;
+    }).get('tokens.d.mts')!;
 
     expect(out).toContain("  '2d': '2d-flat';");
     expect(out).toContain("  Color: 'color-it\\'s';");
@@ -186,7 +186,7 @@ describe('TypeScriptDeclarations: names, usage, modes', () => {
     const out = run({
       generators: [new TypeScriptDeclarations({ ...testOpts, groups: true })],
       tokens: [{ name: "it's", type: 'color', value: '#fff' }],
-    }).get('tokens.d.ts')!;
+    }).get('tokens.d.mts')!;
 
     expect(out).toContain("export declare const color: (name: 'it\\'s') => string;");
   });
@@ -199,10 +199,10 @@ describe('TypeScriptDeclarations: names, usage, modes', () => {
       tokens,
     });
 
-    expect(narrow.get('tokens.d.ts')).toContain(
+    expect(narrow.get('tokens.d.mts')).toContain(
       ['  readonly dark: {', "    readonly colorPrimary?: '#000';", '  };'].join(os.EOL),
     );
-    expect(loose.get('tokens.d.ts')).toContain('    readonly colorPrimary?: string;');
+    expect(loose.get('tokens.d.mts')).toContain('    readonly colorPrimary?: string;');
   });
 });
 
@@ -213,8 +213,9 @@ describe('TypeScript meta: declaration extension pairs with the runtime', () => 
     expect(new TypeScript({ module: 'cjs' }).filenames()).toEqual(['tokens.cjs', 'tokens.d.cts']);
   });
 
-  test('standalone declarations default to .d.ts; module opts in to .d.mts / .d.cts', () => {
-    expect(new TypeScriptDeclarations().file).toBe('tokens.d.ts');
+  test('standalone declarations default to .d.mts, pairing with the default JavaScript output', () => {
+    expect(new TypeScriptDeclarations().file).toBe('tokens.d.mts');
+    expect(new TypeScriptDeclarations().file).toBe(new JavaScript().file.replace(/mjs$/, 'd.mts'));
     expect(new TypeScriptDeclarations({ module: 'esm' }).file).toBe('tokens.d.mts');
     expect(new TypeScriptDeclarations({ module: 'cjs' }).file).toBe('tokens.d.cts');
   });

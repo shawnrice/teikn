@@ -227,7 +227,7 @@ const formats: Format[] = [
   },
   {
     name: 'TypeScriptDeclarations',
-    file: 'tokens.d.ts',
+    file: 'tokens.d.mts',
     make: () => new TypeScriptDeclarations(opts),
     emitted: (text, token) => all(text, `${camelCase(token)}\\??: (.*);`),
   },

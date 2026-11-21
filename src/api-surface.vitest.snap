@@ -443,16 +443,15 @@ export type TypeScriptDeclarationsOpts = {
      */
     loose?: boolean;
     /**
-     * Pair the declarations file with a specific runtime module format. When
-     * set to \`"cjs"\`, emit \`.d.cts\` instead of \`.d.ts\` so Node's strict
-     * ESM/CJS resolvers (\`moduleResolution: "node16" | "bundler"\`) pick up
-     * the declarations alongside the \`.cjs\` runtime file. Likewise \`"esm"\`
-     * emits \`.d.mts\` to pair with the \`.mjs\` runtime. Unset: plain \`.d.ts\`.
+     * Pair the declarations file with a runtime module format, as \`JavaScript\`
+     * does: \`"esm"\` emits \`.d.mts\` for the \`.mjs\` runtime and \`"cjs"\` emits
+     * \`.d.cts\` for \`.cjs\`, the pairing Node's strict ESM/CJS resolvers
+     * (\`moduleResolution: "node16" | "bundler"\`) require. Default: \`"esm"\`.
      */
     module?: JavaScriptModule;
 } & GeneratorOptions;
 /**
- * Emit TypeScript ambient declarations (\`.d.ts\`) for tokens. Pair with
+ * Emit TypeScript ambient declarations (\`.d.mts\` / \`.d.cts\`) for tokens. Pair with
  * \`JavaScript\` for runtime output, or use the \`TypeScript\` meta
  * generator to produce both at once from a single construction.
  */

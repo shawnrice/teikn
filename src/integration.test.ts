@@ -107,7 +107,7 @@ const generatorConfigs = [
   {
     name: 'TypeScriptDeclarations',
     make: () => new Teikn.generators.TypeScriptDeclarations(testOpts),
-    file: 'tokens.d.ts',
+    file: 'tokens.d.mts',
   },
 ] as const;
 

@@ -53,7 +53,7 @@ const toTypeAnnotation = (value: unknown, loose: boolean): string => {
   return typeof value;
 };
 
-const defaultOptions = { ext: 'd.ts', nameTransformer: camelCase };
+const defaultOptions = { ext: 'd.mts', nameTransformer: camelCase };
 
 export type TypeScriptDeclarationsOpts = {
   dateFn?: () => string | null;
@@ -67,30 +67,29 @@ export type TypeScriptDeclarationsOpts = {
    */
   loose?: boolean;
   /**
-   * Pair the declarations file with a specific runtime module format. When
-   * set to `"cjs"`, emit `.d.cts` instead of `.d.ts` so Node's strict
-   * ESM/CJS resolvers (`moduleResolution: "node16" | "bundler"`) pick up
-   * the declarations alongside the `.cjs` runtime file. Likewise `"esm"`
-   * emits `.d.mts` to pair with the `.mjs` runtime. Unset: plain `.d.ts`.
+   * Pair the declarations file with a runtime module format, as `JavaScript`
+   * does: `"esm"` emits `.d.mts` for the `.mjs` runtime and `"cjs"` emits
+   * `.d.cts` for `.cjs`, the pairing Node's strict ESM/CJS resolvers
+   * (`moduleResolution: "node16" | "bundler"`) require. Default: `"esm"`.
    */
   module?: JavaScriptModule;
 } & GeneratorOptions;
 
 /**
- * Emit TypeScript ambient declarations (`.d.ts`) for tokens. Pair with
+ * Emit TypeScript ambient declarations (`.d.mts` / `.d.cts`) for tokens. Pair with
  * `JavaScript` for runtime output, or use the `TypeScript` meta
  * generator to produce both at once from a single construction.
  */
 export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts> {
   constructor(options: Partial<TypeScriptDeclarationsOpts> = {}) {
-    const ext = { cjs: 'd.cts', esm: 'd.mts', none: 'd.ts' }[options.module ?? 'none'];
+    const ext = { cjs: 'd.cts', esm: 'd.mts' }[options.module ?? 'esm'];
     // An explicit `nameTransformer: undefined` must not replace the default.
     const { nameTransformer = defaultOptions.nameTransformer } = options;
     super({ ...defaultOptions, ...options, nameTransformer, ext });
   }
 
   override describe(): GeneratorInfo {
-    const jsExt = { cjs: 'cjs', esm: 'mjs', none: 'js' }[this.options.module ?? 'none'];
+    const jsExt = { cjs: 'cjs', esm: 'mjs' }[this.options.module ?? 'esm'];
     const path = `./${this.options.filename ?? 'tokens'}.${jsExt}`;
     const groupUsage = this.options.groups
       ? `\n\n// Or use typed group accessors\nimport { color } from '${path}';\ncolor('primary') // compile-time checked`

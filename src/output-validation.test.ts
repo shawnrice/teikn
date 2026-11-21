@@ -563,7 +563,7 @@ describe('output-validation: JavaScript (ESM)', () => {
 // ─── TypeScriptDeclarations ──────────────────────────────────
 
 describe('output-validation: TypeScriptDeclarations (narrow default)', () => {
-  const ts = generateOutput(Teikn.generators.TypeScriptDeclarations, 'tokens.d.ts');
+  const ts = generateOutput(Teikn.generators.TypeScriptDeclarations, 'tokens.d.mts');
 
   test('output is non-empty', () => {
     expect(ts.length).toBeGreaterThan(0);
@@ -604,7 +604,7 @@ describe('output-validation: TypeScriptDeclarations (narrow default)', () => {
 describe('output-validation: TypeScriptDeclarations (loose mode)', () => {
   const ts = generateOutputFrom(
     () => new Teikn.generators.TypeScriptDeclarations({ ...genOpts, loose: true }),
-    'tokens.d.ts',
+    'tokens.d.mts',
   );
 
   test('widens to primitive types', () => {

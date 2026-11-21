@@ -30,7 +30,7 @@ one of them needs a `filename`; `TypeScript` already emits what `JavaScript` doe
 | **Json**                   | `.json`           | Plain JSON object                                                                             |
 | **JavaScript**             | `.mjs` / `.cjs`   | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
 | **TypeScript**             | `.mjs` + `.d.mts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
-| **TypeScriptDeclarations** | `.d.ts`           | TypeScript type declarations only (use directly to skip runtime emission)                     |
+| **TypeScriptDeclarations** | `.d.mts`          | TypeScript type declarations only (use directly to skip runtime emission)                     |
 | **Html**                   | `.html`           | Visual documentation page with color swatches, font samples, spacing bars, and more           |
 | **Storybook**              | `.stories.tsx`    | React Storybook stories with interactive visual components                                    |
 | **Dtcg**                   | `.tokens.json`    | W3C Design Token Community Group format for tool interoperability                             |
