@@ -176,8 +176,8 @@ describe('ColorTransformPlugin keywords', () => {
     expect(result.modes).toEqual({ dark: 'inherit', hc: 'hsl(120, 100%, 50%)' });
   });
 
-  test('an unparseable color still fails, naming the token', () => {
+  test('a value that is not a parseable color passes through untouched', () => {
     const token: Token = { name: 'color-bad', type: 'color', value: 'not-a-color' };
-    expect(() => applyPlugin(plugin, token)).toThrow('token `color-bad`');
+    expect(applyPlugin(plugin, token).value).toBe('not-a-color');
   });
 });

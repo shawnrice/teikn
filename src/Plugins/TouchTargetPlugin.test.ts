@@ -103,3 +103,34 @@ describe('TouchTargetPlugin', () => {
     expect(issues).toHaveLength(0);
   });
 });
+
+describe('TouchTargetPlugin options and string lengths', () => {
+  const makeToken = (name: string, value: unknown): Token => ({ name, type: 'size', value });
+
+  test.each([
+    ['basePx', NaN],
+    ['minPx', -1],
+  ])('rejects %s %p in the constructor', (option, value) => {
+    expect(() => new TouchTargetPlugin({ [option]: value } as never)).toThrow(
+      new RegExp(`TouchTargetPlugin: \`${option}\` must be a (positive|non-negative) number`),
+    );
+  });
+
+  test('rejects `types` that is not an array of strings', () => {
+    expect(() => new TouchTargetPlugin({ types: 'size' as unknown as string[] })).toThrow(
+      'TouchTargetPlugin: `types` must be an array of token types',
+    );
+  });
+
+  test('a string and a Dimension are measured alike, with a rounded px value', () => {
+    const issues = new TouchTargetPlugin().audit([
+      makeToken('s', '5mm'),
+      makeToken('d', new Dimension(5, 'mm')),
+    ]);
+
+    expect(issues.map(i => i.message)).toEqual([
+      'Touch target size 5mm (18.9px) is below minimum of 44px',
+      'Touch target size 5mm (18.9px) is below minimum of 44px',
+    ]);
+  });
+});

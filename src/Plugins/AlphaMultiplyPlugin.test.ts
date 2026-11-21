@@ -68,3 +68,11 @@ describe('AlphaMultiplyPlugin', () => {
     expect(result.name).toBe('bg');
   });
 });
+
+describe('AlphaMultiplyPlugin options', () => {
+  test('rejects a background that is not a color in the constructor', () => {
+    expect(() => new AlphaMultiplyPlugin({ background: 'nope' })).toThrow(
+      'AlphaMultiplyPlugin: `background` must be a color, got "nope"',
+    );
+  });
+});

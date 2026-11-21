@@ -602,3 +602,128 @@ describe('PalettePlugin lightness never reverses along a ramp', () => {
     }
   });
 });
+
+// ─── Fixes that change emitted values, in every generator ────
+
+const everyOutput = ({ tokens, plugins }: { tokens: Token[]; plugins: Plugin[] }): string[] => {
+  const { CssVars: Css, Scss, ScssVars, JavaScript, Json, Dtcg } = Teikn.generators;
+  const generators = [
+    new Css(testOpts),
+    new Scss(testOpts),
+    new ScssVars({ ...testOpts, filename: 'vars' }),
+    new JavaScript(testOpts),
+    new Json(testOpts),
+    new Dtcg(testOpts),
+  ];
+
+  return [...new Teikn({ generators, plugins }).generateToStrings(tokens).values()];
+};
+
+describe('ColorTransformPlugin leaves values that are not parseable colors alone', () => {
+  const NOT_COLORS = [
+    'rgba(var(--brand-rgb), 0.5)',
+    'color(display-p3 1 0 0)',
+    'hwb(0 0% 0%)',
+    'CanvasText',
+  ];
+
+  test.each(NOT_COLORS)('%s', value => {
+    const outputs = everyOutput({
+      tokens: group('color', { a: value, b: '#ff0000' }),
+      plugins: [new ColorTransformPlugin({ type: 'hsl' })],
+    });
+
+    expect(outputs).toHaveLength(6);
+
+    for (const output of outputs) {
+      expect(output).toContain(value);
+    }
+
+    // Dtcg writes a structured color; every other generator writes the string.
+    for (const output of outputs.slice(0, 5)) {
+      expect(output).toContain('hsl(0, 100%, 50%)');
+    }
+  });
+});
+
+describe('ReducedMotionPlugin zeroDuration: false', () => {
+  const outputs = everyOutput({
+    tokens: [
+      ...group('duration', { z: '0s', slow: '2s' }),
+      ...group('transition', { t: 'opacity 0.2s ease', instant: 'opacity 0s ease' }),
+    ],
+    plugins: [new ReducedMotionPlugin({ zeroDuration: false })],
+  });
+  const [cssOut, scss, scssVars, js, json, dtcg] = outputs as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  test('applies to transitions, and never lengthens a duration', () => {
+    expect(cssOut).toContain('--duration-reduced-z: 0s;');
+    expect(cssOut).toContain('--duration-reduced-slow: 0.01s;');
+    expect(cssOut).toContain('--transition-reduced-t: opacity 0.01s linear;');
+    expect(cssOut).toContain('--transition-reduced-instant: opacity 0s linear;');
+
+    expect(scss).toContain("'duration-reduced-z': 0s,");
+    expect(scss).toContain("'transition-reduced-t': opacity 0.01s linear,");
+    expect(scss).toContain("'transition-reduced-instant': opacity 0s linear,");
+
+    expect(scssVars).toContain('$duration-reduced-z: 0s;');
+    expect(scssVars).toContain('$transition-reduced-t: opacity 0.01s linear;');
+    expect(scssVars).toContain('$transition-reduced-instant: opacity 0s linear;');
+
+    expect(js).toContain("durationReducedZ: '0s',");
+    expect(js).toContain("transitionReducedT: 'opacity 0.01s linear',");
+    expect(js).toContain("transitionReducedInstant: 'opacity 0s linear',");
+
+    const parsedJson = JSON.parse(json);
+    expect(parsedJson.durationReducedZ.value).toBe('0s');
+    expect(parsedJson.transitionReducedT.value).toBe('opacity 0.01s linear');
+    expect(parsedJson.transitionReducedInstant.value).toBe('opacity 0s linear');
+
+    const parsedDtcg = JSON.parse(dtcg);
+    expect(parsedDtcg['duration-reduced-z'].$value).toEqual({ value: 0, unit: 's' });
+    expect(parsedDtcg['transition-reduced-t'].$value.duration).toEqual({ value: 0.01, unit: 's' });
+    expect(parsedDtcg['transition-reduced-instant'].$value.duration).toEqual({
+      value: 0,
+      unit: 's',
+    });
+  });
+});
+
+describe('NameConventionPlugin keeps non-ASCII letters in every generator', () => {
+  test.each(['snake_case', 'PascalCase'] as const)('%s', convention => {
+    const outputs = everyOutput({
+      tokens: group('color', { café: '#0f0' }),
+      plugins: [new NameConventionPlugin({ convention })],
+    });
+
+    expect(outputs).toHaveLength(6);
+
+    for (const output of outputs) {
+      expect(output.toLowerCase()).toContain('café');
+    }
+  });
+});
+
+// Depends on `Transition.tryParse` rejecting a CSS-wide keyword as a property
+// name (src/TokenTypes/Transition.ts); enable once that lands.
+describe.skip('ReducedMotionPlugin and CSS-wide keywords (R6)', () => {
+  test.each(['inherit', 'initial', 'unset', 'none'])('%s reduces to a bare 0s linear', value => {
+    const outputs = everyOutput({
+      tokens: group('transition', { t: value }),
+      plugins: [new ReducedMotionPlugin()],
+    });
+
+    expect(outputs[0]).toContain('--transition-reduced-t: 0s linear;');
+
+    for (const output of outputs.slice(0, 5)) {
+      expect(output).not.toContain(`${value} 0s linear`);
+    }
+  });
+});

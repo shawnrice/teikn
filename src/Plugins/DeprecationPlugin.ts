@@ -50,7 +50,11 @@ export class DeprecationPlugin extends Plugin<DeprecationPluginOptions> {
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const known = new Set(tokens.flatMap(namesFor));
+    // Audited tokens carry their authored name; `transform` sees the prefixed
+    // one, so match against that or the two disagree on `color-old` in `color`.
+    const known = new Set(
+      tokens.flatMap(token => namesFor({ ...token, name: `${token.type}-${token.name}` })),
+    );
 
     return Object.keys(this.options.tokens)
       .filter(key => !known.has(key))

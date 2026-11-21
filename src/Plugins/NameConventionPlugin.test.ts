@@ -61,3 +61,17 @@ describe('NameConventionPlugin', () => {
     expect(plugin.transform(makeToken('primary')).name).toBe('PRIMARY');
   });
 });
+
+describe('NameConventionPlugin non-ASCII names', () => {
+  const makeToken = (name: string): Token => ({ name, type: 'color', value: '#000' });
+
+  test.each([
+    ['snake_case', 'café_größe'],
+    ['PascalCase', 'CaféGröße'],
+    ['SCREAMING_SNAKE', 'CAFÉ_GRÖSSE'],
+  ] as const)('%s keeps accented letters', (convention, expected) => {
+    const plugin = new NameConventionPlugin({ convention });
+
+    expect(plugin.transform(makeToken('café-größe')).name).toBe(expected);
+  });
+});

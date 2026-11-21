@@ -216,3 +216,23 @@ describe('ClampPlugin', () => {
     expect(fluid.value).toContain('2rem');
   });
 });
+
+describe('ClampPlugin bounds', () => {
+  test('rejects an infinite viewport in the constructor', () => {
+    expect(() => new ClampPlugin({ viewportMax: Infinity })).toThrow(
+      'ClampPlugin: viewportMin (320) and viewportMax (Infinity) must be finite',
+    );
+  });
+
+  test('rejects a pair whose min is larger than its max', () => {
+    const tokens: Token[] = [
+      { name: 'a', type: 'spacing', value: '32px' },
+      { name: 'b', type: 'spacing', value: '16px' },
+    ];
+    const plugin = new ClampPlugin({ pairs: [{ min: 'a', max: 'b', output: 'f' }] });
+
+    expect(() => plugin.expand(tokens)).toThrow(
+      'ClampPlugin pair "f": min token "a" (2rem) is larger than max token "b" (1rem)',
+    );
+  });
+});

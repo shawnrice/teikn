@@ -10,6 +10,14 @@ export class AlphaMultiplyPlugin extends Plugin<AlphaMultiplyPluginOptions> {
 
   constructor(options: AlphaMultiplyPluginOptions = {}) {
     super(options);
+
+    const { background } = options;
+
+    if (background !== undefined && !Color.tryParse(background)) {
+      throw new Error(
+        `AlphaMultiplyPlugin: \`background\` must be a color, got ${JSON.stringify(background)}`,
+      );
+    }
   }
 
   override transform(token: Token): Token {

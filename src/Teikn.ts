@@ -35,6 +35,7 @@ import {
   StripTypePrefixPlugin,
   TouchTargetPlugin,
 } from './Plugins/index.js';
+import { sortPlugins } from './Plugins/Plugin.js';
 import { resolveReferences } from './resolve.js';
 import { authoredNameKey, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { WithAuthoredName } from './token-keys.js';
@@ -343,6 +344,11 @@ export class Teikn {
    * points at; an unresolvable reference throws.
    */
   audit(tokens: Token[]): AuditIssue[] {
+    // Generation rejects a plugin set it cannot order (two instances of one
+    // class, a `runAfter` cycle); auditing one would report on tokens that
+    // are never generated.
+    sortPlugins(this.plugins);
+
     return this.#audit(this.#prepare({ tokens, check: false }));
   }
 

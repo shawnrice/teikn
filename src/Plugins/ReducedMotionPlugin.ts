@@ -15,8 +15,17 @@ const DEFAULT_PREFIX = 'reduced-';
 
 const TOKEN_TYPE_RE = /^(duration|timing|transition)$/;
 
-const getDurationValue = (value: unknown): Duration | string =>
-  value instanceof Duration ? new Duration(0.01, 's') : '0.01s';
+// `zeroDuration: false` leaves a 0.01s tick. A source already that short is
+// kept, so reducing never lengthens it.
+const getDurationValue = (value: unknown): Duration | string => {
+  const source = Duration.tryParse(value);
+
+  if (source && source.toMs().value <= 10) {
+    return value as Duration | string;
+  }
+
+  return value instanceof Duration ? new Duration(0.01, 's') : '0.01s';
+};
 
 // A transition (or list) in any authored form: first-class, shorthand string or
 // plain composite. `null` when the value is not one (`none`, `var(--x)`, …).
@@ -34,8 +43,12 @@ const toTransition = (value: unknown): Transition | TransitionList | null => {
 };
 
 // Only the motion goes: the property and delay are kept.
-const reduceTransition = (transition: Transition): Transition =>
-  transition.setDuration('0s').setTimingFunction(CubicBezier.linear);
+const reduceTransition =
+  (zeroDuration: boolean) =>
+  (transition: Transition): Transition =>
+    transition
+      .setDuration(zeroDuration ? '0s' : getDurationValue(transition.duration))
+      .setTimingFunction(CubicBezier.linear);
 
 const reduceValue = (
   type: string,
@@ -54,11 +67,13 @@ const reduceValue = (
     const transition = toTransition(value);
 
     if (transition instanceof TransitionList) {
-      return transition.map(reduceTransition);
+      return transition.map(reduceTransition(zeroDuration));
     }
 
     // Anything that is not a transition falls back to a bare zero-duration transition.
-    return transition ? reduceTransition(transition) : new Transition('0s', CubicBezier.linear);
+    return transition
+      ? reduceTransition(zeroDuration)(transition)
+      : new Transition('0s', CubicBezier.linear);
   }
 
   return null;
