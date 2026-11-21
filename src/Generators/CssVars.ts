@@ -77,6 +77,15 @@ export class CssVars extends Generator<CssVarsOpts> {
     const opts = Object.assign({}, defaultOptions, options);
     super(opts);
 
+    const { prefix, separator = '-' } = this.options;
+
+    if ([prefix].flat().some(Boolean) && !/^[\w\u0080-\u{10ffff}-]*$/u.test(separator)) {
+      throw new Error(
+        `CssVars: separator ${JSON.stringify(separator)} cannot be written in a custom property name. ` +
+          'Use letters, digits, `-` or `_`.',
+      );
+    }
+
     if (this.options.groups) {
       throw new Error(
         'CssVars does not support the `groups` option — CSS has no function syntax. Use Scss or ScssVars for grouped accessors.',

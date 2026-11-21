@@ -296,6 +296,28 @@ describe('CssVars Generator tests', () => {
       expect(output).toContain('--my-company-color-primary: aliceblue;');
     });
 
+    test('a separator that cannot be in a custom property name is rejected', () => {
+      expect(() => new Generator({ ...testOpts, prefix: 'ds', separator: '.' })).toThrow(
+        'CssVars: separator "." cannot be written in a custom property name. ' +
+          'Use letters, digits, `-` or `_`.',
+      );
+    });
+
+    test.each(['-', '--', '_', '', '__'])('separator %j is accepted', separator => {
+      const t: Token[] = [{ name: 'colorPrimary', type: 'color', value: 'aliceblue' }];
+      const output = new Generator({ ...testOpts, prefix: 'ds', separator }).generate(t);
+
+      expect(output).toContain(`--ds${separator}color-primary: aliceblue;`);
+    });
+
+    test('a separator is not checked when there is no prefix to join', () => {
+      const t: Token[] = [{ name: 'colorPrimary', type: 'color', value: 'aliceblue' }];
+
+      expect(new Generator({ ...testOpts, separator: '.' }).generate(t)).toContain(
+        '--color-primary: aliceblue;',
+      );
+    });
+
     test('references between tokens use the prefixed name', () => {
       const fast = new Duration(100, 'ms');
       const durations = group('duration', { 'duration-fast': fast });
