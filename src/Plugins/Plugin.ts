@@ -37,6 +37,11 @@ export const sortPlugins = (plugins: Plugin[]): Plugin[] => {
   for (const p of plugins) {
     const { name } = p.constructor;
 
+    // An anonymous class has no name to depend on or to collide with.
+    if (name === '') {
+      continue;
+    }
+
     if (nameMap.has(name)) {
       throw new Error(
         `Duplicate plugin instance: two instances of \`${name}\` were passed. ` +
@@ -49,21 +54,21 @@ export const sortPlugins = (plugins: Plugin[]): Plugin[] => {
   }
 
   const sorted: Plugin[] = [];
-  const visited = new Set<string>();
-  const visiting = new Set<string>();
+  const visited = new Set<Plugin>();
+  const visiting = new Set<Plugin>();
 
   const visit = (plugin: Plugin): void => {
     const { name } = plugin.constructor;
 
-    if (visited.has(name)) {
+    if (visited.has(plugin)) {
       return;
     }
 
-    if (visiting.has(name)) {
+    if (visiting.has(plugin)) {
       throw new Error(`Plugin dependency cycle detected involving: ${name}`);
     }
 
-    visiting.add(name);
+    visiting.add(plugin);
 
     for (const dep of plugin.runAfter) {
       const depPlugin = nameMap.get(dep);
@@ -73,8 +78,8 @@ export const sortPlugins = (plugins: Plugin[]): Plugin[] => {
       }
     }
 
-    visiting.delete(name);
-    visited.add(name);
+    visiting.delete(plugin);
+    visited.add(plugin);
     sorted.push(plugin);
   };
 
