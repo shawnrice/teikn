@@ -27,3 +27,13 @@ export type WithGroupMeta = { [groupMetaKey]?: Map<string, DtcgGroupMeta> };
 
 /** `$extensions` key under which the original teikn type name is recorded. */
 export const teiknExtension = 'teikn';
+
+/**
+ * A token's path without `$root`, which marks a group's own token and is not
+ * part of its name. A path that is nothing else is kept.
+ */
+export const namedPath = (path: string[]): string[] => {
+  const named = path.filter(segment => segment !== '$root');
+
+  return named.length > 0 ? named : path;
+};

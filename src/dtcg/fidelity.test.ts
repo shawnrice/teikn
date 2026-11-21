@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
 import { composite, group } from '../builders.js';
+import { CssVars } from '../Generators/CssVars.js';
 import { Dtcg } from '../Generators/Dtcg.js';
+import { JavaScript } from '../Generators/JavaScript.js';
+import { Json } from '../Generators/Json.js';
+import { Scss } from '../Generators/Scss.js';
+import { ScssVars } from '../Generators/ScssVars.js';
 import { resolveReferences } from '../resolve.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
@@ -722,12 +727,38 @@ describe('14. structure preserved through DTCG → teikn → DTCG', () => {
     };
     const tokens = parseDtcg(doc);
     expect(tokens.map(t => `${t.group}.${t.name}`)).toEqual([
-      'color.accent-$root',
+      'color.accent',
       'color.accent-light',
       'color.accent-link',
     ]);
     expect(tokens[0]!.value).toBeInstanceOf(Color);
     expect(String(resolveReferences(tokens)[2]!.value)).toBe(String(tokens[0]!.value));
+    expect(rt(doc)).toEqual(doc);
+  });
+
+  test('a `$root` token is named after its group in every generator', () => {
+    const doc = { accent: { $type: 'color', $root: { $value: srgb(1, 0, 0) } } };
+    const tokens = parseDtcg(doc);
+    const options = { version: 'test' };
+    const out = new Teikn({
+      generators: [
+        new CssVars(options),
+        new Scss(options),
+        new ScssVars({ ...options, filename: 'vars' }),
+        new JavaScript(options),
+        new Json(options),
+      ],
+    }).generateToStrings(tokens);
+
+    expect(tokens.map(({ group: g, name }) => ({ group: g, name }))).toEqual([
+      { group: undefined, name: 'accent' },
+    ]);
+    expect(out.get('tokens.css')).toContain('--color-accent: rgb(255, 0, 0);');
+    expect(out.get('tokens.scss')).toContain("'color-accent': rgb(255, 0, 0)");
+    expect(out.get('vars.scss')).toContain('$color-accent: rgb(255, 0, 0);');
+    expect(out.get('tokens.mjs')).toContain("colorAccent: 'rgb(255, 0, 0)'");
+    expect(Object.keys(JSON.parse(out.get('tokens.json')!))).toEqual(['colorAccent']);
+    expect([...out.values()].join('\n')).not.toMatch(/accent\W*root/i);
     expect(rt(doc)).toEqual(doc);
   });
 });

@@ -2,7 +2,7 @@ import { tokenKey } from '../token-keys.js';
 import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import type { DtcgGroupMeta, TokenWithExtensions } from './meta.js';
-import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
+import { groupMetaKey, namedPath, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgGroup, DtcgToken } from './types.js';
 import {
   dtcgTypeToTeikn,
@@ -255,8 +255,11 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
 
   // The top-level group is the token's `group` and the rest of the path its
   // `name`, so the token key is `group.name` with no further dots.
-  const naming = ([head, ...rest]: string[]): Pick<Token, 'name' | 'group'> =>
-    rest.length > 0 ? { group: head!, name: rest.join(separator) } : { name: head! };
+  const naming = (path: string[]): Pick<Token, 'name' | 'group'> => {
+    const [head, ...rest] = namedPath(path);
+
+    return rest.length > 0 ? { group: head!, name: rest.join(separator) } : { name: head! };
+  };
 
   const nameOf = ({ node, path }: Entry): Pick<Token, 'name' | 'group'> =>
     recordedName(node.$extensions) ?? naming(path);

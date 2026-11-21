@@ -1,7 +1,7 @@
 import { tokenKey } from '../token-keys.js';
 import type { Token } from '../Token.js';
 import type { TokenWithExtensions, WithGroupMeta } from './meta.js';
-import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
+import { groupMetaKey, namedPath, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgToken } from './types.js';
 import type { DtcgRefMap } from './values.js';
 import { dtcgTypeToTeikn, mapAliases, readsAsClass, teiknToDtcg } from './values.js';
@@ -261,7 +261,7 @@ const unspelled = (
   token: TokenWithExtensions,
   path: string[],
 ): Pick<Token, 'name' | 'group'> | undefined => {
-  const [head, ...rest] = path;
+  const [head, ...rest] = namedPath(path);
   const group = token.group || undefined;
   const spelled = rest.length > 0 ? head === group : group === undefined && head === token.name;
 
