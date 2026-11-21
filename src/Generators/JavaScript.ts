@@ -90,7 +90,7 @@ export class JavaScript extends Generator<JavaScriptOpts> {
     return [
       `  /**`,
       ...(token.usage ? jsDocLines(token.usage) : []),
-      `   *  Type: ${token.type}`,
+      ...jsDocLines(`Type: ${token.type}`),
       deprecationTag,
       `   */`,
       `  ${key}: ${maybeQuote(token.value)},`,

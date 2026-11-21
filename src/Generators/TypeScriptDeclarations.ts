@@ -122,7 +122,7 @@ export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts
     return [
       `  /**`,
       ...(token.usage ? jsDocLines(token.usage) : []),
-      `   *  Type: ${token.type}`,
+      ...jsDocLines(`Type: ${token.type}`),
       deprecationTag,
       `   */`,
       `  readonly ${key}: ${typeAnnotation};`,

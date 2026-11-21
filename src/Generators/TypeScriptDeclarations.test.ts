@@ -173,3 +173,15 @@ describe('TypeScriptDeclarations: loose mode', () => {
     expect(output).toContain('readonly fontSize: string');
   });
 });
+
+describe('a token type that would end the JSDoc comment', () => {
+  test.each([
+    ['a*/b', '   *  Type: a*\\/b\n   */'],
+    ['a\nb', '   *  Type: a\n   *  b\n   */'],
+    ['font-size', '   *  Type: font-size\n   */'],
+  ])('%j is written inside the comment', (type, expected) => {
+    const set: Token[] = [{ name: 'k', type, value: 'v' }];
+
+    expect(new Generator(testOpts).generate(set)).toContain(expected);
+  });
+});
