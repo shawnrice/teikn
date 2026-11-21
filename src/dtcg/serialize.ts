@@ -266,11 +266,14 @@ const unspelled = (
   const group = token.group || undefined;
   // `parseDtcg` reads a top-level group back as the group alone only when it
   // is the token's type; any other group is recorded, unless the path is the
-  // one the parser named the token from.
-  const fromPath = sourcePath(token) !== undefined && token[sourceKey]?.recorded !== true;
+  // one the parser named the token from. A name the parser joined the group
+  // into no longer reads back once the token is retyped to that group.
+  const source = token[sourceKey];
+  const fromPath = sourcePath(token) !== undefined && source?.recorded !== true;
+  const typed = group === token.type;
   const spelled =
     rest.length > 0
-      ? head === group && (group === token.type || fromPath)
+      ? head === group && (fromPath ? !(typed && source?.folded) : typed)
       : group === undefined && head === token.name;
 
   if (spelled || (group === undefined && sourcePath(token) === undefined)) {

@@ -278,11 +278,13 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
 
     return (
       recordedName(entry.node.$extensions) ??
-      naming(entry.path, [
-        dtcgType,
-        dtcgType && dtcgTypeToTeikn(dtcgType),
-        recordedType(entry.node.$extensions),
-      ])
+      naming(
+        entry.path,
+        // Without `mapTypes` the token's type is its DTCG type and nothing else.
+        mapTypes
+          ? [dtcgType, dtcgType && dtcgTypeToTeikn(dtcgType), recordedType(entry.node.$extensions)]
+          : [dtcgType],
+      )
     );
   };
 
@@ -365,6 +367,9 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
         path,
         key: tokenKey(named),
         ...(recordedName(node.$extensions) !== undefined ? { recorded: true as const } : {}),
+        ...(named.group !== undefined && named.name !== namedPath(path).slice(1).join(separator)
+          ? { folded: true as const }
+          : {}),
         ...(teiknType === undefined && mappedType !== undefined ? { type: mappedType } : {}),
       },
     };

@@ -470,4 +470,24 @@ describe('parseDtcg: a top-level group that is not the token type (M16)', () => 
     expect(once.map(({ group, name }) => [group, name])).toEqual([['surface', 'text']]);
     expect(twice.map(({ group, name }) => [group, name])).toEqual([['surface', 'text']]);
   });
+
+  test('a parsed token retyped to its group name keeps its name', () => {
+    const [token] = parseDtcg({ spacing: { sm: px(4) } });
+    const retyped = [{ ...token!, type: 'spacing' }];
+
+    expect(parseDtcg(serializeDtcg(retyped))[0]!.name).toBe('spacing-sm');
+  });
+
+  test('mapTypes: false compares the group with the DTCG type only', () => {
+    const native = [
+      { group: 'spacing', name: 'sm', type: 'spacing', value: new Dimension(4, 'px') },
+      { group: 'radius', name: 'sm', type: 'radius', value: new Dimension(2, 'px') },
+    ];
+    const tokens = parseDtcg(serializeDtcg(native), { mapTypes: false });
+
+    expect(tokens.map(({ type, name }) => `${type}-${name}`)).toEqual([
+      'dimension-spacing-sm',
+      'dimension-radius-sm',
+    ]);
+  });
 });

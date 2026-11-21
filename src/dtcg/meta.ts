@@ -8,11 +8,17 @@ import type { Token } from '../Token.js';
  * had when parsed. The path is only trusted while that key is unchanged.
  * `type` is the type name the token's `$type` was read as, when that is where
  * its type came from. `recorded` marks a name read from `$extensions`, not from
- * the path.
+ * the path; `folded` marks a name that includes the top-level group.
  */
 export const sourceKey: unique symbol = Symbol.for('teikn.dtcg.source');
 
-export type DtcgSource = { path: string[]; key: string; type?: string; recorded?: true };
+export type DtcgSource = {
+  path: string[];
+  key: string;
+  type?: string;
+  recorded?: true;
+  folded?: true;
+};
 
 /** A token carrying the `$extensions` teikn does not itself understand. */
 export type TokenWithExtensions = Token & {

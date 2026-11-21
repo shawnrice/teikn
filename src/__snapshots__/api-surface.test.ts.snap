@@ -638,7 +638,7 @@ export type TypeScriptOpts = {
  * matching filename / name transforms / plugins.
  *
  * Internally composes \`JavaScript\` (for the runtime, default ESM) and
- * \`TypeScriptDeclarations\` (for the \`.d.ts\`). Users who want only one
+ * \`TypeScriptDeclarations\` (for the \`.d.mts\` / \`.d.cts\`). Users who want only one
  * can construct those classes directly.
  */
 export declare class TypeScript extends Generator<TypeScriptOpts> {
