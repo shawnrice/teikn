@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import { group } from './builders.js';
+import { CssVars } from './Generators/CssVars.js';
+import { JavaScript } from './Generators/JavaScript.js';
+import { Json } from './Generators/Json.js';
+import { Scss } from './Generators/Scss.js';
+import { ScssVars } from './Generators/ScssVars.js';
 import { resolveReferences } from './resolve.js';
+import { Teikn } from './Teikn.js';
 import type { Token } from './Token.js';
 import { Border } from './TokenTypes/Border.js';
 import { Color } from './TokenTypes/Color/index.js';
@@ -488,4 +494,32 @@ describe('a {ref} inside a longer string', () => {
       expect(warnings({ name: 'a', type: 'thing', value })).toEqual([]);
     },
   );
+});
+
+describe('a mode with no value', () => {
+  test.each([null, undefined])('%p is an error naming the token and mode', missing => {
+    const set = [
+      { name: 'a', type: 'color', value: '#111', modes: { dark: missing } },
+    ] as unknown as Token[];
+    const result = validate(set);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues).toEqual([
+      { severity: 'error', token: 'a', message: '[mode "dark"] Missing value' },
+    ]);
+  });
+
+  test.each([
+    ['CssVars', () => new CssVars()],
+    ['Scss', () => new Scss()],
+    ['ScssVars', () => new ScssVars()],
+    ['JavaScript', () => new JavaScript()],
+    ['Json', () => new Json()],
+  ])('%s does not emit `null`', (_name, make) => {
+    const set = group('color', { a: { value: '#111', modes: { dark: null as never } } });
+
+    expect(() => new Teikn({ generators: [make()] }).generateToStrings(set)).toThrow(
+      'a: [mode "dark"] Missing value',
+    );
+  });
 });

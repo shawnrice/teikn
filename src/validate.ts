@@ -181,6 +181,21 @@ const validateValue = (
   checkRefs('', value);
 };
 
+const validateModes = (
+  token: Token,
+  tokenKeys: KeyAliasIndex,
+  issue: (severity: ValidationSeverity, tokenName: string, message: string) => void,
+): void => {
+  for (const [mode, modeValue] of Object.entries(token.modes ?? {})) {
+    if (modeValue === undefined || modeValue === null) {
+      issue('error', token.name, `[mode "${mode}"] Missing value`);
+      continue;
+    }
+
+    validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
+  }
+};
+
 type CheckResolvesArgs = {
   tokens: Token[];
   modeNames: string[];
@@ -316,11 +331,7 @@ export const validate = (tokens: Token[]): ValidationResult => {
 
     validateValue(token.value, token, '', tokenKeys, issue);
 
-    if (token.modes) {
-      for (const [mode, modeValue] of Object.entries(token.modes)) {
-        validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
-      }
-    }
+    validateModes(token, tokenKeys, issue);
   }
 
   // Walks refs (follow the chain) and composites (visit each field). With a
