@@ -450,3 +450,66 @@ describe('M14: a typography with a font stack array is a Typography', () => {
     expect(outputs(reparse(serializeDtcg(native)))).toEqual(outputs(native));
   });
 });
+
+describe('malformed dimensions, durations and empty lists are errors naming the token', () => {
+  const layer = { color: srgb, offsetX: px(0), offsetY: px(1), blur: px(2), spread: px(0) };
+
+  test.each<[string, string, unknown, string]>([
+    ['a string dimension value', 'dimension', { value: '16', unit: 'px' }, 'has the dimension'],
+    ['an upper-case unit', 'dimension', { value: 16, unit: 'PX' }, 'has the dimension'],
+    ['a time as a dimension', 'dimension', { value: 1, unit: 's' }, 'has the dimension'],
+    ['a duration in hours', 'duration', { value: 1, unit: 'h' }, 'has the duration'],
+    ['a length as a duration', 'duration', { value: 1, unit: 'px' }, 'has the duration'],
+    [
+      'a border width',
+      'border',
+      { color: srgb, width: { value: '1', unit: 'px' }, style: 'solid' },
+      'has the dimension {"value":"1","unit":"px"}',
+    ],
+    [
+      'a transition duration',
+      'transition',
+      { duration: { value: 1, unit: 'h' }, delay: ms(0), timingFunction: [0, 0, 1, 1] },
+      'has the duration {"value":1,"unit":"h"}',
+    ],
+    [
+      'a shadow length in a list',
+      'shadow',
+      [layer, { ...layer, blur: { value: 2, unit: 'zz' } }],
+      'has the dimension {"value":2,"unit":"zz"}',
+    ],
+    ['an empty shadow list', 'shadow', [], 'has an empty shadow list'],
+    ['an empty gradient', 'gradient', [], 'has an empty gradient list'],
+  ])('%s', (_, $type, $value, problem) => {
+    const doc = (value: unknown, mode?: unknown) =>
+      ({
+        one: { $type: 'number', $value: 1 },
+        group: {
+          a: { $type, $value: value, ...(mode ? { $extensions: { mode: { dark: mode } } } : {}) },
+        },
+      }) as DtcgDocument;
+
+    expect(() => parseDtcg(doc($value))).toThrow(`DTCG parse: token "group.a" ${problem}`);
+    expect(() => parseDtcg(doc('{one}', $value))).toThrow(`token "group.a" ${problem}`);
+  });
+
+  test('every unit teikn holds still parses, and prints in every generator', () => {
+    const tokens = parseDtcg({
+      em: { $type: 'dimension', $value: { value: 1.5, unit: 'em' } },
+      percent: { $type: 'dimension', $value: { value: 50, unit: '%' } },
+      seconds: { $type: 'duration', $value: { value: 0.2, unit: 's' } },
+    } as DtcgDocument);
+    const printed = outputs(tokens);
+    // Not a declared dimension field, so its shape decides nothing.
+    const loose = { $type: 'grid', $value: { gap: { value: 'auto', unit: 'tracks' } } };
+
+    expect(parseDtcg({ loose } as DtcgDocument)[0]!.value).toEqual(loose.$value);
+
+    expect(tokens.map(({ value }) => String(value))).toEqual(['1.5em', '50%', '0.2s']);
+    expect(printed['tokens.css']).toContain('--dimension-em: 1.5em;');
+    expect(printed['vars.scss']).toContain('$dimension-percent: 50%;');
+    expect(printed['tokens.mjs']).toContain("durationSeconds: '0.2s'");
+    expect(printed['tokens.json']).toContain('"1.5em"');
+    expect(printed['tokens.scss']).toContain("'duration-seconds': 0.2s");
+  });
+});

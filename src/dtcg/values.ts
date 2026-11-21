@@ -1090,6 +1090,12 @@ const wrapComposite = (fields: unknown, type: string, value: DtcgValue): unknown
 
 const shadowLengths = ['offsetX', 'offsetY', 'blur', 'spread'];
 
+// What a `{value, unit}` under a declared length or time type has to hold.
+const unitChecks: Record<string, (unit: string) => boolean> = {
+  [DtcgTypes.dimension]: isDimensionUnit,
+  [DtcgTypes.duration]: isDurationUnit,
+};
+
 // The types whose value can be a list of layers or stops.
 const listTypes: ReadonlySet<string> = new Set([
   DtcgTypes.shadow,
@@ -1103,6 +1109,10 @@ const listTypes: ReadonlySet<string> = new Set([
  */
 export const unreadableDtcg = (value: unknown, type: string): string | null => {
   if (Array.isArray(value)) {
+    if (listTypes.has(type) && value.length === 0) {
+      return `has an empty ${type} list as its value; a ${type} needs at least one entry.`;
+    }
+
     const alias = listTypes.has(type) ? value.find(isAlias) : undefined;
 
     if (alias !== undefined) {
@@ -1136,6 +1146,16 @@ export const unreadableDtcg = (value: unknown, type: string): string | null => {
     );
   }
 
+  const isUnit = Object.hasOwn(unitChecks, type) ? unitChecks[type] : undefined;
+
+  if (isUnit && isDtcgDimension(value)) {
+    return typeof value.value === 'number' && isUnit(String(value.unit))
+      ? null
+      : `has the ${type} ${JSON.stringify(value)}, which teikn cannot read: \`value\` must be ` +
+          `a number and \`unit\` a ${type} unit teikn knows (lower-case, such as ` +
+          `${type === DtcgTypes.duration ? '"ms" or "s"' : '"px" or "rem"'}).`;
+  }
+
   if (isDtcgColor(value) && Array.isArray(value.components)) {
     return Object.hasOwn(colorFactories, value.colorSpace)
       ? null
@@ -1156,7 +1176,16 @@ export const unreadableDtcg = (value: unknown, type: string): string | null => {
     );
   }
 
-  return unreadableDtcg(Object.values(fields), 'unknown');
+  // A field the type declares is checked as that type; any other by shape.
+  const fieldTypes = Object.hasOwn(compositeFieldTypes, type) ? compositeFieldTypes[type]! : {};
+
+  return (
+    Object.entries(fields)
+      .map(([key, field]) =>
+        unreadableDtcg(field, Object.hasOwn(fieldTypes, key) ? fieldTypes[key]! : 'unknown'),
+      )
+      .find(problem => problem !== null) ?? null
+  );
 };
 
 export const dtcgValueToTeikn = (value: DtcgValue, type: string, plain = false): any => {
