@@ -6,7 +6,7 @@ import { xkcdColors } from './xkcdNamedColors.js';
 
 export type ParsedColor = { space: Space; data: SpaceData[Space]; alpha: number };
 
-const functionRegex = /^(rgba?|hsla?|lab|lch|oklab|oklch|xyz)\(\s*(.*?)\s*\)$/i;
+const functionRegex = /^(rgba?|hsla?|lab|lch|oklab|oklch|xyz)\(\s*([\s\S]*?)\s*\)$/i;
 const numberRegex = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i;
 // Components are separated by a comma or by whitespace — never by nothing.
 const separatorRegex = /\s*,\s*|\s+/;
