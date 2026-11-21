@@ -2621,9 +2621,9 @@ export declare const SpacingBar: ({ name, value }: {
     name: string;
     value: string;
 }) => El;
-export declare const ShadowBox: ({ name, value }: {
+export declare const ShadowBox: ({ name, value, }: {
     name: string;
-    value: string;
+    value: Record<string, unknown> | string;
 }) => El;
 export declare const FontSample: ({ name, value, styleProp, }: {
     name: string;
@@ -2674,9 +2674,9 @@ export declare const TimingDemo: ({ name, value }: {
     name: string;
     value: string;
 }) => El;
-export declare const TransitionDemo: ({ name, value }: {
+export declare const TransitionDemo: ({ name, value, }: {
     name: string;
-    value: string;
+    value: Record<string, unknown> | string;
 }) => El;
 export declare const BreakpointBar: ({ name, value }: {
     name: string;
@@ -2698,12 +2698,12 @@ export declare const ZLayerStack: ({ items }: {
 }) => El;
 export declare const ModeTable: ({ tokenKeys, modesData, }: {
     tokenKeys: readonly string[];
-    modesData: Record<string, Record<string, string>>;
+    modesData: Record<string, Record<string, unknown>>;
 }) => ElOrNull;
 export declare const TokenTable: ({ items }: {
     items: Array<{
         name: string;
-        value: string;
+        value: unknown;
     }>;
 }) => El;
 export {};

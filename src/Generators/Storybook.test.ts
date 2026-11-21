@@ -1,10 +1,21 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import { composite, group } from '../builders.js';
+import { testOpts } from '../fixtures/testOpts.js';
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
+import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { Typography } from '../TokenTypes/Typography.js';
 import { JavaScript } from './JavaScript.js';
 import { Storybook } from './Storybook.js';
 import { TypeScript } from './TypeScript.js';
@@ -591,5 +602,145 @@ describe('Storybook generator', () => {
     const spacingStoryMatch = output.match(/export const Spacing: Story[\s\S]*?};/);
     expect(spacingStoryMatch).toBeTruthy();
     expect(spacingStoryMatch![0]).not.toContain('ModeTable');
+  });
+});
+
+// ─── Emitted stories, rendered and type-checked ──────────────
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const tscBin = path.join(root, 'node_modules/.bin/tsc');
+const components = path.join(root, 'src/storybook/index.ts');
+// Inside the repo so the emitted file resolves `react` and `@storybook/react`.
+const scratch = path.join(root, '.cache');
+const dirs: string[] = [];
+
+const tsconfig = JSON.stringify({
+  compilerOptions: {
+    noEmit: true,
+    strict: true,
+    module: 'esnext',
+    moduleResolution: 'bundler',
+    target: 'es2023',
+    jsx: 'react-jsx',
+    types: [],
+    skipLibCheck: true,
+    paths: { 'teikn/storybook': [components] },
+  },
+  include: ['tokens.*'],
+});
+
+/** Write what `TypeScript` + `Storybook` emit for `tokens` to a fresh directory. */
+const emitStories = (tokens: Token[]): string => {
+  fs.mkdirSync(scratch, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(scratch, 'stories-'));
+  dirs.push(dir);
+  const files = new Teikn({
+    generators: [new TypeScript(testOpts), new Storybook(testOpts)],
+  }).generateToStrings(tokens);
+
+  for (const [file, content] of files) {
+    fs.writeFileSync(path.join(dir, file), content);
+  }
+
+  fs.writeFileSync(path.join(dir, 'tsconfig.json'), tsconfig);
+  // The same stories, importing the components from source rather than the built package.
+  fs.writeFileSync(
+    path.join(dir, 'render.tsx'),
+    files.get('tokens.stories.tsx')!.replace("'teikn/storybook'", JSON.stringify(components)),
+  );
+
+  return dir;
+};
+
+/** Server-render every story the emitted file exports; returns markup by story name. */
+const renderStories = async (tokens: Token[]): Promise<Map<string, string>> => {
+  const mod = await import(pathToFileURL(path.join(emitStories(tokens), 'render.tsx')).href);
+
+  return new Map(
+    Object.entries(mod)
+      .filter(([name]) => name !== 'default')
+      .map(([name, story]) => [
+        name,
+        renderToStaticMarkup((story as { render: () => React.JSX.Element }).render())
+          .replace(/<style>[\s\S]*?<\/style>/g, '')
+          .replace(/&quot;/g, '"'),
+      ]),
+  );
+};
+
+/** Type-check the emitted stories file; returns diagnostic lines. */
+const typecheckStories = (tokens: Token[]): string[] => {
+  const dir = emitStories(tokens);
+  const { stdout, stderr, status } = spawnSync(tscBin, ['-p', dir, '--pretty', 'false'], {
+    cwd: dir,
+  });
+  const lines = `${stdout}${stderr}`.split('\n').filter(Boolean);
+
+  return status === 0 || lines.length > 0 ? lines : [`tsc exited with status ${status}`];
+};
+
+describe('Storybook: emitted stories render and type-check', () => {
+  afterAll(() => {
+    for (const dir of dirs) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  const modeTokens: Token[] = [
+    ...group('color', { primary: { value: '#0066cc', modes: { dark: '#66aaff' } } }),
+    ...composite('typography', {
+      body: {
+        value: { fontFamily: 'Inter', fontSize: '1rem' },
+        modes: { dense: { fontFamily: 'Inter', fontSize: '0.875rem' } },
+      },
+    }),
+  ];
+
+  test('a composite token with modes renders its mode table (M20)', async () => {
+    const stories = await renderStories(modeTokens);
+
+    expect(stories.get('Typography')).toContain('{"fontFamily":"Inter","fontSize":"0.875rem"}');
+    expect(stories.get('Color')).toContain('#66aaff');
+  });
+
+  test('the emitted file passes tsc with modes and first-class composites (M22)', () => {
+    expect(typecheckStories(modeTokens)).toEqual([]);
+    expect(
+      typecheckStories([
+        ...group('typography', {
+          body: new Typography({ fontFamily: 'Inter', fontSize: '16px', fontWeight: 400 }),
+        }),
+        ...group('border', { thin: new Border({ width: '1px', style: 'solid', color: '#123' }) }),
+        ...composite('border', { plain: { width: '2px', style: 'dashed', color: '#456' } }),
+        ...composite('shadow', {
+          plain: { offsetX: 0, offsetY: '2px', blur: '4px', spread: 0, color: '#000' },
+        }),
+        ...composite('button', { primary: { bg: '#0066cc', fg: '#fff' } }),
+        ...group('z-index', { modal: 100 }),
+      ]),
+    ).toEqual([]);
+    expect(typecheckStories(group('shadow', { none: 0 }))).toEqual([]);
+  }, 120_000);
+
+  test('plain composites render as their values, not [object Object] (M23)', async () => {
+    const stories = await renderStories([
+      ...composite('shadow', {
+        plain: { offsetX: 0, offsetY: '2px', blur: '4px', spread: 0, color: '#000' },
+      }),
+      ...group('shadow', { card: new BoxShadow(0, 2, 8, 0, '#000'), none: 0 }),
+      ...composite('transition', { plain: { duration: '0.2s', timingFunction: 'ease' } }),
+      ...composite('button', { primary: { bg: '#0066cc', fg: '#fff' } }),
+      ...group('opacity', { half: 0.5, pct: '50%' }),
+    ]);
+
+    expect([...stories.values()].join('')).not.toContain('[object Object]');
+    expect(stories.get('Shadow')).toContain('box-shadow:0 2px 4px 0 #000');
+    expect(stories.get('Shadow')).toContain('box-shadow:0 2px 8px rgb(0, 0, 0)');
+    expect(stories.get('Shadow')).toContain('box-shadow:0"');
+    expect(stories.get('Transition')).toContain('transition:0.2s ease');
+    expect(stories.get('Button')).toContain('{"bg":"#0066cc","fg":"#fff"}');
+    expect(stories.get('Opacity')).toContain('opacity:0.5"');
+    expect(stories.get('Opacity')).toContain('opacity:50%"');
+    expect(stories.get('Opacity')).not.toContain('NaN');
   });
 });
