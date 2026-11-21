@@ -4,7 +4,7 @@ import type { TokenWithExtensions, WithGroupMeta } from './meta.js';
 import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgToken } from './types.js';
 import type { DtcgRefMap } from './values.js';
-import { dtcgTypeToTeikn, mapAliases, teiknToDtcg } from './values.js';
+import { dtcgTypeToTeikn, mapAliases, readsAsClass, teiknToDtcg } from './values.js';
 
 export type SerializeOptions = {
   /** Separator used in token names to reconstruct groups. Default: '.' */
@@ -175,15 +175,21 @@ const tokenToDtcg = (
       : undefined;
   const previous = token.extensions?.[teiknExtension];
   const modes = Object.entries(token.modes ?? {});
+  // ponytail: one record per token, so all its modes are read back plain too;
+  // a per-mode record if a token ever mixes plain and first-class composites.
+  const plain = [token.value, ...modes.map(([, val]) => val)].some(val =>
+    readsAsClass(val, token.type),
+  );
 
   const extensions = {
     ...token.extensions,
-    ...(ownType || ownName
+    ...(ownType || ownName || plain
       ? {
           [teiknExtension]: {
             ...(isObject(previous) ? previous : {}),
             ...ownName,
             ...(ownType ? { type: ownType } : {}),
+            ...(plain ? { plain: true } : {}),
           },
         }
       : {}),

@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { composite, group, ref } from '../builders.js';
 import { CssVars } from '../Generators/CssVars.js';
+import { JavaScript } from '../Generators/JavaScript.js';
+import { Json } from '../Generators/Json.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
@@ -268,13 +270,37 @@ const comparable = ({ group: g, name, type, value, modes, link }: Token) => ({
   link,
 });
 
-// The CSS a token set generates — or, for a value CssVars cannot print (a
-// nested `style` object), the error, so both sides must fail alike.
+// Json prints a token's keys in the order the token holds them, which is not
+// part of what a token set generates.
+const sorted = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(sorted);
+  }
+
+  return value !== null && typeof value === 'object'
+    ? Object.fromEntries(
+        Object.entries(value)
+          .toSorted(([a], [b]) => a.localeCompare(b))
+          .map(([key, val]) => [key, sorted(val)]),
+      )
+    : value;
+};
+
+// What CssVars, JavaScript and Json generate for a token set — or, for a value
+// they cannot print (a nested `style` object), the error, so both sides must
+// fail alike.
 const cssOf = (tokens: Token[]): string => {
+  const options = { version: 'test', dateFn: () => 'date' };
+  const generators = [new CssVars(options), new JavaScript(options), new Json(options)];
+
   try {
-    return new Teikn({ generators: [new CssVars({ version: 'test' })] })
-      .generateToStrings(tokens)
-      .get('tokens.css')!;
+    const files = new Teikn({ generators }).generateToStrings(tokens);
+
+    return [...files]
+      .map(([file, text]) =>
+        file.endsWith('.json') ? JSON.stringify(sorted(JSON.parse(text)), null, 2) : text,
+      )
+      .join('\n');
   } catch (error) {
     return String(error);
   }
@@ -400,28 +426,37 @@ const cases: Record<string, Case> = {
   Border: { tokens: one('border', new Border(borderFields)) },
 
   // ── plain composites of DTCG types ──
-  // DTCG has one shape per composite type, so a plain composite that fits its
-  // class comes back as that class. Border and Transition print the same.
-  'plain border': {
-    tokens: composite('border', { a: borderFields }),
-    back: one('border', new Border(borderFields)),
-  },
+  // DTCG has one shape per composite type, so the document records that the
+  // composite was a plain one and it comes back as the object it was.
+  'plain border': { tokens: composite('border', { a: borderFields }) },
   'plain transition': {
     tokens: composite('transition', { a: { duration: quick, timingFunction: standard } }),
-    back: one('transition', new Transition(quick, standard)),
   },
-  // …and Typography prints the CSS `font` shorthand where the plain composite
-  // joined its fields in order.
   'plain typography': {
-    tokens: composite('typography', { a: typographyFields }),
-    back: one('typography', new Typography(typographyFields)),
-    css: 'changes',
+    tokens: composite('typography', {
+      a: { ...typographyFields, letterSpacing: new Dimension(0.01, 'em') },
+    }),
   },
-  // …and BoxShadow drops the zero offset and spread the composite spelled out.
-  'plain shadow': {
-    tokens: composite('shadow', { a: shadowFields }),
-    back: one('shadow', new BoxShadow({ offsetY: 1, blur: 2, color: red })),
-    css: 'changes',
+  'plain shadow': { tokens: composite('shadow', { a: shadowFields }) },
+  'plain composite with modes': {
+    tokens: [
+      {
+        name: 'a',
+        group: 'border',
+        type: 'border',
+        value: borderFields,
+        modes: { dark: { ...borderFields, color: blue } },
+      },
+    ],
+  },
+  // Reference fields stay references, so CSS inlines them as it did.
+  'plain border with reference fields': {
+    tokens: [
+      ...targets,
+      ...composite('border', {
+        edge: { width: '{spacing.gap}', style: 'solid', color: '{color.ink}' },
+      }),
+    ],
   },
   // A composite its class cannot hold stays a plain composite.
   'plain border, inexpressible color': {

@@ -180,14 +180,28 @@ const recordedName = (extensions: unknown): Pick<Token, 'name' | 'group'> | unde
   return typeof own.group === 'string' ? { group: own.group, name: own.name } : { name: own.name };
 };
 
-// `$extensions` without the recorded group and name, which the token now holds.
+// Whether `serializeDtcg` recorded the token's value as a plain composite.
+const recordedPlain = (extensions: unknown): boolean => {
+  const own = isObject(extensions) ? extensions[teiknExtension] : undefined;
+
+  return isObject(own) && own.plain === true;
+};
+
+// `$extensions` without the recorded group, name and plain-composite mark,
+// which the token now holds.
 const withoutRecordedName = (extensions: unknown): unknown => {
-  if (!isObject(extensions) || recordedName(extensions) === undefined) {
+  const named = recordedName(extensions) !== undefined;
+  const plain = recordedPlain(extensions);
+
+  if (!isObject(extensions) || !(named || plain)) {
     return extensions;
   }
 
   const { [teiknExtension]: own, ...others } = extensions;
-  const { name: _name, group: _group, ...ownRest } = own as Record<string, unknown>;
+  const dropped = new Set([...(named ? ['name', 'group'] : []), ...(plain ? ['plain'] : [])]);
+  const ownRest = Object.fromEntries(
+    Object.entries(own as Record<string, unknown>).filter(([key]) => !dropped.has(key)),
+  );
 
   return Object.keys(ownRest).length > 0 ? { ...others, [teiknExtension]: ownRest } : others;
 };
@@ -266,6 +280,7 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
     const dtcgType = resolveType(entry, byPath);
     const recorded = recordedType(node.$extensions);
     const recordedDtcgType = recorded === undefined ? undefined : namedDtcgType(recorded);
+    const plain = recordedPlain(node.$extensions);
     // A token emitted with no `$type` still converts by its recorded teikn type.
     const toValue = (value: unknown): TokenValue | CompositeValue => {
       const valueType = dtcgType ?? recordedDtcgType ?? 'unknown';
@@ -275,7 +290,7 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
         throw new Error(`DTCG parse: token "${path.join('.')}" ${problem}`);
       }
 
-      return dtcgValueToTeikn(localize(value) as any, valueType);
+      return dtcgValueToTeikn(localize(value) as any, valueType, plain);
     };
     const value = toValue(node.$value);
 

@@ -1106,9 +1106,15 @@ export const unreadableDtcg = (value: unknown, type: string): string | null => {
   return unreadableDtcg(Object.values(fields), 'unknown');
 };
 
-export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {
+export const dtcgValueToTeikn = (value: DtcgValue, type: string, plain = false): any => {
   if (isAlias(value)) {
     return value;
+  }
+
+  // A composite recorded as a plain one is read field by field, never into
+  // the class of its type.
+  if (plain && isPlainObject(value)) {
+    return compositeToTeikn(value, type);
   }
 
   const converted = typedValueToTeikn(value, type);
@@ -1116,4 +1122,21 @@ export const dtcgValueToTeikn = (value: DtcgValue, type: string): any => {
   // Whatever the type had no use for (a mode of another type, a value with no
   // type at all) is still read by shape.
   return converted === value ? shapeToTeikn(value) : wrapComposite(converted, type, value);
+};
+
+/**
+ * Whether a plain composite would be read back from its DTCG form as the class
+ * of its type. The document cannot tell the two apart, so `serializeDtcg`
+ * records the plain one.
+ */
+export const readsAsClass = (value: unknown, type: string): boolean => {
+  if (!isPlainObject(value) || isFirstClassValue(value)) {
+    return false;
+  }
+
+  const converted = teiknToDtcg(value, type);
+
+  return isFirstClassValue(
+    dtcgValueToTeikn(converted.value, converted.type ?? namedDtcgType(type) ?? 'unknown'),
+  );
 };
