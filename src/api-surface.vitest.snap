@@ -970,6 +970,7 @@ export declare class Teikn {
     static resolveReferences: typeof resolveReferences;
     options: TeiknOptions;
     constructor(options: TeiknOptions);
+    /** Validate tokens with this instance's themes applied as modes. */
     validate(tokens: Token[]): ValidationResult;
     /** Run expand() on all plugins that support it, returning the expanded token set. */
     expand(tokens: Token[]): Token[];
@@ -2153,6 +2154,7 @@ export declare class Typography implements RefFields {
     constructor(input: TypographyInput | Typography);
     get fontFamily(): string;
     get fontSize(): Dimension | string;
+    /** The numeric weight; a keyword such as \`"bold"\` reads as its number. */
     get fontWeight(): number | string | null;
     get lineHeight(): number | string | null;
     get letterSpacing(): Dimension | string | null;

@@ -444,6 +444,34 @@ describe('M14: a typography with a font stack array is a Typography', () => {
     expect(serializeDtcg(parseDtcg(moded))).toEqual(moded);
   });
 
+  test('a weight keyword makes a Typography, prints as a number, and goes back as the keyword', () => {
+    const keyed: DtcgDocument = {
+      type: { $type: 'typography', heading: { $value: { ...$value, fontWeight: 'semi-bold' } } },
+    };
+    const tokens = parseDtcg(keyed);
+    const printed = outputs(tokens);
+
+    expect(tokens[0]!.value).toBeInstanceOf(Typography);
+    expect(printed['tokens.css']).toContain(
+      '--typography-heading: 600 42px/1.2 Roboto, sans-serif;',
+    );
+    expect(printed['tokens.scss']).toContain('600 42px/1.2 Roboto, sans-serif');
+    expect(printed['vars.scss']).toContain('600 42px/1.2 Roboto, sans-serif');
+    expect(printed['tokens.mjs']).toContain("'600 42px/1.2 Roboto, sans-serif'");
+    expect(printed['tokens.json']).toContain('"600 42px/1.2 Roboto, sans-serif"');
+    expect(serializeDtcg(tokens)).toEqual(keyed);
+  });
+
+  test('a native Typography with a font stack array serializes the array', () => {
+    const native = new Typography({ fontFamily: ['Inter', 'serif'], fontSize: '16px' });
+    const out = serializeDtcg([{ name: 'body', type: 'typography', value: native }]);
+
+    expect(out).toEqual({
+      body: { $type: 'typography', $value: { fontFamily: ['Inter', 'serif'], fontSize: px(16) } },
+    });
+    expect(serializeDtcg(parseDtcg(out))).toEqual(out);
+  });
+
   test('a typography teikn generated reparses to the same output', () => {
     const native = [one('typography', new Typography({ ...$value, fontSize: '42px' } as any))];
 

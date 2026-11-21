@@ -69,9 +69,9 @@ describe('Typography', () => {
       );
     });
 
-    test('non-finite fontWeight is rejected', () => {
+    test('a fontWeight that is neither a number nor a weight keyword is rejected', () => {
       expect(
-        () => new Typography({ fontFamily: 'Inter', fontSize: '1rem', fontWeight: 'heavy' }),
+        () => new Typography({ fontFamily: 'Inter', fontSize: '1rem', fontWeight: 'chunky' }),
       ).toThrow(/finite number/);
     });
 
@@ -178,5 +178,43 @@ describe('Typography', () => {
       expect(base.fontWeight).toBe(400);
       expect(bold.fontFamily).toBe('Inter');
     });
+  });
+});
+
+describe('fontWeight keywords', () => {
+  const base = { fontFamily: 'Inter', fontSize: '16px' };
+
+  test.each([
+    ['thin', 100],
+    ['hairline', 100],
+    ['extra-light', 200],
+    ['ultra-light', 200],
+    ['light', 300],
+    ['normal', 400],
+    ['regular', 400],
+    ['book', 400],
+    ['medium', 500],
+    ['semi-bold', 600],
+    ['demi-bold', 600],
+    ['bold', 700],
+    ['extra-bold', 800],
+    ['ultra-bold', 800],
+    ['black', 900],
+    ['heavy', 900],
+    ['extra-black', 950],
+    ['ultra-black', 950],
+  ])('%s reads as %d and is kept as written', (keyword, weight) => {
+    const typography = new Typography({ ...base, fontWeight: keyword });
+
+    expect(typography.fontWeight).toBe(weight);
+    expect(String(typography)).toBe(`${weight} 16px Inter`);
+    expect(typography.__teikn_fields__().fontWeight).toBe(keyword);
+    expect(typography.with({ fontSize: '18px' }).__teikn_fields__().fontWeight).toBe(keyword);
+  });
+
+  test.each(['bolder', 'lighter', 'Bold', 'semibold', ''])('%p is not a weight', keyword => {
+    expect(() => new Typography({ ...base, fontWeight: keyword })).toThrow(
+      'Typography fontWeight must be a finite number',
+    );
   });
 });

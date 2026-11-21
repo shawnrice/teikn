@@ -76,7 +76,7 @@ describe('first-class Typography serializes correctly', () => {
     const parsed = JSON.parse(output);
     expect(parsed.bodyText.$type).toBe('typography');
     expect(parsed.bodyText.$value).toEqual({
-      fontFamily: 'Inter, system-ui, sans-serif',
+      fontFamily: ['Inter', 'system-ui', 'sans-serif'],
       fontSize: { value: 1, unit: 'rem' },
       fontWeight: 400,
       lineHeight: 1.5,

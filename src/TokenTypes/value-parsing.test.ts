@@ -301,7 +301,7 @@ describe('whitespace-padded {ref} strings', () => {
 describe('Typography numbers', () => {
   const base = { fontFamily: 'Inter', fontSize: '1rem' };
 
-  test.each(['', ' ', '0x10', '1e', 'bold', 'Infinity'])('rejects fontWeight "%s"', value => {
+  test.each(['', ' ', '0x10', '1e', 'bolder', 'Infinity'])('rejects fontWeight "%s"', value => {
     expect(() => new Typography({ ...base, fontWeight: value })).toThrow(/finite number/);
   });
 

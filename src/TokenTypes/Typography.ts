@@ -93,7 +93,34 @@ const toFontSize = (value: Dimension | string): Dimension | string => {
   return size;
 };
 
+// The DTCG `fontWeight` keywords and the weight each one names. A keyword is
+// kept as written, so it goes back to DTCG unchanged, and read as its number.
+const WEIGHT_KEYWORDS: ReadonlyMap<string, number> = new Map([
+  ['thin', 100],
+  ['hairline', 100],
+  ['extra-light', 200],
+  ['ultra-light', 200],
+  ['light', 300],
+  ['normal', 400],
+  ['regular', 400],
+  ['book', 400],
+  ['medium', 500],
+  ['semi-bold', 600],
+  ['demi-bold', 600],
+  ['bold', 700],
+  ['extra-bold', 800],
+  ['ultra-bold', 800],
+  ['black', 900],
+  ['heavy', 900],
+  ['extra-black', 950],
+  ['ultra-black', 950],
+]);
+
 const toFontWeight = (value: number | string): number | string => {
+  if (typeof value === 'string' && WEIGHT_KEYWORDS.has(value)) {
+    return value;
+  }
+
   const weight = toNumber(value, 'fontWeight');
 
   if (typeof weight === 'number' && (weight < 1 || weight > 1000)) {
@@ -207,8 +234,11 @@ export class Typography implements RefFields {
   get fontSize(): Dimension | string {
     return this.#fontSize;
   }
+  /** The numeric weight; a keyword such as `"bold"` reads as its number. */
   get fontWeight(): number | string | null {
-    return this.#fontWeight;
+    const weight = this.#fontWeight;
+
+    return typeof weight === 'string' ? (WEIGHT_KEYWORDS.get(weight) ?? weight) : weight;
   }
   get lineHeight(): number | string | null {
     return this.#lineHeight;
@@ -289,7 +319,9 @@ export class Typography implements RefFields {
     const size = String(this.#fontSize);
     const sizeLine = this.#lineHeight !== null ? `${size}/${fmt(this.#lineHeight)}` : size;
 
-    return [this.#fontWeight !== null ? fmt(this.#fontWeight) : null, sizeLine, this.fontFamily]
+    const weight = this.fontWeight;
+
+    return [weight !== null ? fmt(weight) : null, sizeLine, this.fontFamily]
       .filter((part): part is string => part !== null)
       .join(' ');
   }
