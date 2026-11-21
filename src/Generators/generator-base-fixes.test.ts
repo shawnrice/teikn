@@ -149,3 +149,22 @@ describe('group accessors reject two tokens with one short name', () => {
     expect(out).toContain("'font-size': tokens.fontFontSize,");
   });
 });
+
+describe('an empty prefix is no prefix', () => {
+  const set: Token[] = [{ name: 'color-primary', type: 'color', value: '#06c' }];
+
+  test.each<[string, string | string[]]>([
+    ["''", ''],
+    ["['']", ['']],
+  ])('prefix: %s', (_label, prefix) => {
+    expect(new CssVars({ prefix }).generate(set)).toContain('  --color-primary: #06c;');
+    expect(new Scss({ prefix }).generate(set)).toContain("  'color-primary': #06c,");
+    expect(new ScssVars({ prefix }).generate(set)).toContain('$color-primary: #06c;');
+  });
+
+  test('an empty segment among others is skipped', () => {
+    expect(new CssVars({ prefix: ['ds', ''] }).generate(set)).toContain(
+      '  --ds-color-primary: #06c;',
+    );
+  });
+});

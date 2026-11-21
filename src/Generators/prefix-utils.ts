@@ -17,7 +17,8 @@ const toSegments = (prefix: string | string[] | undefined): string[] => {
     return [];
   }
 
-  return Array.isArray(prefix) ? prefix : [prefix];
+  // An empty segment would leave a doubled separator (`---color-primary`).
+  return [prefix].flat().filter(segment => segment !== '');
 };
 
 export const composeSymbol = (
