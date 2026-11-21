@@ -513,3 +513,73 @@ describe('TransitionList', () => {
     expect(list.at(1)!.timingFunction.keyword).toBe('ease-in-out');
   });
 });
+
+describe('keywords that are not a property name', () => {
+  const wide = ['initial', 'inherit', 'unset', 'revert', 'revert-layer', 'INHERIT'];
+
+  it('rejects a CSS-wide keyword, alone or as the property', () => {
+    for (const keyword of wide) {
+      expect(() => new Transition(keyword)).toThrow(/Invalid transition/);
+      expect(() => new Transition(`${keyword} 1s ease`)).toThrow(/Invalid transition/);
+      expect(() => new Transition('1s', 'ease', '0s', keyword)).toThrow(
+        /Invalid transition property/,
+      );
+      expect(
+        () => new Transition({ duration: '1s', timingFunction: 'ease', property: keyword }),
+      ).toThrow(/Invalid transition property/);
+      expect(Transition.tryParse(keyword)).toBeNull();
+      expect(Transition.tryParse(`${keyword} 1s ease`)).toBeNull();
+      expect(TransitionList.tryParse(`opacity 1s, ${keyword}`)).toBeNull();
+    }
+  });
+
+  it('rejects `none` as the whole value but keeps it as a property', () => {
+    expect(() => new Transition('none')).toThrow(/Invalid transition: "none"/);
+    expect(() => new Transition(' None ')).toThrow(/Invalid transition/);
+    expect(Transition.tryParse('none')).toBeNull();
+    expect(TransitionList.tryParse('none')).toBeNull();
+    expect(() => new TransitionList('none')).toThrow(/Invalid transition/);
+    expect(String(new Transition('none 1s ease'))).toBe('none 1s ease');
+    expect(String(Transition.tryParse('none 1s'))).toBe('none 1s ease');
+  });
+
+  it('still reads ordinary property names', () => {
+    expect(new Transition('opacity 1s').property).toBe('opacity');
+    expect(new Transition('initial-letter 1s').property).toBe('initial-letter');
+    expect(Transition.tryParse('all 1s')?.property).toBe('all');
+  });
+});
+
+describe('object-form fields of the wrong type', () => {
+  it('names the field instead of raising a TypeError', () => {
+    expect(() => new Transition({ duration: '1s' } as never)).toThrow(
+      /Invalid transition timing function: undefined/,
+    );
+    expect(
+      () => new Transition({ duration: '1s', timingFunction: 'ease', delay: null } as never),
+    ).toThrow(/Invalid transition time: null/);
+    expect(() => new Transition({ timingFunction: 'ease' } as never)).toThrow(
+      /Invalid transition time: undefined/,
+    );
+    expect(
+      String(
+        new Transition({
+          duration: { value: 1, unit: 's' },
+          timingFunction: { x1: 0, y1: 0, x2: 1, y2: 1 },
+        } as never),
+      ),
+    ).toBe('1s linear');
+  });
+});
+
+describe('TransitionList layers', () => {
+  it('rejects layers that are not transitions', () => {
+    expect(() => new TransitionList(['1px'] as never)).toThrow(
+      /Invalid TransitionList: every layer must be a Transition, got "1px"/,
+    );
+    expect(() => new TransitionList([Transition.fade, null] as never)).toThrow(
+      /every layer must be a Transition/,
+    );
+    expect(new TransitionList([Transition.fade]).length).toBe(1);
+  });
+});

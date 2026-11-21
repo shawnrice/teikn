@@ -14,6 +14,30 @@ export const tidy = (n: number): number => {
   return Math.abs(snapped - n) <= 8 * Number.EPSILON * Math.abs(n) ? snapped : n;
 };
 
+/**
+ * `a + b` with float noise stripped. After cancellation (`4.1 - 4`) the error
+ * is relative to the operands, not the result, so the snap grid and window
+ * are taken from the larger operand.
+ */
+export const tidySum = ({ a, b }: { a: number; b: number }): number => {
+  const sum = a + b;
+  const scale = Math.max(Math.abs(a), Math.abs(b));
+
+  if (!(scale > Math.abs(sum)) || !Number.isFinite(scale)) {
+    return tidy(sum);
+  }
+
+  const decimals = 11 - Number(scale.toExponential().split('e')[1]);
+
+  if (decimals < 0 || decimals > 100) {
+    return sum;
+  }
+
+  const snapped = Number(sum.toFixed(decimals));
+
+  return Math.abs(snapped - sum) <= 8 * Number.EPSILON * scale ? snapped : sum;
+};
+
 /** Format a number for CSS output — never exponent notation. */
 export const formatNumber = (n: number): string => {
   const s = String(n);

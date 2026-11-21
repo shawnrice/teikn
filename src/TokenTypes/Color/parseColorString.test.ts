@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { parseColorString } from './parseColorString.js';
+import { parseColorString, tryParseColorString } from './parseColorString.js';
 
 describe('parseColorString', () => {
   // ─── Hex ──────────────────────────────────────────────────
@@ -319,5 +319,18 @@ describe('parseColorString', () => {
   test.each(['constructor', 'toString', '__proto__'])('xkcd:%s is an unknown color', name => {
     expect(() => parseColorString(`xkcd:${name}`)).toThrow('Unknown xkcd color');
     expect(() => parseColorString(name)).toThrow('Cannot extract color');
+  });
+});
+
+describe('whitespace inside a color function', () => {
+  test('reads components separated by newlines or tabs', () => {
+    expect(tryParseColorString('rgb(255\n  0 0)')).toEqual(tryParseColorString('rgb(255 0 0)'));
+    expect(tryParseColorString('rgba(\n\t255,\n\t0,\n\t0,\n\t0.5\n)')).toEqual(
+      tryParseColorString('rgba(255, 0, 0, 0.5)'),
+    );
+    expect(tryParseColorString('oklch(0.5\n0.1\n30 /\n50%)')).toEqual(
+      tryParseColorString('oklch(0.5 0.1 30 / 50%)'),
+    );
+    expect(tryParseColorString('rgb(255\n0 0) red')).toBeNull();
   });
 });

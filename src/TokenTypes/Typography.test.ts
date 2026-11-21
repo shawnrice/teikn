@@ -75,6 +75,38 @@ describe('Typography', () => {
       ).toThrow(/finite number/);
     });
 
+    test('values the font shorthand cannot carry are rejected', () => {
+      const make = (fields: object) => () =>
+        new Typography({ fontFamily: 'Inter', fontSize: '16px', ...fields });
+
+      for (const fontWeight of [0, -400, 1001, '0', 0.5]) {
+        expect(make({ fontWeight })).toThrow(/fontWeight must be between 1 and 1000/);
+      }
+
+      expect(make({ lineHeight: -1 })).toThrow(/lineHeight cannot be negative, got -1/);
+      expect(make({ fontSize: '-16px' })).toThrow(/fontSize cannot be negative, got -16px/);
+      expect(make({ fontSize: new Dimension(-1, 'rem') })).toThrow(/fontSize cannot be negative/);
+      expect(make({ fontSize: '1fr' })).toThrow(/fontSize must be a length or percentage, got 1fr/);
+      expect(() =>
+        Typography.from({ fontFamily: 'Inter', fontSize: '1rem' }).with({ fontWeight: 0 }),
+      ).toThrow(/fontWeight must be between 1 and 1000/);
+    });
+
+    test('the limits themselves and references are accepted', () => {
+      const t = new Typography({
+        fontFamily: 'Inter',
+        fontSize: '0',
+        fontWeight: 1,
+        lineHeight: 0,
+        letterSpacing: '-0.5px',
+      });
+      expect(String(t)).toBe('1 0px/0 Inter');
+      expect(String(t.with({ fontWeight: '1000', fontSize: '120%' }))).toBe('1000 120%/0 Inter');
+      expect(String(t.with({ fontWeight: '{w}', lineHeight: '{lh}', fontSize: '{size}' }))).toBe(
+        '{w} {size}/{lh} Inter',
+      );
+    });
+
     test('string construction is rejected with guidance', () => {
       expect(() => new Typography('1rem Inter' as never)).toThrow(/no unambiguous single-string/);
     });

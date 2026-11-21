@@ -77,6 +77,42 @@ const toNumber = (value: number | string, field: string): number | string => {
   return n;
 };
 
+// The limits CSS puts on the `font` shorthand's parts. A `{ref}` is checked
+// when it resolves and the wrapper is rebuilt.
+const toFontSize = (value: Dimension | string): Dimension | string => {
+  const size = toDimension(value, 'fontSize');
+
+  if (size instanceof Dimension && size.unit === 'fr') {
+    throw new Error(`Typography fontSize must be a length or percentage, got ${size}`);
+  }
+
+  if (size instanceof Dimension && size.value < 0) {
+    throw new Error(`Typography fontSize cannot be negative, got ${size}`);
+  }
+
+  return size;
+};
+
+const toFontWeight = (value: number | string): number | string => {
+  const weight = toNumber(value, 'fontWeight');
+
+  if (typeof weight === 'number' && (weight < 1 || weight > 1000)) {
+    throw new Error(`Typography fontWeight must be between 1 and 1000, got ${weight}`);
+  }
+
+  return weight;
+};
+
+const toLineHeight = (value: number | string): number | string => {
+  const lineHeight = toNumber(value, 'lineHeight');
+
+  if (typeof lineHeight === 'number' && lineHeight < 0) {
+    throw new Error(`Typography lineHeight cannot be negative, got ${lineHeight}`);
+  }
+
+  return lineHeight;
+};
+
 // letterSpacing is a length, except for the `"normal"` keyword which is
 // preserved verbatim. Any other string is coerced to a Dimension.
 const toLetterSpacing = (value: Dimension | string): Dimension | string => {
@@ -158,11 +194,9 @@ export class Typography implements RefFields {
     }
 
     this.#fontFamily = toFamily(input.fontFamily);
-    this.#fontSize = toDimension(input.fontSize, 'fontSize');
-    this.#fontWeight =
-      input.fontWeight !== undefined ? toNumber(input.fontWeight, 'fontWeight') : null;
-    this.#lineHeight =
-      input.lineHeight !== undefined ? toNumber(input.lineHeight, 'lineHeight') : null;
+    this.#fontSize = toFontSize(input.fontSize);
+    this.#fontWeight = input.fontWeight !== undefined ? toFontWeight(input.fontWeight) : null;
+    this.#lineHeight = input.lineHeight !== undefined ? toLineHeight(input.lineHeight) : null;
     this.#letterSpacing =
       input.letterSpacing === undefined ? null : toLetterSpacing(input.letterSpacing);
   }

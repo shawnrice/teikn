@@ -88,9 +88,9 @@ describe('BoxShadow shorthand', () => {
     expect(() => new BoxShadow('none')).toThrow(/Invalid box-shadow.*unsupported color "none"/);
   });
 
-  test('keeps a {ref} color and legacy unitless lengths', () => {
+  test('keeps a {ref} color and rejects unitless lengths', () => {
     expect(new BoxShadow('0 2px 8px {color.ink}').color).toBe('{color.ink}');
-    expect(new BoxShadow('1 2 3 red').toString()).toBe('1px 2px 3px rgb(255, 0, 0)');
+    expect(() => new BoxShadow('1 2 3 red')).toThrow(/"1" needs a unit/);
   });
 });
 
