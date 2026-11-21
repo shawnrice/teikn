@@ -88,3 +88,18 @@ describe('DeprecationPlugin in the pipeline', () => {
     ]);
   });
 });
+
+describe('DeprecationPlugin audit names', () => {
+  test('a key matching only the tail of an authored name is reported as dead', () => {
+    const plugin = new DeprecationPlugin({ tokens: { old: true } });
+    const writer = new Teikn({ generators: [new CssVars({})], plugins: [plugin] });
+
+    expect(writer.audit(group('color', { 'color-old': '#0f0' }))).toEqual([
+      {
+        severity: 'warning',
+        token: 'old',
+        message: 'DeprecationPlugin: "old" matches no token, so nothing is marked deprecated',
+      },
+    ]);
+  });
+});
