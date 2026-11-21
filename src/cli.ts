@@ -13,7 +13,6 @@ const { version } = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
 import type { AuditIssue, Plugin } from './Plugins/Plugin.js';
 import { Teikn } from './Teikn.js';
-import { validate } from './validate.js';
 
 const SUPPORTED_EXTENSIONS = new Set(['.ts', '.js', '.mjs', '.cjs', '.json']);
 const CONFIG_FILES = ['teikn.config.ts', 'teikn.config.js', '.teiknrc.js'];
@@ -149,12 +148,8 @@ const validateTokens = async () => {
     console.log(`Validating tokens from ${tokenPath}...`);
     console.log();
 
-    const result = validate(tokens);
-
-    // Themes become modes inside Teikn, so run its checks to cover the overrides.
-    if (result.valid && themes.length > 0) {
-      new Teikn({ generators: [], themes }).generateToStrings(tokens);
-    }
+    // Themes become modes inside Teikn, so validate through it to cover the overrides.
+    const result = new Teikn({ generators: [], themes }).validate(tokens);
 
     if (result.issues.length === 0) {
       console.log('No issues found. All tokens are valid.');

@@ -40,7 +40,7 @@ import { resolveReferences } from './resolve.js';
 import { authoredNameKey, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { WithAuthoredName } from './token-keys.js';
 import type { ThemeLayer, Token, TokenValue } from './Token.js';
-import type { ValidationResult } from './validate.js';
+import type { ValidationIssue, ValidationResult } from './validate.js';
 import { validate } from './validate.js';
 
 /**
@@ -87,12 +87,18 @@ const prefixTokenNames = (tokens: Token[]): Token[] => {
   });
 };
 
+type Layered = { tokens: Token[]; issues: ValidationIssue[] };
+
 /**
  * Apply theme layers to tokens, merging each layer's overrides into token.modes.
+ * An override that names no token, or more than one, is returned as an issue
+ * and left out.
  */
-const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
+const layerThemes = ({ themes, tokens }: { themes: ThemeLayer[]; tokens: Token[] }): Layered => {
+  const issues: ValidationIssue[] = [];
+
   if (themes.length === 0) {
-    return tokens;
+    return { tokens, issues };
   }
 
   const tokenKeys = buildKeyAliasIndex(tokens.map(token => tokenKey(token)).filter(Boolean));
@@ -104,19 +110,27 @@ const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
 
       switch (resolved.status) {
         case 'missing':
-          throw new Error(
-            `Theme "${layer.name}" references unknown token "${name}" during apply. ` +
+          issues.push({
+            severity: 'error',
+            token: name,
+            message:
+              `Theme "${layer.name}" references unknown token "${name}" during apply. ` +
               `The token may have been removed from the token set after the theme was created.`,
-          );
+          });
+          break;
         case 'ambiguous':
           // Unreachable via `theme()` (which qualifies keys at construction
           // so they hit `fullKeys` here), but kept for consumers who hand-build
           // a `ThemeLayer` literal with bare override keys against an ambiguous
           // token universe.
-          throw new Error(
-            `Theme "${layer.name}" override key "${name}" is ambiguous during apply. ` +
+          issues.push({
+            severity: 'error',
+            token: name,
+            message:
+              `Theme "${layer.name}" override key "${name}" is ambiguous during apply. ` +
               `Matches: ${resolved.candidates.join(', ')}.`,
-          );
+          });
+          break;
         case 'ok':
           if (!modeUpdates.has(resolved.key)) {
             modeUpdates.set(resolved.key, {});
@@ -128,7 +142,7 @@ const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
     }
   }
 
-  return tokens.map(token => {
+  const layered = tokens.map(token => {
     const updates = modeUpdates.get(tokenKey(token));
 
     if (!updates) {
@@ -137,6 +151,18 @@ const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
 
     return { ...token, modes: { ...token.modes, ...updates } };
   });
+
+  return { tokens: layered, issues };
+};
+
+const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
+  const { tokens: layered, issues } = layerThemes({ themes, tokens });
+
+  if (issues.length > 0) {
+    throw new Error(issues[0]!.message);
+  }
+
+  return layered;
 };
 
 const BuiltInPlugins: {
@@ -313,8 +339,12 @@ export class Teikn {
     this.outDir = outDir ?? process.cwd();
   }
 
+  /** Validate tokens with this instance's themes applied as modes. */
   validate(tokens: Token[]): ValidationResult {
-    return validate(tokens);
+    const layered = layerThemes({ themes: this.themes, tokens });
+    const issues = [...layered.issues, ...validate(layered.tokens).issues];
+
+    return { valid: !issues.some(({ severity }) => severity === 'error'), issues };
   }
 
   /** Run expand() on all plugins that support it, returning the expanded token set. */

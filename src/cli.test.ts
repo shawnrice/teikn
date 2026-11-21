@@ -315,7 +315,9 @@ export default colors;
     );
     const { stdout, stderr, code } = run('validate', file);
     expect(code).toBe(1);
-    expect(stdout + stderr).toContain('nope');
+    expect(stdout).toContain('[ERROR] surface: [mode "dark"]');
+    expect(stdout).toContain('{nope}');
+    expect(stderr).not.toContain('Token validation failed');
   });
 });
 

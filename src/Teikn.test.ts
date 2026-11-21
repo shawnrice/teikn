@@ -577,3 +577,55 @@ describe('Teikn.audit with duplicate plugins', () => {
     expect(() => writer.audit(seeds)).toThrow('Duplicate plugin instance');
   });
 });
+
+describe('Teikn#validate with themes', () => {
+  const colors = group('color', { primary: '#0066cc', surface: '#ffffff' });
+
+  test('reports a dangling reference in a theme override', () => {
+    const teikn = new Teikn({
+      generators: [],
+      themes: [theme('dark', colors, { surface: '{nope}' })],
+    });
+    const result = teikn.validate(colors);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues).toContainEqual({
+      severity: 'error',
+      token: 'surface',
+      message: expect.stringContaining('{nope}'),
+    });
+  });
+
+  test('reports an override for a token that is not in the set, without throwing', () => {
+    const teikn = new Teikn({
+      generators: [],
+      themes: [{ name: 'dark', tokenNames: ['color.gone'], overrides: { 'color.gone': '#000' } }],
+    });
+    const result = teikn.validate(colors);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues).toEqual([
+      {
+        severity: 'error',
+        token: 'color.gone',
+        message: expect.stringContaining('Theme "dark" references unknown token "color.gone"'),
+      },
+    ]);
+  });
+
+  test('a valid theme adds no issues, and generation still throws for a bad one', () => {
+    const good = new Teikn({
+      generators: [],
+      themes: [theme('dark', colors, { surface: '#000' })],
+    });
+    const bad = new Teikn({
+      generators: [],
+      themes: [{ name: 'dark', tokenNames: ['color.gone'], overrides: { 'color.gone': '#000' } }],
+    });
+
+    expect(good.validate(colors)).toEqual({ valid: true, issues: [] });
+    expect(() => bad.generateToStrings(colors)).toThrow(
+      'Theme "dark" references unknown token "color.gone" during apply.',
+    );
+  });
+});
