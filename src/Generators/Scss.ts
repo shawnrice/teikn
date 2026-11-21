@@ -8,6 +8,7 @@ import { Generator } from './Generator.js';
 import type { PrefixOptions } from './prefix-utils.js';
 import { composeSymbol } from './prefix-utils.js';
 import {
+  assertCssValue,
   cssMapValue,
   sassLines,
   sassQuote as quote,
@@ -61,6 +62,7 @@ export class Scss extends Generator<ScssOpts> {
   }
 
   generateToken(token: Token): string {
+    assertCssValue(token);
     const { usage, value } = token;
     const key = quote(this.#emit(token.name));
     const docs = usage ? sassLines(usage).map(line => `  /// ${line}`) : [];

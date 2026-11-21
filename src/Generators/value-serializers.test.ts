@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { composite } from '../builders.js';
+import { composite, group } from '../builders.js';
 import { Teikn } from '../Teikn.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
@@ -301,5 +301,37 @@ describe('cssValue with a border-shaped composite that has more fields', () => {
     expect(out.get('vars.scss')).toContain('$outline-focus: 2px solid blue 4px;');
     expect(out.get('tokens.mjs')).toContain('"offset":"4px"');
     expect(out.get('tokens.json')).toContain('"offset": "4px"');
+  });
+});
+
+describe('a nested object in a plain composite', () => {
+  const set = group('foo', { a: { value: { x: { y: 1 } } as never } });
+
+  test.each([
+    ['CssVars', () => new CssVars()],
+    ['Scss', () => new Scss()],
+    ['ScssVars', () => new ScssVars()],
+  ])('%s names the token when it cannot write the value', (_name, make) => {
+    expect(() => new Teikn({ generators: [make()] }).generateToStrings(set)).toThrow(
+      'Token "foo-a": field "x" is a nested object, which has no CSS value. ' +
+        'Flatten the composite or split it into separate tokens.',
+    );
+  });
+
+  test('a mode value is named too', () => {
+    const themed = group('foo', {
+      a: { value: { x: 1 } as never, modes: { dark: { x: [{ y: 1 }] } as never } },
+    });
+
+    expect(() => new Teikn({ generators: [new CssVars()] }).generateToStrings(themed)).toThrow(
+      'Token "foo-a": mode "dark" field "x" is a nested object',
+    );
+  });
+
+  test('JavaScript and Json still emit it', () => {
+    const out = new Teikn({ generators: [new JavaScript(), new Json()] }).generateToStrings(set);
+
+    expect(out.get('tokens.mjs')).toContain('fooA: {"x":{"y":1}},');
+    expect(JSON.parse(out.get('tokens.json')!).fooA.value).toEqual({ x: { y: 1 } });
   });
 });

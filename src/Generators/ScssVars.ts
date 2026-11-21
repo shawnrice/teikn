@@ -7,6 +7,7 @@ import type { Generator, GeneratorInfo } from './Generator.js';
 import { composeSymbol } from './prefix-utils.js';
 import { Scss } from './Scss.js';
 import {
+  assertCssValue,
   flattenLinkedModes,
   isSassIdentifier,
   sassLines,
@@ -142,6 +143,7 @@ export class ScssVars extends Scss {
   }
 
   override generateToken(token: Token): string {
+    assertCssValue(token);
     const { usage, value, link } = token;
     // A linked ref (`ref(name, { link: true })`) emits a `$target` alias so the
     // variable tracks the target instead of baking in its resolved value.

@@ -67,6 +67,36 @@ export const cssValue = (value: unknown): string => {
   return Object.values(obj).join(' ');
 };
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v);
+
+const holdsObject = (v: unknown): boolean =>
+  isPlainObject(v) || (Array.isArray(v) && v.some(holdsObject));
+
+/** Throw, naming the token, for a plain composite `cssValue` has no way to write. */
+export const assertCssValue = (token: Token): void => {
+  const values: [string, unknown][] = [
+    ['', token.value],
+    ...Object.entries(token.modes ?? {}).map(([mode, v]): [string, unknown] => [
+      `mode "${mode}" `,
+      v,
+    ]),
+  ];
+
+  for (const [where, value] of values) {
+    const nested = isPlainObject(value)
+      ? Object.keys(value).find(key => holdsObject(value[key]))
+      : undefined;
+
+    if (nested !== undefined) {
+      throw new Error(
+        `Token "${token.name}": ${where}field "${nested}" is a nested object, which has no CSS value. ` +
+          `Flatten the composite or split it into separate tokens.`,
+      );
+    }
+  }
+};
+
 // Sass ends a line (and so a `//` comment or a string) at any of these.
 export const sassLines = (text: string): string[] => text.split(/\r\n|[\r\n\f]/);
 
