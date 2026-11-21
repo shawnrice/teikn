@@ -2,7 +2,7 @@ import { EOL } from 'node:os';
 
 import { camelCase } from '../string-utils.js';
 import type { PreviewKind, Token } from '../Token.js';
-import { groupTokens, resolvePreviewKind } from '../type-classifiers.js';
+import { groupTokens, isFirstClassValue, resolvePreviewKind } from '../type-classifiers.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import { JavaScript } from './JavaScript.js';
@@ -72,8 +72,21 @@ const componentByKind: Record<PreviewKind, ComponentMapping> = {
 
 // All tokens in a group share a type (and, if set, a preview), so the first
 // token is representative of the whole group's visualization.
-const classifyGroup = (members: Token[]): ComponentMapping =>
-  componentByKind[resolvePreviewKind(members[0]!)];
+//
+// A component that takes one string cannot show an object, so a group holding
+// one is listed in the table, which prints objects as JSON.
+const isObjectValue = (value: unknown): boolean =>
+  Array.isArray(value)
+    ? value.some(isObjectValue)
+    : typeof value === 'object' && value !== null && !isFirstClassValue(value);
+
+const classifyGroup = (members: Token[]): ComponentMapping => {
+  const mapping = componentByKind[resolvePreviewKind(members[0]!)];
+  const takesObjects = mapping.valueType === 'composite' || mapping.component === 'TokenTable';
+  const hasObject = members.some(({ value }) => isObjectValue(value));
+
+  return !takesObjects && hasObject ? componentByKind.table : mapping;
+};
 
 // Names a stories file already binds: its imports and the `Story` type alias.
 const TAKEN_STORY_NAMES = new Set([

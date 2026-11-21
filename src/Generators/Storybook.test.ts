@@ -755,6 +755,41 @@ describe('Storybook: emitted stories render and type-check', () => {
     expect(stories.get('Opacity')).not.toContain('NaN');
   });
 
+  test('an object value under any single-value preview falls back to the table', async () => {
+    const object = { light: '#fff', dark: '#000' };
+    const types = [
+      'color',
+      'font-size',
+      'font-family',
+      'font-weight',
+      'duration',
+      'timing',
+      'border-width',
+      'border-style',
+      'border-radius',
+      'letter-spacing',
+      'spacing',
+      'gradient',
+      'opacity',
+      'line-height',
+      'breakpoint',
+      'size',
+      'aspect-ratio',
+      'z-index',
+    ];
+    const tokens = types.flatMap(type => composite(type, { odd: object }));
+    const stories = await renderStories(tokens);
+
+    expect(stories.size).toBe(types.length);
+
+    for (const html of stories.values()) {
+      expect(html).not.toContain('[object Object]');
+      expect(html).toContain('{"light":"#fff","dark":"#000"}');
+    }
+
+    expect(typecheckStories(tokens)).toEqual([]);
+  });
+
   test("an aspect ratio written '16:9' draws the same box as '16/9'", async () => {
     const stories = await renderStories(group('aspect-ratio', { slash: '16/9', colon: '16:9' }));
 
