@@ -85,6 +85,8 @@ const TAKEN_STORY_NAMES = new Set([
   'Meta',
   'StoryObj',
   'Story',
+  // Globals the file calls.
+  'String',
 ]);
 
 // camelCase keeps any Unicode letter or number, but not all of those may

@@ -703,6 +703,17 @@ describe('Storybook: emitted stories render and type-check', () => {
     expect(stories.get('Color')).toContain('#66aaff');
   });
 
+  test('a token type named after a global the file calls still renders (M21)', async () => {
+    const stories = await renderStories([
+      ...group('string', { greeting: 'hello' }),
+      ...group('color', { primary: '#0066cc' }),
+    ]);
+
+    expect([...stories.keys()].toSorted()).toEqual(['Color', 'StringTokens']);
+    expect(stories.get('StringTokens')).toContain('hello');
+    expect(stories.get('Color')).toContain('#0066cc');
+  });
+
   test('the emitted file passes tsc with modes and first-class composites (M22)', () => {
     expect(typecheckStories(modeTokens)).toEqual([]);
     expect(
