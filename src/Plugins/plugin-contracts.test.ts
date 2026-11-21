@@ -712,8 +712,8 @@ describe('NameConventionPlugin keeps non-ASCII letters in every generator', () =
 });
 
 // Depends on `Transition.tryParse` rejecting a CSS-wide keyword as a property
-// name (src/TokenTypes/Transition.ts); enable once that lands.
-describe.skip('ReducedMotionPlugin and CSS-wide keywords (R6)', () => {
+// name (src/TokenTypes/Transition.ts).
+describe('ReducedMotionPlugin and CSS-wide keywords (R6)', () => {
   test.each(['inherit', 'initial', 'unset', 'none'])('%s reduces to a bare 0s linear', value => {
     const outputs = everyOutput({
       tokens: group('transition', { t: value }),
