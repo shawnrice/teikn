@@ -111,11 +111,18 @@ const sassVerbatim = (serialized: string): string | null =>
     ? `#{${sassQuote(serialized)}}`
     : null;
 
+// Sass's own `lab()` and `lch()` take one space-separated argument and reject
+// the comma form, so that call alone is passed through as written.
+const SASS_SINGLE_ARGUMENT = /(?<![\w-])(?:lab|lch)\([^()]*,[^()]*\)/gi;
+
+const sassCalls = (serialized: string): string =>
+  serialized.replace(SASS_SINGLE_ARGUMENT, call => `#{${sassQuote(call)}}`);
+
 /** Serialize a value for a Sass variable, keeping any `/` in it from being divided. */
 export const sassValue = (value: unknown): string => {
   const serialized = cssValue(value);
 
-  return sassVerbatim(serialized) ?? serialized;
+  return sassVerbatim(serialized) ?? sassCalls(serialized);
 };
 
 /**
@@ -145,7 +152,7 @@ export const cssMapValue = (value: unknown): string => {
   // cases this guards.
   return (
     sassVerbatim(serialized) ??
-    (splitTopLevel(serialized).length > 1 ? `(${serialized})` : serialized)
+    (splitTopLevel(serialized).length > 1 ? `(${sassCalls(serialized)})` : sassCalls(serialized))
   );
 };
 
