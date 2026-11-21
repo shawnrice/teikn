@@ -279,3 +279,35 @@ export default group('fontSize', { tiny: '8px' });
     expect(stderr).toContain('example/raw-tokens.ts');
   });
 });
+
+// ─── Built CLI under node ────────────────────────────────────
+
+describe('cli: built, under node', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teikn-cli-node-'));
+  const lib = path.join(tmpDir, 'lib');
+
+  beforeAll(() => {
+    const tsc = path.join(ROOT, 'node_modules/.bin/tsc');
+    const { stdout, code } = spawnIn({ cwd: ROOT, bin: tsc, args: ['--outDir', lib] });
+    expect(stdout).toBe('');
+    expect(code).toBe(0);
+  });
+
+  afterAll(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  test('validate loads a .json token file', () => {
+    const file = path.join(tmpDir, 'tokens.json');
+    fs.writeFileSync(file, JSON.stringify([{ name: 'primary', type: 'color', value: '#0066cc' }]));
+
+    const { stdout, stderr, code } = spawnIn({
+      cwd: ROOT,
+      bin: 'node',
+      args: [path.join(lib, 'src/cli.js'), 'validate', file],
+    });
+    expect(stderr).toBe('');
+    expect(stdout).toContain('No issues found');
+    expect(code).toBe(0);
+  });
+});

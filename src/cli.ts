@@ -139,7 +139,7 @@ const validateTokens = async () => {
   }
 
   try {
-    const mod = await import(tokenPath);
+    const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
 
     banner();
