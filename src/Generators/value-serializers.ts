@@ -52,7 +52,7 @@ export const cssValue = (value: unknown): string => {
 
   const obj = value as Record<string, unknown>;
 
-  if ('width' in obj && 'style' in obj && 'color' in obj) {
+  if ('width' in obj && 'style' in obj && 'color' in obj && Object.keys(obj).length === 3) {
     // border shorthand: width style color
     return [obj.width, obj.style, obj.color].filter(v => v != null && v !== '').join(' ');
   }
