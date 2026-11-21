@@ -293,16 +293,16 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
   const tokens = entries.map((entry): Token => {
     const { node, path } = entry;
 
-    if (hasRef(node.$value)) {
-      throw unsupported('a `$ref` inside a value', path);
-    }
-
     const dtcgType = resolveType(entry, byPath);
     const recorded = recordedType(node.$extensions);
     const recordedDtcgType = recorded === undefined ? undefined : namedDtcgType(recorded);
     const plain = recordedPlain(node.$extensions);
     // A token emitted with no `$type` still converts by its recorded teikn type.
     const toValue = (value: unknown): TokenValue | CompositeValue => {
+      if (hasRef(value)) {
+        throw unsupported('a `$ref` inside a value', path);
+      }
+
       const valueType = dtcgType ?? recordedDtcgType ?? 'unknown';
       const problem = unreadableDtcg(value, valueType);
 

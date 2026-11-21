@@ -404,4 +404,19 @@ describe('parseDtcg', () => {
       'link',
     ]);
   });
+
+  test('a `$ref` inside a mode value is refused like one inside `$value`', () => {
+    const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+    const doc = {
+      color: {
+        $type: 'color',
+        a: { $value: red },
+        b: { $value: red, $extensions: { mode: { dark: { $ref: '#/color/a/$value' } } } },
+      },
+    } as unknown as DtcgDocument;
+
+    expect(() => parseDtcg(doc)).toThrow(
+      /`\$ref` inside a value is not supported \(at "color\.b"\)/,
+    );
+  });
 });
