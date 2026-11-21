@@ -62,7 +62,16 @@ export class NameConventionPlugin extends Plugin<NameConventionPluginOptions> {
       const convertedModes: ModeValues = {};
 
       for (const [key, value] of Object.entries(token.modes)) {
-        convertedModes[convert(key)] = value;
+        const converted = convert(key);
+        const clash = Object.keys(token.modes).find(k => k !== key && convert(k) === converted);
+
+        if (clash !== undefined && Object.hasOwn(convertedModes, converted)) {
+          throw new Error(
+            `Token "${token.name}": modes "${clash}" and "${key}" both become "${converted}" under ${convention}`,
+          );
+        }
+
+        convertedModes[converted] = value;
       }
 
       result.modes = convertedModes;
