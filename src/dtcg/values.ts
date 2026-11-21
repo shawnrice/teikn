@@ -735,9 +735,13 @@ const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<st
   };
 };
 
+// The font stack array a Typography was parsed from, re-emitted as that array;
+// the class hands back one comma-joined string.
+const fontStacks = new WeakMap<Typography, unknown[]>();
+
 const typographyToDtcg = (t: Typography, refMap?: DtcgRefMap): Record<string, unknown> => {
   const result: Record<string, unknown> = {
-    fontFamily: t.fontFamily,
+    fontFamily: fontStacks.get(t) ?? t.fontFamily,
     fontSize: dimFieldToDtcg(t.fontSize, refMap),
   };
 
@@ -1046,7 +1050,15 @@ const sameDtcg = (a: unknown, b: unknown): boolean => {
 // The classes of the DTCG composites that have one.
 const wrappers: Record<string, (fields: any) => unknown> = {
   [DtcgTypes.border]: fields => new Border(fields),
-  [DtcgTypes.typography]: fields => new Typography(fields),
+  [DtcgTypes.typography]: fields => {
+    const typography = new Typography(fields);
+
+    if (Array.isArray(fields.fontFamily)) {
+      fontStacks.set(typography, fields.fontFamily);
+    }
+
+    return typography;
+  },
   [DtcgTypes.transition]: fields => new Transition(fields),
 };
 

@@ -403,3 +403,50 @@ describe('M15: a composite teikn cannot hold is an error naming the token', () =
     }
   });
 });
+
+describe('M14: a typography with a font stack array is a Typography', () => {
+  const $value = {
+    fontFamily: ['Roboto', 'sans-serif'],
+    fontSize: px(42),
+    fontWeight: 700,
+    letterSpacing: px(0.1),
+    lineHeight: 1.2,
+  };
+  const doc: DtcgDocument = { type: { $type: 'typography', heading: { $value } } };
+
+  test('it parses to the class and prints the font shorthand in every generator', () => {
+    const tokens = parseDtcg(doc);
+    const printed = outputs(tokens);
+
+    expect(tokens[0]!.value).toBeInstanceOf(Typography);
+    expect(printed['tokens.css']).toContain(
+      '--typography-heading: 700 42px/1.2 Roboto, sans-serif;',
+    );
+    expect(printed['vars.scss']).toContain(
+      "$typography-heading: #{'700 42px/1.2 Roboto, sans-serif'};",
+    );
+    expect(printed['tokens.scss']).toContain('700 42px/1.2 Roboto, sans-serif');
+    expect(printed['tokens.mjs']).toContain("'700 42px/1.2 Roboto, sans-serif'");
+    expect(printed['tokens.json']).toContain('"700 42px/1.2 Roboto, sans-serif"');
+  });
+
+  test('the array survives DTCG → teikn → DTCG, modes included', () => {
+    const moded = {
+      heading: {
+        $type: 'typography',
+        $value,
+        $extensions: { mode: { compact: { ...$value, fontFamily: ['Inter', 'serif'] } } },
+      },
+    } as DtcgDocument;
+
+    expect(serializeDtcg(parseDtcg(doc))).toEqual(doc);
+    expect(parseDtcg(moded)[0]!.modes!.compact).toBeInstanceOf(Typography);
+    expect(serializeDtcg(parseDtcg(moded))).toEqual(moded);
+  });
+
+  test('a typography teikn generated reparses to the same output', () => {
+    const native = [one('typography', new Typography({ ...$value, fontSize: '42px' } as any))];
+
+    expect(outputs(reparse(serializeDtcg(native)))).toEqual(outputs(native));
+  });
+});
