@@ -8,11 +8,14 @@ import * as path from 'node:path';
 
 const CLI = path.resolve(__dirname, 'cli.ts');
 
-const run = (...args: string[]) => {
-  const result = spawnSync('bun', ['run', CLI, ...args], {
-    cwd: path.resolve(__dirname, '..'),
+const ROOT = path.resolve(__dirname, '..');
+const INDEX = path.resolve(ROOT, 'index.ts');
+
+const spawnIn = ({ cwd, bin, args }: { cwd: string; bin: string; args: string[] }) => {
+  const result = spawnSync(bin, args, {
+    cwd,
     encoding: 'utf-8' as BufferEncoding,
-    timeout: 10_000,
+    timeout: 30_000,
     env: { ...process.env, NO_COLOR: '1' },
   });
 
@@ -22,6 +25,8 @@ const run = (...args: string[]) => {
     code: result.status ?? 1,
   };
 };
+
+const run = (...args: string[]) => spawnIn({ cwd: ROOT, bin: 'bun', args: ['run', CLI, ...args] });
 
 // ─── Built-in commands ───────────────────────────────────────
 
@@ -212,5 +217,65 @@ describe('cli: error handling', () => {
   test('no arguments shows usage', () => {
     const { stdout: _stdout, code } = run();
     expect(code).toBe(2);
+  });
+});
+
+// ─── Flags, modes and module shapes ──────────────────────────
+
+describe('cli: flags and module shapes', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teikn-cli-flags-'));
+  const write = (name: string, content: string) => {
+    const file = path.join(tmpDir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+
+    return file;
+  };
+
+  const tokens = write(
+    'tokens.ts',
+    `import { group } from '${INDEX}';
+export default group('fontSize', { tiny: '8px' });
+`,
+  );
+
+  afterAll(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  test('config mode rejects --outDir, --generators and --plugins', () => {
+    write('cfg/tokens.ts', `export { default } from '../tokens.ts';\n`);
+    write(
+      'cfg/teikn.config.ts',
+      `export default { input: './tokens.ts', outDir: './out', generators: ['Json'] };\n`,
+    );
+    const cwd = path.join(tmpDir, 'cfg');
+
+    for (const flag of ['--outDir=flagout', '--generators=CssVars', '--plugins=']) {
+      const { stderr, code } = spawnIn({ cwd, bin: 'bun', args: ['run', CLI, flag] });
+      expect(code).toBe(2);
+      expect(stderr).toContain(flag.split('=')[0]!);
+    }
+
+    expect(fs.existsSync(path.join(cwd, 'out'))).toBe(false);
+    expect(spawnIn({ cwd, bin: 'bun', args: ['run', CLI, '--dry-run'] }).code).toBe(0);
+  });
+
+  test('--config beside a token path is rejected', () => {
+    const { stderr, code } = run(tokens, '--config=nope.ts', '--dry-run');
+    expect(code).toBe(2);
+    expect(stderr).toContain('--config');
+  });
+
+  test('a repeated value flag is rejected', () => {
+    const { stderr, code } = run(tokens, '--generators=CssVars', '--generators=Json', '--dry-run');
+    expect(code).toBe(2);
+    expect(stderr).toContain('--generators');
+  });
+
+  test('an extra positional argument is rejected', () => {
+    const { stderr, code } = run(tokens, 'example/raw-tokens.ts', '--dry-run');
+    expect(code).toBe(2);
+    expect(stderr).toContain('example/raw-tokens.ts');
   });
 });

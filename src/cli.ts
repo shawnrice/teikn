@@ -36,14 +36,23 @@ const processArgv = () => {
   const command = positional[0] ?? '';
   const args = [...positional.slice(1), ...flags];
 
-  return { caller, command, args, flags };
+  return { caller, command, args, flags, positional: positional.slice(1) };
 };
 
-const { caller, command, args, flags } = processArgv();
+const { caller, command, args, flags, positional } = processArgv();
 
-for (const flag of flags) {
+const flagName = (flag: string) => (flag.split('=')[0] ?? '').toLowerCase();
+
+const givenFlags = (names: string[]) => flags.filter(flag => names.includes(flagName(flag)));
+
+for (const [i, flag] of flags.entries()) {
   const [name = ''] = flag.split('=');
   const takesValue = VALUE_FLAGS.has(name.toLowerCase());
+
+  if (takesValue && flags.findIndex(other => flagName(other) === flagName(flag)) !== i) {
+    console.error(`${name} was given more than once`);
+    process.exit(2);
+  }
 
   if (takesValue && !flag.includes('=')) {
     console.error(`${name} needs a value: ${name}=<value>`);
@@ -514,9 +523,21 @@ const main = async () => {
     process.exit(0);
   }
 
+  const extra = positional.slice(command === 'list' || command === 'validate' ? 1 : 0);
+
+  if (extra.length > 0) {
+    console.error(`Unexpected argument: ${extra.join(' ')}`);
+    process.exit(2);
+  }
+
   if (Object.hasOwn(commands, command)) {
     commands[command as keyof typeof commands](...args);
   } else if (command && fs.existsSync(command) && isSupportedFile(command)) {
+    if (givenFlags(['--config']).length > 0) {
+      console.error('--config cannot be combined with a token path; pass one or the other.');
+      process.exit(2);
+    }
+
     await generateTokens();
   } else if (command) {
     console.error(`File not found or unsupported extension: ${command}`);
@@ -524,6 +545,14 @@ const main = async () => {
     process.exit(1);
   } else {
     const configPath = resolveConfigPath();
+
+    const ignored = givenFlags(['--outdir', '--generators', '--plugins']);
+
+    if (configPath && ignored.length > 0) {
+      const names = ignored.map(flag => flag.split('=')[0]).join(', ');
+      console.error(`${names} cannot be combined with a config file; set it in ${configPath}.`);
+      process.exit(2);
+    }
 
     if (configPath) {
       await runFromConfig(configPath);
