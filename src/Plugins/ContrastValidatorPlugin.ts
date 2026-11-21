@@ -20,6 +20,8 @@ const findColorTokens = (tokens: Token[], name: string): Token[] => {
   return colors.length > 0 ? colors : found;
 };
 
+const isName = (value: unknown): boolean => typeof value === 'string' && value !== '';
+
 const ambiguous = (role: string, name: string, found: Token[]): AuditIssue => ({
   severity: 'warning',
   token: name,
@@ -37,6 +39,36 @@ export class ContrastValidatorPlugin extends Plugin<ContrastValidatorPluginOptio
       throw new Error(
         'ContrastValidatorPlugin: `pairs` is required, e.g. ' +
           '{ pairs: [{ foreground: "text", background: "surface" }] }',
+      );
+    }
+
+    const { pairs, minRatio } = options;
+
+    for (const pair of pairs as unknown[]) {
+      const { foreground, background, level } = (pair ?? {}) as Record<string, unknown>;
+
+      if (!isName(foreground) || !isName(background)) {
+        throw new Error(
+          'ContrastValidatorPlugin: every entry of `pairs` needs a `foreground` and a ' +
+            `\`background\` token name, got ${JSON.stringify(pair)}`,
+        );
+      }
+
+      if (
+        level !== undefined &&
+        !(typeof level === 'string' && Object.hasOwn(WCAG_THRESHOLDS, level))
+      ) {
+        throw new Error(
+          `ContrastValidatorPlugin: \`level\` must be "AA" or "AAA", got ${JSON.stringify(level)} ` +
+            `for the pair "${String(foreground)}" on "${String(background)}"`,
+        );
+      }
+    }
+
+    // A contrast ratio runs from 1:1 to 21:1.
+    if (minRatio !== undefined && !(typeof minRatio === 'number' && minRatio >= 1)) {
+      throw new Error(
+        `ContrastValidatorPlugin: \`minRatio\` must be a number of at least 1, got ${String(minRatio)}`,
       );
     }
   }
@@ -91,7 +123,21 @@ export class ContrastValidatorPlugin extends Plugin<ContrastValidatorPluginOptio
         ];
       }
 
-      const ratio = fgColor.contrastRatio(bgColor);
+      // What sits behind a translucent background is unknown, so there is no
+      // one color to measure against.
+      if (bgColor.alpha < 1) {
+        return [
+          {
+            severity: 'warning' as const,
+            token: foreground,
+            message: `Could not compute contrast between "${foreground}" and "${background}" — the background is translucent (alpha ${bgColor.alpha})`,
+          },
+        ];
+      }
+
+      // A translucent foreground is seen blended into the background.
+      const seen = fgColor.alpha < 1 ? bgColor.mix(fgColor.setAlpha(1), fgColor.alpha) : fgColor;
+      const ratio = seen.contrastRatio(bgColor);
       const threshold = minRatio ?? WCAG_THRESHOLDS[level];
       const rounded = Math.round(ratio * 100) / 100;
 
