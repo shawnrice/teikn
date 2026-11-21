@@ -207,10 +207,32 @@ export const scale = (
   }
 
   const { transform, usage } = options ?? {};
+  const scaled = <V>(v: V): V | TokenValue =>
+    typeof v === 'number' && transform ? transform(v) : v;
+  // A number is transformed wherever an entry carries one: bare, in a
+  // `[value, usage]` tuple, or as an object entry's `value` and mode values.
+  const scaleInput = (input: TokenInput): TokenInput => {
+    if (Array.isArray(input)) {
+      return [scaled(input[0]), input[1]];
+    }
+
+    if (!isTokenInputObject(input)) {
+      return scaled(input);
+    }
+
+    const { modes } = input;
+    const value = scaled(input.value);
+
+    return modes
+      ? {
+          ...input,
+          value,
+          modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, scaled(v)])),
+        }
+      : { ...input, value };
+  };
   const entries = transform
-    ? Object.fromEntries(
-        Object.entries(values).map(([k, v]) => [k, typeof v === 'number' ? transform(v) : v]),
-      )
+    ? Object.fromEntries(Object.entries(values).map(([k, v]) => [k, scaleInput(v)]))
     : values;
 
   // Re-pass the original arg so `group` applies the same preview stamping.
