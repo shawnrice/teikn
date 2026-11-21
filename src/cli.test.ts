@@ -350,3 +350,18 @@ describe('cli: built, under node', () => {
     expect(code).toBe(0);
   });
 });
+
+// ─── Packaging ───────────────────────────────────────────────
+
+describe('package.json', () => {
+  test('declares what teikn/storybook and generated stories import as optional peers', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+    for (const name of ['react', '@storybook/react']) {
+      expect(pkg.peerDependencies?.[name]).toBeDefined();
+      expect(pkg.peerDependenciesMeta?.[name]).toEqual({ optional: true });
+    }
+
+    expect(pkg.dependencies).toBeUndefined();
+  });
+});
