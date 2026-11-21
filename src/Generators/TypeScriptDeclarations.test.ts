@@ -220,3 +220,16 @@ describe('group accessor names', () => {
     );
   });
 });
+
+describe('usage snippet', () => {
+  test.each([
+    ['esm', './tokens.mjs'],
+    ['cjs', './tokens.cjs'],
+  ] as const)('a %s declaration file imports the module it declares', (module, path) => {
+    const { usage } = new Generator({ module, groups: true }).describe();
+
+    expect(usage).toContain(`import { tokens } from '${path}';`);
+    expect(usage).toContain(`import { color } from '${path}';`);
+    expect(usage).not.toContain('./tokens.js');
+  });
+});

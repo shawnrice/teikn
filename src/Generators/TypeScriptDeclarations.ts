@@ -90,14 +90,15 @@ export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts
   }
 
   override describe(): GeneratorInfo {
-    const base = this.options.filename ?? 'tokens';
+    const jsExt = { cjs: 'cjs', esm: 'mjs', none: 'js' }[this.options.module ?? 'none'];
+    const path = `./${this.options.filename ?? 'tokens'}.${jsExt}`;
     const groupUsage = this.options.groups
-      ? `\n\n// Or use typed group accessors\nimport { color } from './${base}.js';\ncolor('primary') // compile-time checked`
+      ? `\n\n// Or use typed group accessors\nimport { color } from '${path}';\ncolor('primary') // compile-time checked`
       : '';
 
     return {
       format: 'TypeScript Declarations',
-      usage: `import { tokens } from './${base}.js';\n\n// Pair with JavaScript runtime output, or use the TypeScript meta generator${groupUsage}`,
+      usage: `import { tokens } from '${path}';\n\n// Pair with JavaScript runtime output, or use the TypeScript meta generator${groupUsage}`,
     };
   }
 
