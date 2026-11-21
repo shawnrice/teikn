@@ -16,6 +16,16 @@ const unsupportedTimingRe = /^(?:step-start$|step-end$|steps\(|linear\()/i;
 
 const propertyRe = /^(?:--|-?[a-z_])[\w-]*$/i;
 
+// CSS-wide keywords stand for a whole declaration and are never a property name.
+const cssWideKeywords = new Set(['initial', 'inherit', 'unset', 'revert', 'revert-layer']);
+
+// A single identifier that is not a timing function or a CSS-wide keyword.
+const isPropertyName = (name: string): boolean =>
+  propertyRe.test(name) &&
+  !timingKeywords.has(name.toLowerCase()) &&
+  !unsupportedTimingRe.test(name) &&
+  !cssWideKeywords.has(name.toLowerCase());
+
 const isTimeValue = (s: string): boolean => timeRe.test(s);
 
 const invalid = (css: string, reason: string): Error =>
@@ -57,11 +67,16 @@ const parseShorthand = (css: string): Shorthand | string => {
         `unsupported timing function "${part}" (only cubic-bezier() and the ` +
         `ease/linear keywords can be represented)`
       );
-    } else if (property !== null || !propertyRe.test(part)) {
+    } else if (property !== null || !isPropertyName(part)) {
       return `unexpected "${part}"`;
     } else {
       property = part;
     }
+  }
+
+  // A lone `none` is the "no transition" keyword, not a property called none.
+  if (parts.length === 1 && property?.toLowerCase() === 'none') {
+    return '`none` is not a transition';
   }
 
   if (times.length > 2) {
@@ -91,12 +106,22 @@ const toDuration = (value: Duration | string): Duration | string => {
     return value;
   }
 
+  if (value === null || value === undefined) {
+    throw new Error(`Invalid transition time: ${value} — expected a Duration or a string`);
+  }
+
   return new Duration(value);
 };
 
 const toTiming = (value: CubicBezier | string): CubicBezier | string => {
   if (value instanceof CubicBezier || isRefString(value)) {
     return value;
+  }
+
+  if (value === null || value === undefined) {
+    throw new Error(
+      `Invalid transition timing function: ${value} — expected a CubicBezier or a string`,
+    );
   }
 
   return new CubicBezier(value);
@@ -109,12 +134,7 @@ const toProperty = (value: string | undefined): string => {
   const name = String(property);
   assertNotPaddedRef(property, 'Transition property');
 
-  if (
-    isRefString(property) ||
-    (propertyRe.test(name) &&
-      !timingKeywords.has(name.toLowerCase()) &&
-      !unsupportedTimingRe.test(name))
-  ) {
+  if (isRefString(property) || isPropertyName(name)) {
     return property;
   }
 
