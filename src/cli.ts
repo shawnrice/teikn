@@ -116,6 +116,8 @@ const list = (type = '') => {
       console.log('Available Plugins:');
       console.log(
         Object.keys(Teikn.plugins)
+          // Teikn rejects it: type prefixing is built in.
+          .filter(x => x !== 'PrefixTypePlugin')
           .map(x => `  * ${x}`)
           .join(EOL),
       );

@@ -292,6 +292,10 @@ export default { name: 'my design system' };
     expect(stdout).toContain('tokens.json');
   });
 
+  test('list plugins omits PrefixTypePlugin, which Teikn rejects', () => {
+    expect(run('list', 'plugins').stdout).not.toContain('PrefixTypePlugin');
+  });
+
   test('validate applies the `themes` export', () => {
     const file = write(
       'theme-bad.ts',
