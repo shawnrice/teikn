@@ -124,13 +124,13 @@ describe('LinearGradient', () => {
     expect(g.rotate(20).angle).toBe(10);
   });
 
-  it('reverse() flips direction and stops', () => {
+  it('reverse() mirrors the stops and keeps the direction', () => {
     const g = new LinearGradient(90, [
       ['red', '0%'],
       ['blue', '100%'],
     ]);
     const reversed = g.reverse();
-    expect(reversed.angle).toBe(270);
+    expect(reversed.angle).toBe(90);
     expect(reversed.stops[0]!.position).toBe('0%');
     expect(reversed.stops[1]!.position).toBe('100%');
     expect(reversed.stops[0]!.color.blue).toBe(255); // blue first now
@@ -479,10 +479,10 @@ describe('LinearGradient direction', () => {
     expect(new GradientList(g.toString()).toString()).toBe(g.toString());
   });
 
-  it('reverse() flips a corner to the opposite corner', () => {
+  it('reverse() keeps a corner and swaps the colors', () => {
     const g = new LinearGradient('linear-gradient(to top right, red, blue)');
     expect(g.reverse().toString()).toBe(
-      'linear-gradient(to bottom left, rgb(0, 0, 255), rgb(255, 0, 0))',
+      'linear-gradient(to top right, rgb(0, 0, 255), rgb(255, 0, 0))',
     );
   });
 
@@ -762,7 +762,7 @@ describe('stop positions are validated in every form', () => {
       'linear-gradient(100deg, rgb(255, 0, 0) 1e1%, rgb(0, 0, 255))',
     );
     expect(String(new LinearGradient('linear-gradient(red 1e1%, blue)').reverse())).toBe(
-      'linear-gradient(to top, rgb(0, 0, 255), rgb(255, 0, 0) 90%)',
+      'linear-gradient(to bottom, rgb(0, 0, 255), rgb(255, 0, 0) 90%)',
     );
     expect(new LinearGradient('linear-gradient(red 1em, blue 2ex)').stops[0]!.position).toBe('1em');
   });

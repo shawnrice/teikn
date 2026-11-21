@@ -158,7 +158,6 @@ const invert = (map: Record<string, number>): Record<number, string> =>
   Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k]));
 
 const sideKeywords = invert(sideAngles);
-const cornerKeywords = invert(cornerAngles);
 
 const degRe = new RegExp(`^(${numberSrc})(deg|turn|rad|grad)?$`, 'i');
 
@@ -317,17 +316,11 @@ export class LinearGradient implements RefFields {
   }
 
   /**
-   * Flips the direction by 180deg and mirrors the stops. Throws when a stop
-   * position is not a percentage, since it cannot be mirrored.
+   * Mirrors the stops and keeps the direction, so the colors swap ends. Throws
+   * when a stop position is not a percentage, since it cannot be mirrored.
    */
   reverse(): LinearGradient {
-    const angle = normalizeAngle(this.#angle + 180);
-
-    return LinearGradient.#build(
-      angle,
-      reverseStops(this.#stops),
-      this.#corner ? cornerKeywords[angle] : undefined,
-    );
+    return LinearGradient.#build(this.#angle, reverseStops(this.#stops), this.#corner);
   }
 
   addStop(color: Color | string, position?: string): LinearGradient {

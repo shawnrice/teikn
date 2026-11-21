@@ -465,7 +465,7 @@ new LinearGradient('linear-gradient(90deg, red, blue)');
 
 ```typescript
 g.rotate(45); // change angle
-g.reverse(); // reverse stops and angle
+g.reverse(); // mirror the stops, keep the direction: the colors swap ends
 g.addStop(new Color('green'), '50%'); // add a color stop
 ```
 

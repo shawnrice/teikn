@@ -1969,8 +1969,8 @@ export declare class LinearGradient implements RefFields {
     /** Rotates by \`degrees\`. The result is a plain angle, so a corner keyword is dropped. */
     rotate(degrees: number): LinearGradient;
     /**
-     * Flips the direction by 180deg and mirrors the stops. Throws when a stop
-     * position is not a percentage, since it cannot be mirrored.
+     * Mirrors the stops and keeps the direction, so the colors swap ends. Throws
+     * when a stop position is not a percentage, since it cannot be mirrored.
      */
     reverse(): LinearGradient;
     addStop(color: Color | string, position?: string): LinearGradient;
