@@ -208,3 +208,41 @@ describe('PerceptualDistancePlugin', () => {
     expect(deltaE).toBeLessThan(5);
   });
 });
+
+describe('PerceptualDistancePlugin sets', () => {
+  const tokens: Token[] = [
+    { name: 'a', type: 'color', group: 'color', value: '#f00' },
+    { name: 'b', type: 'color', group: 'color', value: '#f10000' },
+    { name: 'cc', type: 'color', group: 'color', value: 'currentColor' },
+  ];
+
+  test('rejects `sets` that is not an array of name arrays', () => {
+    expect(
+      () => new PerceptualDistancePlugin({ sets: ['a', 'b'] as unknown as string[][] }),
+    ).toThrow('PerceptualDistancePlugin: `sets` must be an array of arrays of token names');
+  });
+
+  test('a token named two ways in one set is not compared with itself', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [['color.a', 'color-a']] });
+
+    expect(plugin.audit(tokens)).toEqual([]);
+  });
+
+  test('a peer that is not a color is reported, not dropped', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [['a', 'cc']] });
+
+    expect(plugin.audit(tokens)).toEqual([
+      {
+        severity: 'warning',
+        token: 'cc',
+        message: 'PerceptualDistancePlugin: "cc" is not a color value, so it is not compared',
+      },
+    ]);
+  });
+
+  test('empty `sets` with `all: true` compares every pair', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [], all: true });
+
+    expect(plugin.audit(tokens)).toHaveLength(1);
+  });
+});

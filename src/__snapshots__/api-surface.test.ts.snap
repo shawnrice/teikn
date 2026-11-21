@@ -941,6 +941,7 @@ export type PerceptualDistancePluginOptions = {
 export declare class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOptions> {
     tokenType: string;
     outputType: RegExp;
+    constructor(options?: PerceptualDistancePluginOptions);
     audit(tokens: Token[]): AuditIssue[];
 }
 

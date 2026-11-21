@@ -73,13 +73,43 @@ const measurePairs = (peers: Token[]): Measurement[] => {
   return measurements;
 };
 
+const isNames = (set: unknown): boolean =>
+  Array.isArray(set) && set.every(name => typeof name === 'string');
+
+// Why a declared name is not compared, or `null` when it is.
+const nameIssue = ({ name, found }: { name: string; found: Token[] }): string | null => {
+  if (found.length > 1) {
+    return `"${name}" is ambiguous — matches ${found.map(t => tokenKey(t)).join(', ')}. Use a qualified name.`;
+  }
+
+  if (found.length === 0) {
+    return `"${name}" matches no color token, so it is not compared`;
+  }
+
+  return toColor(found[0]!) ? null : `"${name}" is not a color value, so it is not compared`;
+};
+
 export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOptions> {
   tokenType: string = 'color';
   outputType: RegExp = /.*/;
 
+  constructor(options: PerceptualDistancePluginOptions = {}) {
+    super(options);
+
+    const { sets } = options;
+
+    if (sets !== undefined && !(Array.isArray(sets) && sets.every(isNames))) {
+      throw new Error(
+        'PerceptualDistancePlugin: `sets` must be an array of arrays of token names, e.g. ' +
+          `{ sets: [["primary", "danger"]] }, got ${JSON.stringify(sets)}`,
+      );
+    }
+  }
+
   override audit(tokens: Token[]): AuditIssue[] {
     const { minDeltaE = 5.0, sets, all, report } = this.options;
-    const peerSets = sets;
+    // No sets declared and an empty list are the same: nothing to measure within.
+    const peerSets = sets?.length ? sets : undefined;
 
     const colorTokens = tokens.filter(t => t.type === 'color');
 
@@ -88,19 +118,23 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
     const lookups = (peerSets ?? []).map(names =>
       names.map(name => ({ name, found: findTokens(colorTokens, name) })),
     );
-    const peerTokens = lookups.map(set =>
-      set.flatMap(({ found }) => (found.length === 1 ? found : [])),
-    );
-    const nameIssues: AuditIssue[] = lookups
-      .flat()
-      .filter(({ found }) => found.length !== 1)
-      .map(({ name, found }) => ({
-        severity: 'warning' as const,
-        token: name,
-        message: found.length
-          ? `PerceptualDistancePlugin: "${name}" is ambiguous — matches ${found.map(t => tokenKey(t)).join(', ')}. Use a qualified name.`
-          : `PerceptualDistancePlugin: "${name}" matches no color token, so it is not compared`,
-      }));
+    // A token named two ways in one set is still one peer.
+    const peerTokens = lookups.map(set => [
+      ...new Set(set.flatMap(({ found }) => (found.length === 1 ? found : []))),
+    ]);
+    const nameIssues: AuditIssue[] = lookups.flat().flatMap(lookup => {
+      const message = nameIssue(lookup);
+
+      return message === null
+        ? []
+        : [
+            {
+              severity: 'warning' as const,
+              token: lookup.name,
+              message: `PerceptualDistancePlugin: ${message}`,
+            },
+          ];
+    });
 
     // Report mode: pure measurement, no judgment. Emit every measured pair as a
     // non-gating `info`, most-similar first, so the author (or a downstream
