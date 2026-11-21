@@ -159,7 +159,7 @@ describe('parsed tokens run through the pipeline', () => {
     expect(tokens.map(t => [t.group, t.name])).toEqual([
       ['color', 'brand-primary'],
       ['color', 'surface'],
-      ['spacing', 'sm'],
+      ['spacing', 'spacing-sm'],
       [undefined, 'card'],
     ]);
     expect(tokens[1]!.value).toBe('{color.brand-primary}');
@@ -201,10 +201,10 @@ describe('$ref and $extends', () => {
       esc: { $ref: '#/a~1b/c~0d/$value' },
     } as any);
 
-    expect(tokens.map(t => t.name)).toEqual(['blue', 'primary', 'c~d', 'esc']);
-    expect(tokens[1]!.value).toBe('{colors.blue}');
+    expect(tokens.map(t => t.name)).toEqual(['colors-blue', 'colors-primary', 'a/b-c~d', 'esc']);
+    expect(tokens[1]!.value).toBe('{colors.colors-blue}');
     expect(tokens[1]!.type).toBe('color');
-    expect(tokens[3]!.value).toBe('{a/b.c~d}');
+    expect(tokens[3]!.value).toBe('{a/b.a/b-c~d}');
     expect(tokens[3]!.type).toBe('color');
     expect(String(resolveReferences(tokens)[1]!.value)).toBe('rgb(0, 0, 255)');
   });
@@ -364,11 +364,11 @@ describe('group $deprecated is inherited', () => {
 
   test('children and grandchildren are deprecated; an explicit false opts out', () => {
     expect(parseDtcg(doc as any).map(t => [t.name, t.deprecated])).toEqual([
-      ['a', true],
-      ['b', true],
-      ['kept', undefined],
-      ['own', true],
-      ['deep-c', true],
+      ['old-a', true],
+      ['old-b', true],
+      ['old-kept', undefined],
+      ['old-own', true],
+      ['old-deep-c', true],
       ['fresh', undefined],
     ]);
   });

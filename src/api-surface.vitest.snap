@@ -2463,7 +2463,9 @@ import type { DtcgDocument } from './types.js';
 export type ParseOptions = {
     /**
      * Separator joining the path segments below the top-level group into the
-     * token name (the top-level group becomes the token's \`group\`). Default: '-'
+     * token name (the top-level group becomes the token's \`group\`). A top-level
+     * group that is not the token's type is joined into the name as well, so
+     * \`spacing.sm\` of type \`dimension\` is named \`spacing-sm\`. Default: '-'
      */
     separator?: string;
     /** When true, map Dtcg type names to teikn equivalents. Default: true */

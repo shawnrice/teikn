@@ -582,8 +582,8 @@ describe('11. __proto__ path segments', () => {
         '"constructor":{"prototype":{"y":{"$value":2}},"$type":"number"}}',
     );
     expect(parseDtcg(JSON.parse(json)).map(t => [t.group, t.name])).toEqual([
-      ['__proto__', 'x'],
-      ['constructor', 'prototype-y'],
+      ['__proto__', '__proto__-x'],
+      ['constructor', 'constructor-prototype-y'],
     ]);
     expect(JSON.stringify(serializeDtcg(parseDtcg(JSON.parse(json))))).toBe(json);
   });
@@ -743,7 +743,7 @@ describe('14. structure preserved through DTCG → teikn → DTCG', () => {
   test('group metadata does not disturb the token list', () => {
     const tokens = parseDtcg({ g: { $description: 'x', a: { $type: 'number', $value: 1 } } });
     expect(tokens.map(token => ({ ...token }))).toMatchObject([
-      { group: 'g', name: 'a', value: 1, type: 'number' },
+      { group: 'g', name: 'g-a', value: 1, type: 'number' },
     ]);
     expect(Object.keys(tokens[0]!)).toEqual(['group', 'name', 'value', 'type']);
     expect(Object.keys(tokens)).toEqual(['0']);

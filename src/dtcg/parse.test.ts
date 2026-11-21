@@ -7,7 +7,9 @@ import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
 import { Duration } from '../TokenTypes/Duration.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { validate } from '../validate.js';
 import { parseDtcg } from './parse.js';
+import { serializeDtcg } from './serialize.js';
 import type { DtcgDocument } from './types.js';
 
 describe('parseDtcg', () => {
@@ -418,5 +420,54 @@ describe('parseDtcg', () => {
     expect(() => parseDtcg(doc)).toThrow(
       /`\$ref` inside a value is not supported \(at "color\.b"\)/,
     );
+  });
+});
+
+describe('parseDtcg: a top-level group that is not the token type (M16)', () => {
+  const px = (value: number) => ({ $type: 'dimension', $value: { value, unit: 'px' } });
+  const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+  const doc: DtcgDocument = {
+    spacing: { sm: px(4) },
+    radius: { sm: px(2) },
+    semantic: { action: { bg: { $type: 'color', $value: red } } },
+    color: { primary: { $type: 'color', $value: red }, link: { $value: '{semantic.action.bg}' } },
+  };
+
+  test('the group is folded into the name, so same-named tokens do not collide', () => {
+    const tokens = parseDtcg(doc);
+
+    expect(tokens.map(({ group, name, type }) => `${type}: ${group}.${name}`)).toEqual([
+      'dimension: spacing.spacing-sm',
+      'dimension: radius.radius-sm',
+      'color: semantic.semantic-action-bg',
+      'color: color.primary',
+      'color: color.link',
+    ]);
+    expect(tokens.at(-1)!.value).toBe('{semantic.semantic-action-bg}');
+  });
+
+  test('every generator-facing name is distinct and the document validates', () => {
+    const result = validate(parseDtcg(doc));
+
+    expect(result.issues.filter(({ severity }) => severity === 'error')).toEqual([]);
+  });
+
+  test('the document serializes back to the paths it came from', () => {
+    expect(Object.keys(serializeDtcg(parseDtcg(doc)))).toEqual([
+      'spacing',
+      'radius',
+      'semantic',
+      'color',
+    ]);
+    expect(serializeDtcg(parseDtcg(doc)).spacing).toHaveProperty('sm');
+  });
+
+  test('a teikn token whose group is not its type keeps its name through two trips', () => {
+    const native = [{ group: 'surface', name: 'text', type: 'color', value: new Color('#f00') }];
+    const once = parseDtcg(serializeDtcg(native));
+    const twice = parseDtcg(serializeDtcg(once));
+
+    expect(once.map(({ group, name }) => [group, name])).toEqual([['surface', 'text']]);
+    expect(twice.map(({ group, name }) => [group, name])).toEqual([['surface', 'text']]);
   });
 });

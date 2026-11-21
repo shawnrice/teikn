@@ -264,7 +264,14 @@ const unspelled = (
 ): Pick<Token, 'name' | 'group'> | undefined => {
   const [head, ...rest] = namedPath(path);
   const group = token.group || undefined;
-  const spelled = rest.length > 0 ? head === group : group === undefined && head === token.name;
+  // `parseDtcg` reads a top-level group back as the group alone only when it
+  // is the token's type; any other group is recorded, unless the path is the
+  // one the parser named the token from.
+  const fromPath = sourcePath(token) !== undefined && token[sourceKey]?.recorded !== true;
+  const spelled =
+    rest.length > 0
+      ? head === group && (group === token.type || fromPath)
+      : group === undefined && head === token.name;
 
   if (spelled || (group === undefined && sourcePath(token) === undefined)) {
     return undefined;

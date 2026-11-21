@@ -15,7 +15,9 @@ import {
 export type ParseOptions = {
   /**
    * Separator joining the path segments below the top-level group into the
-   * token name (the top-level group becomes the token's `group`). Default: '-'
+   * token name (the top-level group becomes the token's `group`). A top-level
+   * group that is not the token's type is joined into the name as well, so
+   * `spacing.sm` of type `dimension` is named `spacing-sm`. Default: '-'
    */
   separator?: string;
   /** When true, map Dtcg type names to teikn equivalents. Default: true */
@@ -254,15 +256,35 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
   const byPath = new Map(entries.map(entry => [entry.path.join('.'), entry]));
 
   // The top-level group is the token's `group` and the rest of the path its
-  // `name`, so the token key is `group.name` with no further dots.
-  const naming = (path: string[]): Pick<Token, 'name' | 'group'> => {
-    const [head, ...rest] = namedPath(path);
+  // `name`, so the token key is `group.name` with no further dots. Generators
+  // name a token `type-name`, so a group that is not the token's type is kept
+  // in the name too, or `spacing.sm` and `radius.sm` would both be `dimension-sm`.
+  const naming = (
+    path: string[],
+    types: (string | undefined)[] = [],
+  ): Pick<Token, 'name' | 'group'> => {
+    const named = namedPath(path);
+    const [head, ...rest] = named;
 
-    return rest.length > 0 ? { group: head!, name: rest.join(separator) } : { name: head! };
+    if (rest.length === 0) {
+      return { name: head! };
+    }
+
+    return { group: head!, name: (types.includes(head) ? rest : named).join(separator) };
   };
 
-  const nameOf = ({ node, path }: Entry): Pick<Token, 'name' | 'group'> =>
-    recordedName(node.$extensions) ?? naming(path);
+  const nameOf = (entry: Entry): Pick<Token, 'name' | 'group'> => {
+    const dtcgType = resolveType(entry, byPath);
+
+    return (
+      recordedName(entry.node.$extensions) ??
+      naming(entry.path, [
+        dtcgType,
+        dtcgType && dtcgTypeToTeikn(dtcgType),
+        recordedType(entry.node.$extensions),
+      ])
+    );
+  };
 
   // Two paths that join to one key are one token to everything downstream, and
   // an alias to either would come back pointing at the other.
@@ -289,8 +311,10 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
   const localize = (value: unknown): unknown =>
     mapAliases(value, alias => {
       const target = byPath.get(alias.slice(1, -1));
+      const aliasPath = alias.slice(1, -1).split('.');
 
-      return `{${tokenKey(target ? nameOf(target) : naming(alias.slice(1, -1).split('.')))}}`;
+      // A dangling alias has no type to compare its group with; it is left as written.
+      return `{${tokenKey(target ? nameOf(target) : naming(aliasPath, [aliasPath[0]]))}}`;
     });
 
   const tokens = entries.map((entry): Token => {
@@ -340,6 +364,7 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
       [sourceKey]: {
         path,
         key: tokenKey(named),
+        ...(recordedName(node.$extensions) !== undefined ? { recorded: true as const } : {}),
         ...(teiknType === undefined && mappedType !== undefined ? { type: mappedType } : {}),
       },
     };

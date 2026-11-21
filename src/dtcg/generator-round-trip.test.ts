@@ -412,7 +412,7 @@ describe('M14: a typography with a font stack array is a Typography', () => {
     letterSpacing: px(0.1),
     lineHeight: 1.2,
   };
-  const doc: DtcgDocument = { type: { $type: 'typography', heading: { $value } } };
+  const doc: DtcgDocument = { typography: { $type: 'typography', heading: { $value } } };
 
   test('it parses to the class and prints the font shorthand in every generator', () => {
     const tokens = parseDtcg(doc);
@@ -446,7 +446,10 @@ describe('M14: a typography with a font stack array is a Typography', () => {
 
   test('a weight keyword makes a Typography, prints as a number, and goes back as the keyword', () => {
     const keyed: DtcgDocument = {
-      type: { $type: 'typography', heading: { $value: { ...$value, fontWeight: 'semi-bold' } } },
+      typography: {
+        $type: 'typography',
+        heading: { $value: { ...$value, fontWeight: 'semi-bold' } },
+      },
     };
     const tokens = parseDtcg(keyed);
     const printed = outputs(tokens);
