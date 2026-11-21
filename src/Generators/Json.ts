@@ -9,7 +9,9 @@ export type JsonOpts = { nameTransformer?: (name: string) => string } & Generato
 
 export class Json extends Generator<JsonOpts> {
   constructor(options = {}) {
-    const opts = Object.assign({}, defaultOptions, options);
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as JsonOpts;
+    const opts = Object.assign({}, defaultOptions, options, { nameTransformer });
     super(opts);
   }
 

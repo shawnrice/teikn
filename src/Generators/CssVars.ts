@@ -74,7 +74,9 @@ export class CssVars extends Generator<CssVarsOpts> {
   #modeOrigin: Map<string, string> = new Map();
 
   constructor(options = {}) {
-    const opts = Object.assign({}, defaultOptions, options);
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as CssVarsOpts;
+    const opts = Object.assign({}, defaultOptions, options, { nameTransformer });
     super(opts);
 
     const { prefix, separator = '-' } = this.options;

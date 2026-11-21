@@ -28,7 +28,9 @@ export type ScssOpts = {
 
 export class Scss extends Generator<ScssOpts> {
   constructor(options = {}) {
-    const opts = Object.assign({}, defaultOptions, options);
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as ScssOpts;
+    const opts = Object.assign({}, defaultOptions, options, { nameTransformer });
     super(opts);
   }
 

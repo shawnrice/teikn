@@ -39,10 +39,11 @@ export class JavaScript extends Generator<JavaScriptOpts> {
     }
 
     super({
-      nameTransformer: camelCase,
       module: moduleKind,
       ext: defaultExt(moduleKind),
       ...options,
+      // After the spread: an explicit `nameTransformer: undefined` must not replace the default.
+      nameTransformer: options.nameTransformer ?? camelCase,
     });
   }
 

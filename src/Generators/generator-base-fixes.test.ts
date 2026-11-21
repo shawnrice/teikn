@@ -12,6 +12,7 @@ import { JavaScript } from './JavaScript.js';
 import { Json } from './Json.js';
 import { Scss } from './Scss.js';
 import { ScssVars } from './ScssVars.js';
+import { TypeScript } from './TypeScript.js';
 import { TypeScriptDeclarations } from './TypeScriptDeclarations.js';
 import { cssValue } from './value-serializers.js';
 
@@ -165,6 +166,26 @@ describe('an empty prefix is no prefix', () => {
   test('an empty segment among others is skipped', () => {
     expect(new CssVars({ prefix: ['ds', ''] }).generate(set)).toContain(
       '  --ds-color-primary: #06c;',
+    );
+  });
+});
+
+describe('nameTransformer passed as undefined keeps its default', () => {
+  const set: Token[] = [{ name: 'color-text-primary', type: 'color', value: '#111' }];
+
+  test.each([
+    ['CssVars', CssVars],
+    ['Scss', Scss],
+    ['ScssVars', ScssVars],
+    ['JavaScript', JavaScript],
+    ['Json', Json],
+    ['TypeScriptDeclarations', TypeScriptDeclarations],
+    ['TypeScript', TypeScript],
+  ])('%s', (_name, Gen) => {
+    const files = (options: object) => [...new Gen(options).generateFiles(set)];
+
+    expect(files({ version: 'test', nameTransformer: undefined })).toEqual(
+      files({ version: 'test' }),
     );
   });
 });

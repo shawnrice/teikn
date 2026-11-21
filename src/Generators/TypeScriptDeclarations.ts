@@ -84,7 +84,9 @@ export type TypeScriptDeclarationsOpts = {
 export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts> {
   constructor(options: Partial<TypeScriptDeclarationsOpts> = {}) {
     const ext = { cjs: 'd.cts', esm: 'd.mts', none: 'd.ts' }[options.module ?? 'none'];
-    super({ ...defaultOptions, ...options, ext });
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options;
+    super({ ...defaultOptions, ...options, nameTransformer, ext });
   }
 
   override describe(): GeneratorInfo {
