@@ -25,6 +25,11 @@ export const unusableExportName = (name: string): string | null => {
     return 'is a reserved word';
   }
 
+  // A namespace with a `then` export is a thenable, which `import()` calls.
+  if (name === 'then') {
+    return 'makes the module a thenable that `await import()` cannot resolve';
+  }
+
   if (OWN_EXPORTS.has(name)) {
     return `collides with the module's own \`${name}\` export`;
   }

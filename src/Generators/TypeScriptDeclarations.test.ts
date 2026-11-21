@@ -211,4 +211,12 @@ describe('group accessor names', () => {
       "export declare const größe: (name: 'klein') => string;",
     );
   });
+
+  test('a type named `then` is rejected with groups', () => {
+    const set: Token[] = [{ name: 'then-a', type: 'then', value: '1px' }];
+
+    expect(() => new Generator({ ...testOpts, groups: true }).generate(set)).toThrow(
+      'makes the module a thenable',
+    );
+  });
 });

@@ -170,4 +170,17 @@ describe('group accessor names', () => {
       'export const größe = (name) => {',
     );
   });
+
+  test.each(['esm', 'cjs'] as const)(
+    'a type named `then` is rejected in %s: it would make the module a thenable',
+    module => {
+      const set: Token[] = [{ name: 'then-a', type: 'then', value: '1px' }];
+
+      expect(() => new JavaScript({ ...testOpts, groups: true, module }).generate(set)).toThrow(
+        'JavaScript: token type "then" produces the name `then`, which makes the module a thenable ' +
+          'that `await import()` cannot resolve. Rename the type.',
+      );
+      expect(() => new JavaScript({ ...testOpts, module }).generate(set)).not.toThrow();
+    },
+  );
 });
