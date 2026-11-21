@@ -550,6 +550,13 @@ describe('builders', () => {
       expect(result.value).toBe('{primary}');
       expect(result.usage).toBe('Link color');
     });
+
+    test('rejects a name already wrapped in braces', () => {
+      expect(() => ref('{primary}')).toThrow(
+        'ref(): pass the token name without braces: ref("primary"), not ref("{primary}")',
+      );
+      expect(() => ref('{color.primary}', { link: true })).toThrow('without braces');
+    });
   });
 
   describe('preview hint (object type argument)', () => {

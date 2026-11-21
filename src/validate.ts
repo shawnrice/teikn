@@ -14,6 +14,9 @@ export type ValidationResult = { valid: boolean; issues: ValidationIssue[] };
 
 const REF_PATTERN = /^\{([^}]+)\}$/;
 
+// A `{name}` that is only part of a string (`#{…}` is Sass interpolation).
+const EMBEDDED_REF = /(?<!#)\{[^{}]+\}/;
+
 const isComposite = (v: unknown): v is CompositeValue =>
   typeof v === 'object' && v !== null && !isFirstClassValue(v) && !Array.isArray(v);
 
@@ -136,6 +139,19 @@ const validateValue = (
         field ? `Unresolved reference in field "${field}"` : 'Unresolved reference',
         label,
         issue,
+      );
+
+      return;
+    }
+
+    const embedded = typeof fieldValue === 'string' ? fieldValue.match(EMBEDDED_REF) : null;
+
+    if (embedded) {
+      issue(
+        'warning',
+        token.name,
+        `${label}Reference ${embedded[0]} ${field ? `in field "${field}" ` : ''}is part of a longer string ` +
+          `and is not resolved. A reference must be the whole value.`,
       );
 
       return;

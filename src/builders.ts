@@ -495,6 +495,13 @@ export const ref = (tokenName: string, usageOrOptions?: string | RefOptions): To
     throw new Error(`ref(): token name must be a non-empty string`);
   }
 
+  // `ref('{primary}')` would emit the literal `{{primary}}`.
+  if (!isRefString(`{${tokenName}}`)) {
+    throw new Error(
+      `ref(): pass the token name without braces: ref("primary"), not ref(${JSON.stringify(tokenName)})`,
+    );
+  }
+
   const { usage, link } =
     typeof usageOrOptions === 'string'
       ? { usage: usageOrOptions, link: false }

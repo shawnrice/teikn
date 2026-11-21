@@ -449,3 +449,43 @@ describe('validate: wrapper field resolving to the wrong type', () => {
     }
   });
 });
+
+describe('a {ref} inside a longer string', () => {
+  const primary: Token = { name: 'primary', type: 'color', value: '#111' };
+  const warnings = (token: Token) =>
+    validate([primary, token]).issues.filter(i => i.severity === 'warning');
+
+  test.each([
+    ['1px solid {primary}', '{primary}'],
+    ['calc({sm} * 2)', '{sm}'],
+    ['{{primary}}', '{primary}'],
+  ])('%s is reported as a warning naming the token', (value, reference) => {
+    const result = validate([primary, { name: 'a', type: 'border', value }]);
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([
+      {
+        severity: 'warning',
+        token: 'a',
+        message: `Reference ${reference} is part of a longer string and is not resolved. A reference must be the whole value.`,
+      },
+    ]);
+  });
+
+  test('a mode value and a composite field are reported where they are', () => {
+    expect(
+      warnings({ name: 'a', type: 'size', value: '1px', modes: { dark: 'calc({sm} * 2)' } })[0]
+        ?.message,
+    ).toContain('[mode "dark"] Reference {sm} is part of a longer string');
+    expect(
+      warnings({ name: 'a', type: 'thing', value: { edge: '1px solid {primary}' } })[0]?.message,
+    ).toContain('Reference {primary} in field "edge" is part of a longer string');
+  });
+
+  test.each(['{primary}', '#{$sass-variable}', 'plain', 'a { b', '{}'])(
+    '%s is not reported',
+    value => {
+      expect(warnings({ name: 'a', type: 'thing', value })).toEqual([]);
+    },
+  );
+});
