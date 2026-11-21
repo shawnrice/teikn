@@ -465,6 +465,19 @@ describe('10. $type follows the value', () => {
     expect(token.extensions).toBeUndefined();
   });
 
+  test('a document parsed with `mapTypes: false` goes back with nothing recorded', () => {
+    const doc = {
+      ease: { $type: 'cubicBezier', $value: [0, 0, 1, 1] },
+      sans: { $type: 'fontFamily', $value: 'Inter' },
+      bold: { $type: 'fontWeight', $value: 700 },
+    };
+    const tokens = parseDtcg(doc as DtcgDocument, { mapTypes: false });
+
+    expect(tokens.map(t => t.type)).toEqual(['cubicBezier', 'fontFamily', 'fontWeight']);
+    expect(serializeDtcg(tokens)).toEqual(doc);
+    expect(rt(doc)).toEqual(doc);
+  });
+
   test('a plain composite keeps its DTCG type, and the recorded name, to stay serializable', () => {
     // The extra field is something `Transition` would not re-emit.
     const doc = {

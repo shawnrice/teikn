@@ -564,6 +564,12 @@ const cases: Record<string, Case> = {
   'type name: font-style': { tokens: one('font-style', 'italic') },
   'type name: timing': { tokens: one('timing', new CubicBezier(0, 0, 1, 1)) },
   'type name: easing': { tokens: one('easing', new CubicBezier(0, 0, 1, 1)) },
+  // A DTCG type name used as the teikn type comes back under that name, not
+  // the one teikn maps the DTCG type to (`cubicBezier` is not `timing`).
+  'type name: cubicBezier': { tokens: one('cubicBezier', new CubicBezier(0, 0, 1, 1)) },
+  'type name: fontFamily': { tokens: one('fontFamily', 'Inter') },
+  'type name: fontWeight': { tokens: one('fontWeight', 700) },
+  'type name: fontStyle': { tokens: one('fontStyle', 'italic') },
   // …and names with no DTCG type at all.
   'type name: brand': { tokens: one('brand', new Color('#3366ff')) },
   'type name: elevation': {

@@ -166,11 +166,12 @@ const tokenToDtcg = (
     result.$description = token.usage;
   }
 
-  // Recorded whenever parsing the emitted `$type` would not give the name back.
+  // Recorded whenever parsing the emitted `$type` would not give the name back
+  // — unless the name is that `$type`, and is what this token's was parsed as.
+  const unmapped = token.type === type && token[sourceKey]?.type === type;
   const ownType =
     token.type !== 'unknown' &&
-    token.type !== type &&
-    (type === undefined || token.type !== dtcgTypeToTeikn(type))
+    (type === undefined || (token.type !== dtcgTypeToTeikn(type) && !unmapped))
       ? token.type
       : undefined;
   const previous = token.extensions?.[teiknExtension];

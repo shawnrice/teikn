@@ -337,7 +337,11 @@ export const parseDtcg = (document: DtcgDocument, options?: ParseOptions): Token
       value,
       type: teiknType ?? mappedType ?? 'unknown',
       // Where the token sits in the document, so `serializeDtcg` can put it back.
-      [sourceKey]: { path, key: tokenKey(named) },
+      [sourceKey]: {
+        path,
+        key: tokenKey(named),
+        ...(teiknType === undefined && mappedType !== undefined ? { type: mappedType } : {}),
+      },
     };
 
     const modes = parseModeExtensions(mode, toValue);
