@@ -1,5 +1,6 @@
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
+import { flatten } from './color-format.js';
 import { Plugin } from './Plugin.js';
 
 export type AlphaMultiplyPluginOptions = { background?: string };
@@ -29,13 +30,6 @@ export class AlphaMultiplyPlugin extends Plugin<AlphaMultiplyPluginOptions> {
       return token;
     }
 
-    const bg = new Color(background);
-    const a = fg.alpha;
-
-    const r = Math.round(fg.red * a + bg.red * (1 - a));
-    const g = Math.round(fg.green * a + bg.green * (1 - a));
-    const b = Math.round(fg.blue * a + bg.blue * (1 - a));
-
-    return { ...token, value: new Color(r, g, b).toString() };
+    return { ...token, value: flatten(fg, new Color(background)).toString() };
   }
 }

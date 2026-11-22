@@ -8,9 +8,12 @@ import { Generator } from './Generators/Generator.js';
 import { Json } from './Generators/index.js';
 import type { AuditIssue } from './Plugins/index.js';
 import {
+  AlphaMultiplyPlugin,
   ClampPlugin,
   ColorBlindnessPlugin,
+  ColorTransformPlugin,
   ContrastValidatorPlugin,
+  NameConventionPlugin,
   PalettePlugin,
   Plugin,
   PrefixTypePlugin,
@@ -627,5 +630,53 @@ describe('Teikn#validate with themes', () => {
     expect(() => bad.generateToStrings(colors)).toThrow(
       'Theme "dark" references unknown token "color.gone" during apply.',
     );
+  });
+});
+
+describe('audits that judge the emitted value see earlier transforms', () => {
+  const fade: Token = { name: 'fade', type: 'color', value: 'rgba(255, 0, 0, 0.5)' };
+  const hex = () => new ColorTransformPlugin({ type: 'hex' });
+  const audit = (plugins: Plugin[], input: Token[] = [fade]) =>
+    new Teikn({ generators: [], plugins }).audit(input).map(({ message }) => message);
+
+  test('no alpha-loss warning once AlphaMultiplyPlugin has flattened the color', () => {
+    expect(audit([new AlphaMultiplyPlugin(), hex()])).toEqual([]);
+  });
+
+  test('the warning stays when nothing flattens the color first', () => {
+    expect(audit([hex()])).toEqual([expect.stringContaining('discards the alpha channel')]);
+    // ColorTransformPlugin runs after AlphaMultiplyPlugin however they are listed.
+    expect(audit([hex(), new AlphaMultiplyPlugin()])).toEqual([]);
+  });
+
+  test('a mode that is still translucent is still reported under its token name', () => {
+    const issues = new Teikn({
+      generators: [],
+      plugins: [new NameConventionPlugin({ convention: 'snake_case' }), hex()],
+    }).audit([{ ...fade, name: 'fadeOut' }]);
+
+    expect(issues.map(({ token }) => token)).toEqual(['fadeOut']);
+  });
+});
+
+describe('Teikn#validate covers tokens that expand plugins add', () => {
+  class Adds extends Plugin {
+    tokenType = /.*/;
+    outputType = /.*/;
+
+    // oxlint-disable-next-line class-methods-use-this
+    expand(input: Token[]): Token[] {
+      return [...input, { name: 'added', type: 'color', value: '{missing}' }];
+    }
+  }
+
+  test('a dangling reference in a generated token is an error, as it is at generation', () => {
+    const base: Token[] = [{ name: 'a', type: 'color', value: '#f00' }];
+    const writer = new Teikn({ generators: [new Json()], plugins: [new Adds()] });
+    const result = writer.validate(base);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues.map(({ token }) => token)).toContain('added');
+    expect(() => writer.generateToStrings(base)).toThrow(/added/);
   });
 });

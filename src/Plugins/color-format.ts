@@ -1,4 +1,4 @@
-import type { Color } from '../TokenTypes/Color/index.js';
+import { Color } from '../TokenTypes/Color/index.js';
 import type { ColorFormat } from '../TokenTypes/Color/types.js';
 import type { AuditIssue } from './Plugin.js';
 
@@ -12,6 +12,14 @@ export const alphaFormat = <F extends ColorFormat | undefined>(
   format: F,
 ): ColorFormat | F =>
   color.alpha < 1 && format && HAS_ALPHA_FORM.test(format) ? (`${format}a` as ColorFormat) : format;
+
+/** `fg` as it renders over the opaque `bg`. */
+export const flatten = (fg: Color, bg: Color): Color => {
+  const a = fg.alpha;
+  const channel = (over: number, under: number): number => Math.round(over * a + under * (1 - a));
+
+  return new Color(channel(fg.red, bg.red), channel(fg.green, bg.green), channel(fg.blue, bg.blue));
+};
 
 /** Whether `format` has no way to carry an alpha channel. */
 export const discardsAlpha = (format: string | undefined): format is 'hex' | 'hex3' =>

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ensureDirectory } from './ensure-directory.js';
+import { applyPlugin } from './Generators/Generator.js';
 import {
   CssVars,
   Dtcg,
@@ -40,6 +41,7 @@ import { resolveReferences } from './resolve.js';
 import { authoredNameKey, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { WithAuthoredName } from './token-keys.js';
 import type { ThemeLayer, Token, TokenValue } from './Token.js';
+import { matches } from './utils.js';
 import type { ValidationIssue, ValidationResult } from './validate.js';
 import { validate } from './validate.js';
 
@@ -339,10 +341,10 @@ export class Teikn {
     this.outDir = outDir ?? process.cwd();
   }
 
-  /** Validate tokens with this instance's themes applied as modes. */
+  /** Validate tokens with this instance's themes applied as modes and its expand plugins run. */
   validate(tokens: Token[]): ValidationResult {
     const layered = layerThemes({ themes: this.themes, tokens });
-    const issues = [...layered.issues, ...validate(layered.tokens).issues];
+    const issues = [...layered.issues, ...validate(this.expand(layered.tokens)).issues];
 
     return { valid: !issues.some(({ severity }) => severity === 'error'), issues };
   }
@@ -383,7 +385,24 @@ export class Teikn {
   }
 
   #audit(resolved: Token[]): AuditIssue[] {
-    return this.plugins.flatMap(plugin => plugin.audit?.(resolved) ?? []);
+    const sorted = sortPlugins(this.plugins);
+    // Values as the plugins ordered before `plugin` leave them; names are kept.
+    const valuesBefore = (plugin: Plugin): Token[] => {
+      const earlier = sorted.slice(0, sorted.indexOf(plugin));
+
+      return resolved.map(token => {
+        const { value } = earlier
+          .filter(({ tokenType }) => matches(tokenType, token.type))
+          .reduce((acc, prior) => applyPlugin(prior, acc), token);
+
+        return { ...token, value };
+      });
+    };
+
+    return this.plugins.flatMap(
+      plugin =>
+        plugin.audit?.(plugin.auditsTransformedValues ? valuesBefore(plugin) : resolved) ?? [],
+    );
   }
 
   generateToStrings(tokens: Token[]): Map<string, string> {

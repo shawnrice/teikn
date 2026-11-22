@@ -154,6 +154,8 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
     return [];
   }
 
+  override readonly auditsTransformedValues = true;
+
   override audit(tokens: Token[]): AuditIssue[] {
     const { type } = this.options;
 

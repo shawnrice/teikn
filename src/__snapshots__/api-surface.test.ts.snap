@@ -800,6 +800,7 @@ export declare class ColorTransformPlugin extends Plugin<ColorTransformPluginOpt
     readonly runAfter: string[];
     constructor(options: ColorTransformPluginOptions);
     transform(token: Token): Token;
+    readonly auditsTransformedValues = true;
     audit(tokens: Token[]): AuditIssue[];
 }
 
@@ -962,6 +963,12 @@ export declare abstract class Plugin<Options extends object = object> {
     options: Options;
     constructor(options?: Options);
     transform(token: Token): Token;
+    /**
+     * Set when \`audit()\` judges the value this plugin's \`transform()\` receives.
+     * The audit is then given each token's value as the plugins ordered before
+     * this one leave it, under the token's own name.
+     */
+    readonly auditsTransformedValues?: boolean;
     audit?(tokens: Token[]): AuditIssue[];
 }
 /**
@@ -1195,7 +1202,7 @@ export declare class Teikn {
     static resolveReferences: typeof resolveReferences;
     options: TeiknOptions;
     constructor(options: TeiknOptions);
-    /** Validate tokens with this instance's themes applied as modes. */
+    /** Validate tokens with this instance's themes applied as modes and its expand plugins run. */
     validate(tokens: Token[]): ValidationResult;
     /** Run expand() on all plugins that support it, returning the expanded token set. */
     expand(tokens: Token[]): Token[];

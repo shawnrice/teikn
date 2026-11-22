@@ -1,6 +1,7 @@
 import { tokenKey } from '../token-keys.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
+import { flatten } from './color-format.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 import { findTokens } from './token-names.js';
@@ -46,6 +47,15 @@ export type PerceptualDistancePluginOptions = {
 
 const toColor = (t: Token): Color | null => Color.tryParse(t.value);
 
+const backdrops = [new Color('#ffffff'), new Color('#000000')];
+
+// A translucent color has no appearance of its own, so a pair is measured as
+// it renders over white and over black, and is as distinct as the better case.
+const distance = (a: Color, b: Color): number =>
+  a.alpha >= 1 && b.alpha >= 1
+    ? a.deltaE(b)
+    : Math.max(...backdrops.map(bg => flatten(a, bg).deltaE(flatten(b, bg))));
+
 type Measurement = { a: Token; b: Token; deltaE: number };
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -66,7 +76,7 @@ const measurePairs = (peers: Token[]): Measurement[] => {
         continue;
       }
 
-      measurements.push({ a: tA, b: tB, deltaE: cA.deltaE(cB) });
+      measurements.push({ a: tA, b: tB, deltaE: distance(cA, cB) });
     }
   }
 

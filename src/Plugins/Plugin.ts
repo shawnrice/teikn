@@ -23,6 +23,13 @@ export abstract class Plugin<Options extends object = object> {
     return token;
   }
 
+  /**
+   * Set when `audit()` judges the value this plugin's `transform()` receives.
+   * The audit is then given each token's value as the plugins ordered before
+   * this one leave it, under the token's own name.
+   */
+  readonly auditsTransformedValues?: boolean;
+
   audit?(tokens: Token[]): AuditIssue[];
 }
 

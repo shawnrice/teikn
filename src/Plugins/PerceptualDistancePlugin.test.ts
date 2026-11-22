@@ -245,4 +245,25 @@ describe('PerceptualDistancePlugin sets', () => {
 
     expect(plugin.audit(tokens)).toHaveLength(1);
   });
+
+  const makeToken = (name: string, value: string): Token => ({ name, type: 'color', value });
+
+  test('colors that differ only in alpha are not reported as identical', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [['solid', 'clear']] });
+    const issues = plugin.audit([
+      makeToken('solid', '#ff0000'),
+      makeToken('clear', 'rgba(255, 0, 0, 0)'),
+    ]);
+
+    expect(issues).toEqual([]);
+  });
+
+  test('translucent colors are measured as they render, on white and on black', () => {
+    const report = (a: string, b: string) =>
+      new PerceptualDistancePlugin({ report: true }).audit([makeToken('a', a), makeToken('b', b)]);
+
+    expect(report('rgba(255, 0, 0, 0.5)', 'rgba(255, 0, 0, 0.5)')[0]!.message).toContain('ΔE = 0 ');
+    expect(report('rgba(255, 0, 0, 0.99)', '#ff0000')[0]!.message).toMatch(/ΔE = 0\.\d+ /);
+    expect(report('rgba(0, 0, 0, 0)', 'rgba(255, 255, 255, 0)')[0]!.message).toContain('ΔE = 0 ');
+  });
 });
