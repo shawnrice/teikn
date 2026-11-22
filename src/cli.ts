@@ -539,6 +539,11 @@ const main = async () => {
     process.exit(2);
   }
 
+  if (Object.hasOwn(commands, command) && flags.length > 0) {
+    console.error(`${flags[0]!.split('=')[0]} has no effect on \`${command}\`; remove it.`);
+    process.exit(2);
+  }
+
   if (Object.hasOwn(commands, command)) {
     commands[command as keyof typeof commands](...args);
   } else if (command && fs.existsSync(command) && isSupportedFile(command)) {

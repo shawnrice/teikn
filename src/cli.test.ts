@@ -112,6 +112,17 @@ describe('cli: validate', () => {
     expect(stderr).toContain('validate');
   });
 
+  test.each([
+    ['validate', 'example/raw-tokens.ts', '--outDir=out'],
+    ['validate', 'example/raw-tokens.ts', '--generators=Json'],
+    ['validate', 'example/raw-tokens.ts', '--watch'],
+    ['list', '--dry-run'],
+  ])('%s rejects a flag it would ignore: %s %s', (...argv) => {
+    const { stderr, code } = run(...argv);
+    expect(code).toBe(2);
+    expect(stderr).toContain(`${argv.at(-1)!.split('=')[0]} has no effect on \`${argv[0]}\``);
+  });
+
   test('validate without a path is a usage error', () => {
     const { stderr, code } = run('validate');
     expect(code).toBe(2);
