@@ -236,6 +236,8 @@ export class Color {
   /** @internal brand — do not use directly; see `isFirstClassValue()` */
   readonly __teikn_fcv__: true = true;
   #nativeSpace: Space;
+  // The format `toString()` prints in when none is asked for; see `withFormat`.
+  #format: ColorFormat | undefined;
   #nativeData: SpaceData[Space];
   #alpha: number;
   #cache: Partial<{ [K in Space]: SpaceData[K] }>;
@@ -286,6 +288,7 @@ export class Color {
       this.#nativeData = r.#nativeData;
       this.#alpha = r.#alpha;
       this.#cache = { ...r.#cache };
+      this.#format = r.#format;
 
       return;
     }
@@ -1030,6 +1033,19 @@ export class Color {
 
   // ─── Serialization ────────────────────────────────────────
 
+  /**
+   * A copy that prints in `format` whenever no format is asked for — in
+   * `toString()`, `toJSON()` and inside a shadow, border or gradient. Formats
+   * that are not a color space of their own (`hex`, `hex3`, `named`) are only
+   * kept this way. Any operation that changes the color drops it.
+   */
+  withFormat(format: ColorFormat): Color {
+    const copy = new Color(this);
+    copy.#format = format;
+
+    return copy;
+  }
+
   /** Serialize to a string (defaults to RGB) */
   toJSON(): string {
     return this.toString();
@@ -1095,6 +1111,10 @@ export class Color {
         return fmt.xyz(this.asXYZA());
       case undefined:
       case 'native': {
+        if (type === undefined && this.#format !== undefined) {
+          return this.toString(this.#format);
+        }
+
         // Serialize in whatever space the color was authored in, so oklch stays
         // oklch, hex/rgb stays rgb, etc. Reading the native space is a cache hit
         // (no conversion), so this is lossless apart from decimal rounding.

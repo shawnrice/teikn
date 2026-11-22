@@ -55,7 +55,13 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
 
     // Round-trip through the target format so the stored color's native space
     // becomes `type` — the composite serializers then emit it in that space.
-    return new Color(color.toString(this.#format(color)));
+    const format = this.#format(color);
+    const text = color.toString(format);
+    const rebased = new Color(text);
+
+    // A format that is not a space of its own (hex, hex3, named) would print
+    // as rgb() again, so the color is told to print in it instead.
+    return rebased.toString() === text ? rebased : color.withFormat(format!);
   }
 
   #reStop(stop: GradientStop): GradientStop {

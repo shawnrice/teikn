@@ -6,6 +6,7 @@ import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
+import { Color } from '../TokenTypes/Color/index.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
 import { CssVars } from './CssVars.js';
 import { Dtcg } from './Dtcg.js';
@@ -235,5 +236,48 @@ describe('a standalone font-weight keyword is emitted as CSS can read it', () =>
 
   test('DTCG output keeps the keyword', () => {
     expect(files.get('tokens.tokens.json')).toContain('"semi-bold"');
+  });
+});
+
+describe('ColorTransformPlugin hex reaches colors inside composites', () => {
+  const pink = '#ffd1df';
+  const nested: Token[] = [
+    { name: 'a', type: 'color', value: pink },
+    { name: 's', type: 'shadow', value: new BoxShadow(`0 1px 2px ${pink}`) },
+    { name: 'b', type: 'border', value: new Border(`1px solid ${pink}`) },
+    { name: 'g', type: 'gradient', value: new LinearGradient(90, [pink, '#000000']) },
+  ];
+  const run = (type: 'hex' | 'hex3' | 'named') =>
+    new Teikn({
+      generators: [new CssVars(), new Scss(), new ScssVars({ filename: 'vars' }), new JavaScript()],
+      plugins: [new ColorTransformPlugin({ type })],
+    }).generateToStrings(nested);
+
+  test('hex: no rgb() is left in any generator', () => {
+    const files = run('hex');
+
+    expect(files.get('tokens.css')).toContain(`--shadow-s: 0 1px 2px ${pink};`);
+    expect(files.get('tokens.css')).toContain(`--border-b: 1px solid ${pink};`);
+    expect(files.get('tokens.css')).toContain(`linear-gradient(to right, ${pink}, #000000)`);
+
+    for (const text of files.values()) {
+      expect(text).not.toContain('rgb(');
+    }
+  });
+
+  test('hex3 and named reach them too', () => {
+    expect(run('hex3').get('tokens.css')).toContain(`linear-gradient(to right, ${pink}, #000)`);
+    expect(run('named').get('tokens.css')).toContain(
+      'linear-gradient(to right, rgb(255, 209, 223), black)',
+    );
+  });
+
+  test('a color keeps its print format through a copy, and loses it when changed', () => {
+    const hex = new Color(pink).withFormat('hex');
+
+    expect(String(hex)).toBe(pink);
+    expect(String(new Color(hex))).toBe(pink);
+    expect(JSON.stringify(hex)).toBe(`"${pink}"`);
+    expect(String(hex.setAlpha(0.5))).toBe('rgba(255, 209, 223, 0.5)');
   });
 });

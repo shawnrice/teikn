@@ -1433,6 +1433,13 @@ export declare class Color {
     asHex(): string;
     /** Get the color as a 6-digit hex string */
     get hex(): string;
+    /**
+     * A copy that prints in \`format\` whenever no format is asked for — in
+     * \`toString()\`, \`toJSON()\` and inside a shadow, border or gradient. Formats
+     * that are not a color space of their own (\`hex\`, \`hex3\`, \`named\`) are only
+     * kept this way. Any operation that changes the color drops it.
+     */
+    withFormat(format: ColorFormat): Color;
     /** Serialize to a string (defaults to RGB) */
     toJSON(): string;
     /** Convert to a string in the specified format */

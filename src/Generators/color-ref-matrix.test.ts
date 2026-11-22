@@ -228,16 +228,14 @@ describe('color-ref matrix (all ref-carrying value types)', () => {
     expect(result.issues.some(i => /[Cc]ircular/.test(i.message))).toBe(true);
   });
 
-  test('hex-family formats render a nested color in the space canonical notation (documented caveat)', () => {
-    // `hex` has no native space, so a nested color normalized to hex renders as
-    // rgb() — while a standalone color token still emits exact hex.
+  test('hex-family formats render a nested color as hex, like a standalone color', () => {
     const plugin = new ColorTransformPlugin({ type: 'hex' });
     const shadow = plugin.transform({
       name: 's',
       type: 'shadow',
       value: new BoxShadow({ offsetY: 2, blur: 8, color: new Color(255, 0, 0) }),
     });
-    expect(String((shadow.value as BoxShadow).color)).toBe('rgb(255, 0, 0)');
+    expect(String((shadow.value as BoxShadow).color)).toBe('#ff0000');
 
     const bare = plugin.transform({ name: 'c', type: 'color', value: new Color(255, 0, 0) });
     expect(bare.value).toBe('#ff0000');
