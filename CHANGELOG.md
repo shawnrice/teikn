@@ -11,6 +11,12 @@
   gradients take two-position stops and a radial shape, size and position.
 - **DTCG import keeps a color's `colorSpace`**, along with `$root` tokens, unknown `$extensions` and
   group descriptions.
+- **`Color#withFormat(format)`** returns a copy that prints in that format by default, which is how
+  `ColorTransformPlugin({ type: 'hex' })` now reaches colors inside shadows, borders and gradients.
+- **`Typography` accepts the DTCG weight keywords** (`thin` … `ultra-black`). CSS gets the number;
+  DTCG keeps the keyword and a `fontFamily` array.
+- **`Teikn#validate(tokens)`** validates with the instance's themes applied and its expand plugins
+  run. `teikn validate` uses it.
 
 ### Changed
 
@@ -35,6 +41,25 @@
   cannot build, and the CLI exits 1 on an unknown `--generators` or `--plugins` name.
 - **DTCG `$type` is derived from the value**, with the teikn type name kept in
   `$extensions.teikn.type`. Values DTCG cannot express throw.
+- **Colors print in CSS Color 4 syntax:** `rgb(70 130 180)`, `rgb(0 0 0 / 0.12)`,
+  `hsl(120 100% 50%)`, `lab(50 20 -30)`. `rgb` and `hsl` carry a translucent color's alpha; `rgba`
+  and `hsla` remain as the legacy comma spellings. Both spellings are read.
+- **`LinearGradient.reverse()` mirrors the stops and keeps the direction**, so the colors swap ends.
+  It used to flip both, which rendered the same gradient.
+- **`TypeScriptDeclarations` defaults to `tokens.d.mts`**, pairing with `JavaScript`'s `tokens.mjs`.
+  Plain `.d.ts` is no longer emitted.
+- **`parseDtcg` keeps a top-level group that is not the token's type in the name:** `spacing.sm` of
+  type `dimension` is `spacing-sm`, so it no longer collides with `radius.sm`.
+- **`parseDtcg` throws on values teikn cannot hold**, naming the token: malformed dimensions and
+  durations, empty lists, sRGB components outside 0–1, `$ref` in a mode.
+- **A shadow's unit is written to DTCG as it is** (`em` included), like a dimension or border width.
+- **A standalone `font-weight` keyword CSS cannot read is emitted as its number** (`semi-bold` →
+  `600`).
+- **The CLI rejects flags and arguments it would ignore**, including any flag on `validate` or
+  `list`, and `--outDir`/`--generators`/`--plugins` beside a config file.
+- **Bad options and values throw up front** in `ClampPlugin`, `MinFontSizePlugin`,
+  `TouchTargetPlugin`, `AlphaMultiplyPlugin`, `Typography`, `BoxShadow` (unitless non-zero lengths)
+  and gradient stops.
 
 ### Fixed
 
@@ -50,6 +75,14 @@
 - **Plugins:** `ContrastValidatorPlugin`, `MinFontSizePlugin`, `DeprecationPlugin` and `ClampPlugin`
   silently matched nothing for names the docs use; `ColorTransformPlugin` threw on `currentColor`.
 - **DTCG:** shadows, gradient stops, aliases and custom separators now survive a round trip.
+- **Audits:** `PerceptualDistancePlugin` and `ContrastValidatorPlugin` measure translucent colors as
+  they render; `ColorTransformPlugin` no longer warns about alpha `AlphaMultiplyPlugin` already
+  flattened; color-blindness simulation no longer brightens red for protanopes.
+- **Storybook and Html:** stories with object, list or non-string values render and type-check, and
+  Html previews plain composites and translucent colors correctly.
+- **`lab()` and `lch()` were printed with commas**, which CSS does not accept.
+- **`ReducedMotionPlugin`** honors `zeroDuration: false` and never lengthens a duration.
+- **`scale()`** applies its transform to tuple and object entries.
 
 ## 2.0.0-rc.1
 
