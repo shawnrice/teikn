@@ -195,7 +195,7 @@ describe('Storybook generator', () => {
   test('It renders shadow stories with ShadowBox', () => {
     const sb = new Storybook({ dateFn: fixedDate, version: 'test', importPath: './tokens' });
     const tokens: Token[] = [
-      { name: 'shadowMd', type: 'shadow', value: new BoxShadow(0, 2, 8, 0, 'rgba(0,0,0,.12)') },
+      { name: 'shadowMd', type: 'shadow', value: new BoxShadow(0, 2, 8, 0, 'rgb(0 0 0 / .12)') },
     ];
     const output = sb.generate(tokens);
 
@@ -237,7 +237,7 @@ describe('Storybook generator', () => {
         name: 'elevationCard',
         type: 'elevation',
         preview: 'shadow',
-        value: new BoxShadow(0, 1, 2, 0, 'rgba(0,0,0,.12)'),
+        value: new BoxShadow(0, 1, 2, 0, 'rgb(0 0 0 / .12)'),
       },
     ];
     const output = sb.generate(tokens);
@@ -522,7 +522,7 @@ describe('Storybook generator', () => {
     const tokens: Token[] = [
       { name: 'primary', type: 'color', value: '#ff0000' },
       { name: 'spacingSm', type: 'spacing', value: '8px' },
-      { name: 'shadowMd', type: 'shadow', value: '0 2px 4px rgba(0,0,0,.1)' },
+      { name: 'shadowMd', type: 'shadow', value: '0 2px 4px rgb(0 0 0 / .1)' },
     ];
     const output = sb.generate(tokens);
 
@@ -746,7 +746,7 @@ describe('Storybook: emitted stories render and type-check', () => {
 
     expect([...stories.values()].join('')).not.toContain('[object Object]');
     expect(stories.get('Shadow')).toContain('box-shadow:0 2px 4px 0 #000');
-    expect(stories.get('Shadow')).toContain('box-shadow:0 2px 8px rgb(0, 0, 0)');
+    expect(stories.get('Shadow')).toContain('box-shadow:0 2px 8px rgb(0 0 0)');
     expect(stories.get('Shadow')).toContain('box-shadow:0"');
     expect(stories.get('Transition')).toContain('transition:0.2s ease');
     expect(stories.get('Button')).toContain('{"bg":"#0066cc","fg":"#fff"}');

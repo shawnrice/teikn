@@ -303,7 +303,7 @@ describe('dtcgValueToTeikn', () => {
 
   test('shadow with string-based dimensions and color', () => {
     const result = dtcgValueToTeikn(
-      { color: 'rgba(0,0,0,0.5)', offsetX: '0px', offsetY: '4px', blur: '12px', spread: '0px' },
+      { color: 'rgb(0 0 0 / 0.5)', offsetX: '0px', offsetY: '4px', blur: '12px', spread: '0px' },
       'shadow',
     );
     expect(result).toBeInstanceOf(BoxShadow);

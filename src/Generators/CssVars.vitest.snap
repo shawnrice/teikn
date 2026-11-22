@@ -13,7 +13,7 @@ exports[`CssVars Generator tests > It generates the token set 1`] = `
   /* the primary branding color */
   --primary: aliceblue;
   /* the secondary branding color */
-  --secondary: rgb(102, 205, 170);
+  --secondary: rgb(102 205 170);
 }
 "
 `;

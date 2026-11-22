@@ -194,7 +194,7 @@ describe('color-ref matrix (all ref-carrying value types)', () => {
         });
         const color = c.nestedColor(result.value);
         expect(color).toBeInstanceOf(Color);
-        expect(String(color)).toBe('hsl(0, 100%, 50%)');
+        expect(String(color)).toBe('hsl(0 100% 50%)');
       });
     });
   }

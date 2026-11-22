@@ -111,17 +111,17 @@ in `./dist/tokens/`. The dark theme generates `[data-theme="dark"]` overrides au
 
 ```css
 :root {
-  --color-primary: rgb(0, 102, 204);
-  --color-primary-light: rgb(77, 148, 219);
-  --color-surface: rgb(255, 255, 255);
+  --color-primary: rgb(0 102 204);
+  --color-primary-light: rgb(77 148 219);
+  --color-surface: rgb(255 255 255);
   --spacing-xs: 0.25rem;
   --spacing-md: 1rem;
   /* ... */
 }
 
 [data-theme='dark'] {
-  --color-primary-light: rgb(128, 179, 230);
-  --color-surface: rgb(26, 26, 26);
+  --color-primary-light: rgb(128 179 230);
+  --color-surface: rgb(26 26 26);
   /* ... */
 }
 ```

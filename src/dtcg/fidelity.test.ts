@@ -99,7 +99,7 @@ describe('1. color spaces', () => {
   test('a teikn color serializes in its native space', () => {
     const doc = stable(
       group('color', {
-        hsl: new Color('hsl(120, 100%, 50%)'),
+        hsl: new Color('hsl(120 100% 50%)'),
         oklch: Color.fromOklch(0.7, 0.15, 150),
         rgb: new Color('#ff0000'),
       }),
@@ -174,7 +174,7 @@ describe('3. gradient aliases', () => {
         g: { $type: 'gradient', $value: [{ color: '{color.ink}', position: 0 }] },
       }),
     );
-    expect(String(tokens[1]!.value)).toContain('rgb(255, 0, 0)');
+    expect(String(tokens[1]!.value)).toContain('rgb(255 0 0)');
   });
 
   test('an aliased position or whole-stop alias is refused, naming the token', () => {
@@ -208,7 +208,7 @@ describe('4. shadow units and aliases', () => {
     const shadow = first(shadowDoc()).value;
     expect(shadow).toBeInstanceOf(BoxShadow);
     expect(shadow.unit).toBe('rem');
-    expect(String(shadow)).toBe('0 0.5rem 1rem rgb(0, 0, 0)');
+    expect(String(shadow)).toBe('0 0.5rem 1rem rgb(0 0 0)');
     expect(rt(shadowDoc()).s.$value.blur).toEqual({ value: 1, unit: 'rem' });
   });
 
@@ -289,7 +289,7 @@ describe('6. units DTCG cannot express', () => {
     const doc = stable(group('shadow', { s: new BoxShadow('0 0.5em 1em #000') }));
 
     expect(doc.shadow.s.$value).toMatchObject({ offsetX: em(0), offsetY: em(0.5), blur: em(1) });
-    expect(String(parseDtcg(doc)[0]!.value)).toBe('0 0.5em 1em rgb(0, 0, 0)');
+    expect(String(parseDtcg(doc)[0]!.value)).toBe('0 0.5em 1em rgb(0 0 0)');
     expect(stable(group('shadow', { s: '0 0.5em 1em #000' })).shadow.s.$value.blur).toEqual(em(1));
   });
 
@@ -339,7 +339,7 @@ describe('9. string values under structured types', () => {
     const doc = stable([
       ...group('easing', { std: 'ease-in-out' }),
       ...group('duration', { a: '.2s' }),
-      ...group('shadow', { s: '0 1px 2px rgba(0,0,0,.2)', two: '0 1px red, inset 0 2px blue' }),
+      ...group('shadow', { s: '0 1px 2px rgb(0 0 0 / .2)', two: '0 1px red, inset 0 2px blue' }),
       ...group('gradient', { g: 'linear-gradient(90deg, red, blue)' }),
       ...group('transition', { a: 'opacity .2s ease-in-out' }),
       ...group('border', { a: '1px solid #000' }),
@@ -636,7 +636,7 @@ describe('12. custom separator', () => {
     expect(byName.edge.value.color).toBe('{color.a}');
     expect(byName.shade.value.color).toBe('{color.b}');
     expect(() => resolveReferences(tokens)).not.toThrow();
-    expect(String(resolveReferences(tokens)[1]!.value)).toBe('rgb(255, 0, 0)');
+    expect(String(resolveReferences(tokens)[1]!.value)).toBe('rgb(255 0 0)');
   });
 
   test('serializing with the same separator restores dotted aliases', () => {
@@ -790,10 +790,10 @@ describe('14. structure preserved through DTCG → teikn → DTCG', () => {
     expect(tokens.map(({ group: g, name }) => ({ group: g, name }))).toEqual([
       { group: undefined, name: 'accent' },
     ]);
-    expect(out.get('tokens.css')).toContain('--color-accent: rgb(255, 0, 0);');
-    expect(out.get('tokens.scss')).toContain("'color-accent': rgb(255, 0, 0)");
-    expect(out.get('vars.scss')).toContain('$color-accent: rgb(255, 0, 0);');
-    expect(out.get('tokens.mjs')).toContain("colorAccent: 'rgb(255, 0, 0)'");
+    expect(out.get('tokens.css')).toContain('--color-accent: rgb(255 0 0);');
+    expect(out.get('tokens.scss')).toContain("'color-accent': rgb(255 0 0)");
+    expect(out.get('vars.scss')).toContain('$color-accent: rgb(255 0 0);');
+    expect(out.get('tokens.mjs')).toContain("colorAccent: 'rgb(255 0 0)'");
     expect(Object.keys(JSON.parse(out.get('tokens.json')!))).toEqual(['colorAccent']);
     expect([...out.values()].join('\n')).not.toMatch(/accent\W*root/i);
     expect(rt(doc)).toEqual(doc);
@@ -805,7 +805,7 @@ describe('15. plain-composite string fields', () => {
     const doc = stable([
       ...composite('border', { a: { width: '1px', style: 'solid', color: '#111111' } }),
       ...composite('shadow', {
-        s: { offsetX: '0', offsetY: '1px', blur: 2, spread: '0', color: 'rgba(0,0,0,.2)' },
+        s: { offsetX: '0', offsetY: '1px', blur: 2, spread: '0', color: 'rgb(0 0 0 / .2)' },
       }),
       ...composite('transition', {
         t: { duration: '.2s', delay: '0s', timingFunction: 'ease-in' },

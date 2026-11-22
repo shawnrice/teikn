@@ -3,26 +3,26 @@ import { describe, expect, test } from 'bun:test';
 import { Color } from './Color.js';
 
 const red = new Color('red');
-const clearBlue = new Color('rgba(0, 0, 255, 0)');
+const clearBlue = new Color('rgb(0 0 255 / 0)');
 
 describe('Color serialization re-parses', () => {
   test.each([
-    ['lab lighten past white', () => new Color('#ccc').lab.lighten(0.5), 'lab(100, 0, 0)'],
-    ['lab darken past black', () => new Color('#ccc').lab.darken(1.5), 'lab(0, 0, 0)'],
+    ['lab lighten past white', () => new Color('#ccc').lab.lighten(0.5), 'lab(100 0 0)'],
+    ['lab darken past black', () => new Color('#ccc').lab.darken(1.5), 'lab(0 0 0)'],
     ['oklab lighten past white', () => new Color('#ccc').oklab.lighten(0.5), 'oklab(1 0 0)'],
     ['oklch darken past black', () => new Color('#ccc').oklch.darken(1.5), 'oklch(0 0 0)'],
     [
       'lch lightness above range',
       () => Color.fromLCH(50, 30, 40).lch.lightness(140),
-      'lch(100, 30, 40)',
+      'lch(100 30 40)',
     ],
-    ['out-of-gamut lab a', () => Color.fromLAB(50, 150, 0), 'lab(50, 150, 0)'],
-    ['large lch chroma', () => Color.fromLCH(50, 30, 40).lch.chroma(160), 'lch(50, 160, 40)'],
-    ['negative lch chroma', () => Color.fromLCH(50, -5, 40), 'lch(50, 0, 40)'],
-    ['lch hue wraps', () => Color.fromLCH(50, 30, 400), 'lch(50, 30, 40)'],
-    ['negative xyz', () => Color.fromXYZ(0.2, 0.3, 0.4).xyz.x(-0.1), 'xyz(-0.1, 0.3, 0.4)'],
-    ['tiny hue', () => red.setHue(1e-10), 'hsl(0, 100%, 50%)'],
-    ['tiny negative hue', () => red.setHue(-1e-10), 'hsl(0, 100%, 50%)'],
+    ['out-of-gamut lab a', () => Color.fromLAB(50, 150, 0), 'lab(50 150 0)'],
+    ['large lch chroma', () => Color.fromLCH(50, 30, 40).lch.chroma(160), 'lch(50 160 40)'],
+    ['negative lch chroma', () => Color.fromLCH(50, -5, 40), 'lch(50 0 40)'],
+    ['lch hue wraps', () => Color.fromLCH(50, 30, 400), 'lch(50 30 40)'],
+    ['negative xyz', () => Color.fromXYZ(0.2, 0.3, 0.4).xyz.x(-0.1), 'xyz(-0.1 0.3 0.4)'],
+    ['tiny hue', () => red.setHue(1e-10), 'hsl(0 100% 50%)'],
+    ['tiny negative hue', () => red.setHue(-1e-10), 'hsl(0 100% 50%)'],
   ] as const)('%s', (_label, make, expected) => {
     const str = make().toString();
 
@@ -60,13 +60,13 @@ describe("toString('named')", () => {
   test.each([
     ['#f00', 'red'],
     ['transparent', 'transparent'],
-    ['rgba(255, 0, 0, 0.5)', 'rgba(255, 0, 0, 0.5)'],
-    ['rgba(1, 2, 3, 0.5)', 'rgba(1, 2, 3, 0.5)'],
-    // Alpha prints as 0, and `rgba(0, 0, 0, 0)` reads back as transparent.
-    ['rgba(0, 0, 0, 0.00001)', 'transparent'],
-    ['rgba(255, 0, 0, 0.99999)', 'red'],
-    ['rgba(255, 0, 0, 0)', 'rgba(255, 0, 0, 0)'],
-    ['rgb(1, 2, 3)', 'rgb(1, 2, 3)'],
+    ['rgb(255 0 0 / 0.5)', 'rgb(255 0 0 / 0.5)'],
+    ['rgb(1 2 3 / 0.5)', 'rgb(1 2 3 / 0.5)'],
+    // Alpha prints as 0, and `rgb(0 0 0 / 0)` reads back as transparent.
+    ['rgb(0 0 0 / 0.00001)', 'transparent'],
+    ['rgb(255 0 0 / 0.99999)', 'red'],
+    ['rgb(255 0 0 / 0)', 'rgb(255 0 0 / 0)'],
+    ['rgb(1 2 3)', 'rgb(1 2 3)'],
   ])('%p → %p', (input, expected) => {
     expect(new Color(input).toString('named')).toBe(expected);
   });
@@ -74,8 +74,8 @@ describe("toString('named')", () => {
 
 describe('HSL string output', () => {
   test('keeps fractional percentages', () => {
-    expect(new Color('hsl(210, 33.3%, 50%)').toString()).toBe('hsl(210, 33.3%, 50%)');
-    expect(new Color('#000d07').toString('hsl')).toBe('hsl(152.31, 100%, 2.55%)');
+    expect(new Color('hsl(210 33.3% 50%)').toString()).toBe('hsl(210 33.3% 50%)');
+    expect(new Color('#000d07').toString('hsl')).toBe('hsl(152.31 100% 2.55%)');
   });
 
   test('round-trips 8-bit sRGB colors through the hsl string', () => {
@@ -147,5 +147,42 @@ describe('lab.mix / oklab.mix premultiply alpha', () => {
       a * 0.75 + a2 * 0.25,
       b * 0.75 + b2 * 0.25,
     ]);
+  });
+});
+
+describe('modern and legacy color syntax', () => {
+  test.each([
+    ['rgb(255 128 0)', 'rgb(255 128 0)'],
+    ['rgb(255, 128, 0)', 'rgb(255 128 0)'],
+    ['rgb(255 128 0 / 0.5)', 'rgb(255 128 0 / 0.5)'],
+    ['rgb(255 128 0 / 50%)', 'rgb(255 128 0 / 0.5)'],
+    ['rgb(255, 128, 0, 0.5)', 'rgb(255 128 0 / 0.5)'],
+    ['rgba(255, 128, 0, 0.5)', 'rgb(255 128 0 / 0.5)'],
+    ['rgba(255 128 0 / 0.5)', 'rgb(255 128 0 / 0.5)'],
+    ['hsl(120 100% 50%)', 'hsl(120 100% 50%)'],
+    ['hsl(120, 100%, 50%)', 'hsl(120 100% 50%)'],
+    ['hsl(120 100% 50% / 0.5)', 'hsl(120 100% 50% / 0.5)'],
+    ['hsla(120, 100%, 50%, 0.5)', 'hsl(120 100% 50% / 0.5)'],
+    ['lab(50 20 -30)', 'lab(50 20 -30)'],
+    ['lab(50 20 -30 / 0.5)', 'lab(50 20 -30 / 0.5)'],
+    ['lch(50 30 120 / 0.5)', 'lch(50 30 120 / 0.5)'],
+  ])('%s is read, and written as %s', (authored, printed) => {
+    expect(String(new Color(authored))).toBe(printed);
+    expect(String(new Color(printed))).toBe(printed);
+  });
+
+  test('the legacy spelling is still available by name', () => {
+    const half = new Color('rgb(255 128 0 / 0.5)');
+
+    expect(half.toString('rgba')).toBe('rgba(255, 128, 0, 0.5)');
+    expect(half.toString('hsla')).toBe('hsla(30.12, 100%, 50%, 0.5)');
+    expect(new Color('#ff8000').toString('rgba')).toBe('rgba(255, 128, 0, 1)');
+  });
+
+  test('rgb and hsl carry a translucent color’s alpha', () => {
+    const half = new Color(255, 128, 0, 0.5);
+
+    expect(half.toString('rgb')).toBe('rgb(255 128 0 / 0.5)');
+    expect(half.toString('hsl')).toBe('hsl(30.12 100% 50% / 0.5)');
   });
 });

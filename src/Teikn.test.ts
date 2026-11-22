@@ -132,9 +132,9 @@ describe('Teikn', () => {
     test('overlapping keys across groups produce distinct tokens', () => {
       const spacing = group('spacing', { sm: '8px', md: '16px', lg: '24px' });
       const shadows = group('shadow', {
-        sm: '0 1px 2px rgba(0,0,0,.1)',
-        md: '0 2px 8px rgba(0,0,0,.12)',
-        lg: '0 4px 16px rgba(0,0,0,.15)',
+        sm: '0 1px 2px rgb(0 0 0 / .1)',
+        md: '0 2px 8px rgb(0 0 0 / .12)',
+        lg: '0 4px 16px rgb(0 0 0 / .15)',
       });
       const breakpoints = group('breakpoint', { sm: '640px', md: '768px', lg: '1024px' });
 
@@ -145,11 +145,11 @@ describe('Teikn', () => {
       expect(keys).toHaveLength(9);
 
       expect(json.spacingSm.value).toBe('8px');
-      expect(json.shadowSm.value).toBe('0 1px 2px rgba(0,0,0,.1)');
+      expect(json.shadowSm.value).toBe('0 1px 2px rgb(0 0 0 / .1)');
       expect(json.breakpointSm.value).toBe('640px');
 
       expect(json.spacingLg.value).toBe('24px');
-      expect(json.shadowLg.value).toBe('0 4px 16px rgba(0,0,0,.15)');
+      expect(json.shadowLg.value).toBe('0 4px 16px rgb(0 0 0 / .15)');
       expect(json.breakpointLg.value).toBe('1024px');
     });
 
@@ -634,7 +634,7 @@ describe('Teikn#validate with themes', () => {
 });
 
 describe('audits that judge the emitted value see earlier transforms', () => {
-  const fade: Token = { name: 'fade', type: 'color', value: 'rgba(255, 0, 0, 0.5)' };
+  const fade: Token = { name: 'fade', type: 'color', value: 'rgb(255 0 0 / 0.5)' };
   const hex = () => new ColorTransformPlugin({ type: 'hex' });
   const audit = (plugins: Plugin[], input: Token[] = [fade]) =>
     new Teikn({ generators: [], plugins }).audit(input).map(({ message }) => message);

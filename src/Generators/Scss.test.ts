@@ -26,7 +26,7 @@ describe('Scss Generator tests', () => {
   test('it generates group maps and functions when groups: true', () => {
     const tokens: Token[] = [
       { name: 'colorPrimary', type: 'color', value: 'aliceblue' },
-      { name: 'colorSecondary', type: 'color', value: 'rgb(102, 205, 170)' },
+      { name: 'colorSecondary', type: 'color', value: 'rgb(102 205 170)' },
       { name: 'spacingSm', type: 'spacing', value: '4px' },
     ];
     expect(new Generator({ ...testOpts, groups: true }).generate(tokens)).toMatchSnapshot();
@@ -101,10 +101,10 @@ describe('Scss Generator tests', () => {
   });
 
   test('scalar values with commas (e.g. rgb()) are not wrapped in cssMapValue', () => {
-    const tokens: Token[] = [{ name: 'colorPrimary', type: 'color', value: 'rgb(255, 0, 0)' }];
+    const tokens: Token[] = [{ name: 'colorPrimary', type: 'color', value: 'rgb(255 0 0)' }];
     const output = new Generator(testOpts).generate(tokens);
     // `rgb(...)` already has its own parens — no double-wrap.
-    expect(output).not.toContain('(rgb(255, 0, 0))');
+    expect(output).not.toContain('(rgb(255 0 0))');
   });
 
   test('composite mode values are paren-wrapped inside $modes', () => {

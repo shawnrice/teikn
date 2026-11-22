@@ -84,7 +84,7 @@ const shadows = group('shadow', {
 ```
 
 ```css
---shadow: rgba(0, 0, 0, 0.12);
+--shadow: rgb(0 0 0 / 0.12);
 --sm: 0 1px 2px var(--shadow);
 --md: 0 2px 8px var(--shadow);
 --lg: 0 4px 16px var(--shadow);

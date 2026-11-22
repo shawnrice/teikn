@@ -24,7 +24,7 @@ describe('SCSS Vars Generator tests', () => {
   test('it generates group maps and functions when groups: true', () => {
     const testTokens: Token[] = [
       { name: 'colorPrimary', type: 'color', value: 'aliceblue' },
-      { name: 'colorSecondary', type: 'color', value: 'rgb(102, 205, 170)' },
+      { name: 'colorSecondary', type: 'color', value: 'rgb(102 205 170)' },
       { name: 'spacingSm', type: 'spacing', value: '4px' },
     ];
     expect(new Generator({ ...testOpts, groups: true }).generate(testTokens)).toMatchSnapshot();
@@ -257,7 +257,7 @@ describe('SCSS Vars Generator tests', () => {
     test('group accessors look up by short-name and resolve to prefixed variables', () => {
       const t: Token[] = [
         { name: 'color-primary', type: 'color', value: 'aliceblue' },
-        { name: 'color-secondary', type: 'color', value: 'rgb(102, 205, 170)' },
+        { name: 'color-secondary', type: 'color', value: 'rgb(102 205 170)' },
       ];
       const output = new Generator({ ...testOpts, groups: true, prefix: 'company' }).generate(t);
       expect(output).toContain('$company-color-primary: aliceblue;');

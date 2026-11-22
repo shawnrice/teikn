@@ -252,7 +252,7 @@ describe('PerceptualDistancePlugin sets', () => {
     const plugin = new PerceptualDistancePlugin({ sets: [['solid', 'clear']] });
     const issues = plugin.audit([
       makeToken('solid', '#ff0000'),
-      makeToken('clear', 'rgba(255, 0, 0, 0)'),
+      makeToken('clear', 'rgb(255 0 0 / 0)'),
     ]);
 
     expect(issues).toEqual([]);
@@ -262,8 +262,8 @@ describe('PerceptualDistancePlugin sets', () => {
     const report = (a: string, b: string) =>
       new PerceptualDistancePlugin({ report: true }).audit([makeToken('a', a), makeToken('b', b)]);
 
-    expect(report('rgba(255, 0, 0, 0.5)', 'rgba(255, 0, 0, 0.5)')[0]!.message).toContain('ΔE = 0 ');
-    expect(report('rgba(255, 0, 0, 0.99)', '#ff0000')[0]!.message).toMatch(/ΔE = 0\.\d+ /);
-    expect(report('rgba(0, 0, 0, 0)', 'rgba(255, 255, 255, 0)')[0]!.message).toContain('ΔE = 0 ');
+    expect(report('rgb(255 0 0 / 0.5)', 'rgb(255 0 0 / 0.5)')[0]!.message).toContain('ΔE = 0 ');
+    expect(report('rgb(255 0 0 / 0.99)', '#ff0000')[0]!.message).toMatch(/ΔE = 0\.\d+ /);
+    expect(report('rgb(0 0 0 / 0)', 'rgb(255 255 255 / 0)')[0]!.message).toContain('ΔE = 0 ');
   });
 });

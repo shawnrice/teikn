@@ -299,7 +299,7 @@ describe('reference stress', () => {
     ];
     const out = resolveReferences(tokens);
     // The shadow's internal color is unaffected by `accent`.
-    expect(String((out[1]!.value as BoxShadow).color)).not.toBe('rgb(255, 0, 0)');
+    expect(String((out[1]!.value as BoxShadow).color)).not.toBe('rgb(255 0 0)');
   });
 
   // ── Bonus: Duration in Transition cannot reference a Duration token ──

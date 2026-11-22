@@ -75,8 +75,8 @@ describe('mode values must not produce [object Object]', () => {
       {
         name: 'elevation',
         type: 'shadow',
-        value: new BoxShadow(0, 1, 2, 0, 'rgba(0,0,0,.1)'),
-        modes: { high: new BoxShadow(0, 4, 16, 0, 'rgba(0,0,0,.2)') },
+        value: new BoxShadow(0, 1, 2, 0, 'rgb(0 0 0 / .1)'),
+        modes: { high: new BoxShadow(0, 4, 16, 0, 'rgb(0 0 0 / .2)') },
       },
     ];
     const output = new CssVars(opts).generate(token);

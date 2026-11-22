@@ -57,7 +57,7 @@ describe('cssMapValue', () => {
   });
 
   test('leaves commas inside function syntax alone', () => {
-    expect(cssMapValue('rgb(0, 0, 0)')).toBe('rgb(0, 0, 0)');
+    expect(cssMapValue('rgb(0 0 0)')).toBe('rgb(0 0 0)');
     expect(cssMapValue('#ffffff')).toBe('#ffffff');
   });
 });
@@ -174,7 +174,7 @@ describe('stringifyBoxShadowWithRefs', () => {
 
   test('color not referenced', () => {
     const s = new BoxShadow({ offsetY: 2, blur: 4, color: '#000' });
-    expect(stringifyBoxShadowWithRefs(s, noRef)).toBe('0 2px 4px rgb(0, 0, 0)');
+    expect(stringifyBoxShadowWithRefs(s, noRef)).toBe('0 2px 4px rgb(0 0 0)');
   });
 
   test('with inset', () => {

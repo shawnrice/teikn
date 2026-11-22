@@ -129,7 +129,7 @@ describe('HSLToRGB hue normalization', () => {
     expect(HSLToRGB([-150, 1, 0.5])).toEqual(HSLToRGB([210, 1, 0.5]));
     expect(HSLToRGB([-390, 1, 0.5])).toEqual([255, 0, 128]);
     expect(HSLToRGB([-90, 1, 0.5])).toEqual([128, 0, 255]);
-    expect(Color.fromHSL(-150, 1, 0.5).toString('rgb')).toBe('rgb(0, 128, 255)');
+    expect(Color.fromHSL(-150, 1, 0.5).toString('rgb')).toBe('rgb(0 128 255)');
   });
 
   test('hues of a full turn or more wrap', () => {
@@ -147,7 +147,7 @@ describe('achromatic LCH hue', () => {
       expect(h).toBe(0);
     }
 
-    expect(new Color('#808080').toString('lch')).toBe('lch(53.59, 0, 0)');
+    expect(new Color('#808080').toString('lch')).toBe('lch(53.59 0 0)');
   });
 
   test('chromatic hues are untouched', () => {

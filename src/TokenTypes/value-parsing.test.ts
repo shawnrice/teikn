@@ -49,16 +49,16 @@ describe('BoxShadow shorthand', () => {
   });
 
   test('unitless 0 is compatible with any unit', () => {
-    expect(new BoxShadow('0 0.5rem 1rem red').toString()).toBe('0 0.5rem 1rem rgb(255, 0, 0)');
+    expect(new BoxShadow('0 0.5rem 1rem red').toString()).toBe('0 0.5rem 1rem rgb(255 0 0)');
   });
 
   test('accepts the color first', () => {
-    expect(new BoxShadow('red 0 2px 4px').toString()).toBe('0 2px 4px rgb(255, 0, 0)');
-    expect(new BoxShadow('rgb(255 0 0) 0 2px 4px').toString()).toBe('0 2px 4px rgb(255, 0, 0)');
+    expect(new BoxShadow('red 0 2px 4px').toString()).toBe('0 2px 4px rgb(255 0 0)');
+    expect(new BoxShadow('rgb(255 0 0) 0 2px 4px').toString()).toBe('0 2px 4px rgb(255 0 0)');
   });
 
   test('accepts inset in any position', () => {
-    const expected = 'inset 2px 2px rgb(255, 0, 0)';
+    const expected = 'inset 2px 2px rgb(255 0 0)';
     expect(new BoxShadow('2px 2px inset red').toString()).toBe(expected);
     expect(new BoxShadow('2px 2px red inset').toString()).toBe(expected);
     expect(new BoxShadow('inset red 2px 2px').toString()).toBe(expected);
@@ -70,7 +70,7 @@ describe('BoxShadow shorthand', () => {
     expect(new BoxShadow('0 .5px 1px red').offsetY).toBe(0.5);
     const pt = new BoxShadow('0 2pt 4pt red');
     expect(pt.unit).toBe('pt');
-    expect(pt.toString()).toBe('0 2pt 4pt rgb(255, 0, 0)');
+    expect(pt.toString()).toBe('0 2pt 4pt rgb(255 0 0)');
     expect(new BoxShadow('0 1VW 2vw red').unit).toBe('vw');
     expect(() => new BoxShadow('0 2% 4% red')).toThrow(/unsupported length "2%"/);
     expect(() => new BoxShadow('0 2foo 4px red')).toThrow(/unsupported length "2foo"/);
@@ -134,7 +134,7 @@ describe('Dimension / Duration parsing', () => {
         new Typography({ fontFamily: 'Inter', fontSize: '1rem', letterSpacing: '0' }).letterSpacing,
       ),
     ).toBe('0px');
-    expect(new Border('0 solid red').toString()).toBe('0px solid rgb(255, 0, 0)');
+    expect(new Border('0 solid red').toString()).toBe('0px solid rgb(255 0 0)');
   });
 
   test('every constructor path validates unit and finiteness', () => {
@@ -212,7 +212,7 @@ describe('float noise', () => {
       unit: 'rem',
       color: 'red',
     });
-    expect(shadow.scale(3).toString()).toBe('0.3rem 0.3rem 0.3rem rgb(255, 0, 0)');
+    expect(shadow.scale(3).toString()).toBe('0.3rem 0.3rem 0.3rem rgb(255 0 0)');
     expect(new Dimension(0.1, 'rem').scale(3).toString()).toBe('0.3rem');
     expect(new Dimension(0.1, 'rem').add(new Dimension(0.2, 'rem')).value).toBe(0.3);
   });
@@ -321,7 +321,7 @@ describe('Border shorthand', () => {
   );
 
   test('units are case-insensitive', () => {
-    expect(new Border('1PX solid red').toString()).toBe('1px solid rgb(255, 0, 0)');
-    expect(new Border('.5px solid red').toString()).toBe('0.5px solid rgb(255, 0, 0)');
+    expect(new Border('1PX solid red').toString()).toBe('1px solid rgb(255 0 0)');
+    expect(new Border('.5px solid red').toString()).toBe('0.5px solid rgb(255 0 0)');
   });
 });

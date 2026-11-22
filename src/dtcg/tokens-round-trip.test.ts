@@ -206,7 +206,7 @@ describe('$ref and $extends', () => {
     expect(tokens[1]!.type).toBe('color');
     expect(tokens[3]!.value).toBe('{a/b.a/b-c~d}');
     expect(tokens[3]!.type).toBe('color');
-    expect(String(resolveReferences(tokens)[1]!.value)).toBe('rgb(0, 0, 255)');
+    expect(String(resolveReferences(tokens)[1]!.value)).toBe('rgb(0 0 255)');
   });
 
   test.each([

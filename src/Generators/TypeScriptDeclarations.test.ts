@@ -15,7 +15,7 @@ describe('TypeScriptDeclarations generator', () => {
   test('it generates group type declarations when groups: true', () => {
     const tokens: Token[] = [
       { name: 'colorPrimary', type: 'color', value: 'aliceblue' },
-      { name: 'colorSecondary', type: 'color', value: 'rgb(102, 205, 170)' },
+      { name: 'colorSecondary', type: 'color', value: 'rgb(102 205 170)' },
       { name: 'spacingSm', type: 'spacing', value: '4px' },
     ];
     expect(new Generator({ ...testOpts, groups: true }).generate(tokens)).toMatchSnapshot();

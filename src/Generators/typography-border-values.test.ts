@@ -102,13 +102,13 @@ describe('first-class Border serializes correctly', () => {
 
   test('CssVars emits the border shorthand', () => {
     const output = new CssVars(testOpts).generate(borderToken);
-    expect(output).toContain('--border-focus: 2px solid rgb(70, 130, 180);');
+    expect(output).toContain('--border-focus: 2px solid rgb(70 130 180);');
     expect(output).not.toContain('[object Object]');
   });
 
   test('JavaScript emits the shorthand as a string', () => {
     const output = new JavaScript(testOpts).generate(borderToken);
-    expect(output).toContain("'2px solid rgb(70, 130, 180)'");
+    expect(output).toContain("'2px solid rgb(70 130 180)'");
   });
 
   test('Html renders rich border props from the live instance', () => {
@@ -269,7 +269,7 @@ describe('per-field references inside a wrapper resolve (RefFields protocol)', (
       },
     ];
     const css = new CssVars(testOpts).generate(tokens);
-    expect(css).toContain('--elevated: 0 2px 4px var(--ink), 0 8px 16px rgb(51, 51, 51);');
+    expect(css).toContain('--elevated: 0 2px 4px var(--ink), 0 8px 16px rgb(51 51 51);');
     expect(css).not.toContain('{ink}');
   });
 
@@ -286,9 +286,7 @@ describe('per-field references inside a wrapper resolve (RefFields protocol)', (
       },
     ];
     const css = new CssVars(testOpts).generate(tokens);
-    expect(css).toContain(
-      '--hero: linear-gradient(to bottom, var(--brand) 0%, rgb(0, 0, 0) 100%);',
-    );
+    expect(css).toContain('--hero: linear-gradient(to bottom, var(--brand) 0%, rgb(0 0 0) 100%);');
     expect(css).not.toContain('{brand}');
   });
 

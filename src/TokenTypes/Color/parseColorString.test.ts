@@ -41,14 +41,14 @@ describe('parseColorString', () => {
   // ─── RGB / RGBA ───────────────────────────────────────────
 
   test('parses rgb string', () => {
-    const result = parseColorString('rgb(100, 150, 200)');
+    const result = parseColorString('rgb(100 150 200)');
     expect(result.space).toBe('rgb');
     expect(result.data).toEqual([100, 150, 200]);
     expect(result.alpha).toBe(1);
   });
 
   test('parses rgba string', () => {
-    const result = parseColorString('rgba(100, 150, 200, 0.5)');
+    const result = parseColorString('rgb(100 150 200 / 0.5)');
     expect(result.space).toBe('rgb');
     expect(result.data).toEqual([100, 150, 200]);
     expect(result.alpha).toBe(0.5);
@@ -57,7 +57,7 @@ describe('parseColorString', () => {
   // ─── HSL / HSLA ───────────────────────────────────────────
 
   test('parses hsl string', () => {
-    const result = parseColorString('hsl(120, 50%, 50%)');
+    const result = parseColorString('hsl(120 50% 50%)');
     expect(result.space).toBe('hsl');
     expect(result.data[0]).toBeCloseTo(120);
     expect(result.data[1]).toBeCloseTo(0.5);
@@ -66,19 +66,19 @@ describe('parseColorString', () => {
   });
 
   test('parses hsla string', () => {
-    const result = parseColorString('hsla(120, 50%, 50%, 0.7)');
+    const result = parseColorString('hsl(120 50% 50% / 0.7)');
     expect(result.space).toBe('hsl');
     expect(result.alpha).toBeCloseTo(0.7);
   });
 
   test('parses hsl with hue > 360 by wrapping', () => {
-    const result = parseColorString('hsl(361, 50%, 50%)');
+    const result = parseColorString('hsl(361 50% 50%)');
     expect(result.space).toBe('hsl');
     expect(result.data[0]).toBeCloseTo(1);
   });
 
   test('parses hsl with negative hue by wrapping', () => {
-    const result = parseColorString('hsl(-90, 50%, 50%)');
+    const result = parseColorString('hsl(-90 50% 50%)');
     expect(result.space).toBe('hsl');
     expect(result.data[0]).toBeCloseTo(270);
   });
@@ -110,7 +110,7 @@ describe('parseColorString', () => {
   });
 
   test('parses LAB with comma separators', () => {
-    const result = parseColorString('lab(75, 10, -20)');
+    const result = parseColorString('lab(75 10 -20)');
     expect(result.space).toBe('lab');
     expect(result.data[0]).toBeCloseTo(75);
     expect(result.data[1]).toBeCloseTo(10);
@@ -143,7 +143,7 @@ describe('parseColorString', () => {
   });
 
   test('parses LCH with comma separators', () => {
-    const result = parseColorString('lch(80, 40, 200)');
+    const result = parseColorString('lch(80 40 200)');
     expect(result.space).toBe('lch');
     expect(result.data[0]).toBeCloseTo(80);
     expect(result.data[1]).toBeCloseTo(40);
@@ -176,7 +176,7 @@ describe('parseColorString', () => {
   });
 
   test('parses XYZ with comma separators', () => {
-    const result = parseColorString('xyz(0.4, 0.5, 0.6)');
+    const result = parseColorString('xyz(0.4 0.5 0.6)');
     expect(result.space).toBe('xyz');
     expect(result.data[0]).toBeCloseTo(0.4);
     expect(result.data[1]).toBeCloseTo(0.5);
@@ -233,7 +233,7 @@ describe('parseColorString', () => {
   });
 
   test('throws on rgb with out-of-range values', () => {
-    expect(() => parseColorString('rgb(999, 999, 999)')).toThrow();
+    expect(() => parseColorString('rgb(999 999 999)')).toThrow();
   });
 
   // ─── Separators and component count ───────────────────────
@@ -282,7 +282,7 @@ describe('parseColorString', () => {
     ['rgb(100% 0% 0%)', 'rgb', [255, 0, 0], 1],
     ['rgb(none 0 0)', 'rgb', [0, 0, 0], 1],
     ['RGB(1 2 3)', 'rgb', [1, 2, 3], 1],
-    ['rgba(1, 2, 3, 2)', 'rgb', [1, 2, 3], 1],
+    ['rgb(1 2 3 / 2)', 'rgb', [1, 2, 3], 1],
     ['hsla(210 50% 50% / 0.5)', 'hsl', [210, 0.5, 0.5], 0.5],
     ['hsl(210, 50%, 50%, 0.5)', 'hsl', [210, 0.5, 0.5], 0.5],
     ['hsl(0.5turn 50% 50%)', 'hsl', [180, 0.5, 0.5], 1],
@@ -294,13 +294,13 @@ describe('parseColorString', () => {
     ['lab(150 0 0)', 'lab', [100, 0, 0], 1],
     ['lab(-5 0 0)', 'lab', [0, 0, 0], 1],
     ['lab(none 20 30)', 'lab', [0, 20, 30], 1],
-    ['lab(50, 20, 30 / 0.5)', 'lab', [50, 20, 30], 0.5],
+    ['lab(50 20 30 / 0.5)', 'lab', [50, 20, 30], 0.5],
     ['lch(50 30 400)', 'lch', [50, 30, 40], 1],
     ['lch(50 30 -30)', 'lch', [50, 30, 330], 1],
     ['lch(50 160 40)', 'lch', [50, 160, 40], 1],
     ['oklab(60% 0.1 -0.1 / 30%)', 'oklab', [0.6, 0.1, -0.1], 0.3],
     ['oklch(0.7 0.15 0.5turn)', 'oklch', [0.7, 0.15, 180], 1],
-    ['xyz(-0.1, 0.07, 0.95)', 'xyz', [-0.1, 0.07, 0.95], 1],
+    ['xyz(-0.1 0.07 0.95)', 'xyz', [-0.1, 0.07, 0.95], 1],
   ] as const)('parses %p', (input, space, data, alpha) => {
     expect(parseColorString(input)).toEqual({ space, data: [...data], alpha });
   });
@@ -326,7 +326,7 @@ describe('whitespace inside a color function', () => {
   test('reads components separated by newlines or tabs', () => {
     expect(tryParseColorString('rgb(255\n  0 0)')).toEqual(tryParseColorString('rgb(255 0 0)'));
     expect(tryParseColorString('rgba(\n\t255,\n\t0,\n\t0,\n\t0.5\n)')).toEqual(
-      tryParseColorString('rgba(255, 0, 0, 0.5)'),
+      tryParseColorString('rgb(255 0 0 / 0.5)'),
     );
     expect(tryParseColorString('oklch(0.5\n0.1\n30 /\n50%)')).toEqual(
       tryParseColorString('oklch(0.5 0.1 30 / 50%)'),

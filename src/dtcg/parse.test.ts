@@ -514,9 +514,7 @@ describe('parseDtcg: sRGB components outside 0 to 1', () => {
   });
 
   test('components in range, at the ends and with float noise, still parse', () => {
-    expect(String(parseDtcg({ a: color(1, 0.5, 0) })[0]!.value)).toBe('rgb(255, 128, 0)');
-    expect(String(parseDtcg({ a: color(1.0000000001, 0, -1e-12) })[0]!.value)).toBe(
-      'rgb(255, 0, 0)',
-    );
+    expect(String(parseDtcg({ a: color(1, 0.5, 0) })[0]!.value)).toBe('rgb(255 128 0)');
+    expect(String(parseDtcg({ a: color(1.0000000001, 0, -1e-12) })[0]!.value)).toBe('rgb(255 0 0)');
   });
 });

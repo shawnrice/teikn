@@ -22,7 +22,7 @@ describe('ColorTransformPlugin', () => {
     const plugin = new ColorTransformPlugin({ type: 'rgb' });
     const token = makeToken('primary', '#ff0000');
     const result = plugin.transform(token);
-    expect(result.value).toBe('rgb(255, 0, 0)');
+    expect(result.value).toBe('rgb(255 0 0)');
   });
 
   test('transforms a Color instance to the specified format', () => {
@@ -54,7 +54,7 @@ describe('ColorTransformPlugin', () => {
       const result = plugin.transform({ name: 'card', type: 'shadow', value: shadow });
       const { color } = result.value as BoxShadow;
       expect(color).toBeInstanceOf(Color);
-      expect(String(color)).toBe('hsl(0, 100%, 50%)');
+      expect(String(color)).toBe('hsl(0 100% 50%)');
     });
 
     test('re-bases a color inside a Border', () => {
@@ -62,22 +62,22 @@ describe('ColorTransformPlugin', () => {
       const border = new Border({
         width: '1px',
         style: 'solid',
-        color: new Color('hsl(0, 100%, 50%)'),
+        color: new Color('hsl(0 100% 50%)'),
       });
       const result = plugin.transform({ name: 'edge', type: 'border', value: border });
-      expect(String((result.value as Border).color)).toBe('rgb(255, 0, 0)');
+      expect(String((result.value as Border).color)).toBe('rgb(255 0 0)');
     });
 
     test('re-bases gradient stop colors', () => {
       const plugin = new ColorTransformPlugin({ type: 'rgb' });
       const grad = new LinearGradient(180, [
-        [new Color('hsl(0, 100%, 50%)'), '0%'],
-        [new Color('hsl(240, 100%, 50%)'), '100%'],
+        [new Color('hsl(0 100% 50%)'), '0%'],
+        [new Color('hsl(240 100% 50%)'), '100%'],
       ]);
       const result = plugin.transform({ name: 'sweep', type: 'gradient', value: grad });
       const { stops } = result.value as LinearGradient;
-      expect(String(stops[0]!.color)).toBe('rgb(255, 0, 0)');
-      expect(String(stops[1]!.color)).toBe('rgb(0, 0, 255)');
+      expect(String(stops[0]!.color)).toBe('rgb(255 0 0)');
+      expect(String(stops[1]!.color)).toBe('rgb(0 0 255)');
     });
 
     test('leaves an unresolved ref color inside a shadow untouched', () => {
@@ -97,7 +97,7 @@ describe('ColorTransformPlugin', () => {
   describe('audit', () => {
     test('returns no issues when format is not hex', () => {
       const plugin = new ColorTransformPlugin({ type: 'rgb' });
-      const tokens = [makeToken('fade', 'rgba(255, 0, 0, 0.5)')];
+      const tokens = [makeToken('fade', 'rgb(255 0 0 / 0.5)')];
       const issues = plugin.audit!(tokens);
       expect(issues).toHaveLength(0);
     });
@@ -111,7 +111,7 @@ describe('ColorTransformPlugin', () => {
 
     test('warns when hex format would discard alpha', () => {
       const plugin = new ColorTransformPlugin({ type: 'hex' });
-      const tokens = [makeToken('fade', 'rgba(255, 0, 0, 0.5)')];
+      const tokens = [makeToken('fade', 'rgb(255 0 0 / 0.5)')];
       const issues = plugin.audit!(tokens);
       expect(issues).toHaveLength(1);
       expect(issues[0]!.severity).toBe('warning');
@@ -172,8 +172,8 @@ describe('ColorTransformPlugin keywords', () => {
       modes: { dark: 'inherit', hc: '#00ff00' },
     };
     const result = applyPlugin(plugin, token);
-    expect(result.value).toBe('hsl(0, 100%, 50%)');
-    expect(result.modes).toEqual({ dark: 'inherit', hc: 'hsl(120, 100%, 50%)' });
+    expect(result.value).toBe('hsl(0 100% 50%)');
+    expect(result.modes).toEqual({ dark: 'inherit', hc: 'hsl(120 100% 50%)' });
   });
 
   test('a value that is not a parseable color passes through untouched', () => {

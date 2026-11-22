@@ -47,8 +47,8 @@ const escapeHtml = (str: string): string =>
 
 const toColor = (value: TokenValue | CompositeValue): Color | null => Color.tryParse(value);
 
-// Hex has no alpha channel, so a translucent color is shown as rgba().
-const colorCss = (color: Color): string => (color.alpha < 1 ? color.toString('rgba') : color.hex);
+// Hex has no alpha channel, so a translucent color is shown as rgb() with alpha.
+const colorCss = (color: Color): string => (color.alpha < 1 ? color.toString('rgb') : color.hex);
 
 const valueToString = (value: TokenValue | CompositeValue): string => {
   if (isFirstClassValue(value)) {
@@ -579,8 +579,8 @@ export class Html extends Generator<HtmlOpts> {
     const shown = colorCss(color);
     const rgbStr = color.toString('rgb');
     const [h, s, l] = color.asHSL();
-    const hslStr = `hsl(${Math.round(h * 10) / 10}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`;
-    const values = translucent ? [shown, color.toString('hsla')] : [shown, rgbStr, hslStr];
+    const hslStr = `hsl(${Math.round(h * 10) / 10} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+    const values = translucent ? [shown, color.toString('hsl')] : [shown, rgbStr, hslStr];
     const lum = color.luminance();
     const white = new Color(255, 255, 255);
     const black = new Color(0, 0, 0);

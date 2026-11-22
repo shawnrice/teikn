@@ -125,8 +125,8 @@ describe('AlphaMultiplyPlugin with modes', () => {
       {
         name: 'overlay',
         type: 'color',
-        value: 'rgba(0, 0, 0, 0.5)',
-        modes: { dark: 'rgba(255, 255, 255, 0.5)' },
+        value: 'rgb(0 0 0 / 0.5)',
+        modes: { dark: 'rgb(255 255 255 / 0.5)' },
       },
     ];
     const output = new Json().generate(tokens, [plugin]);

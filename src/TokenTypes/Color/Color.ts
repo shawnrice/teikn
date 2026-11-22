@@ -96,7 +96,8 @@ const assertRepresentable = (space: Space, data: SpaceData[Space]): void => {
   }
 };
 
-// String formatters — each handles both opaque and alpha variants
+// String formatters — each handles both opaque and alpha variants. CSS Color 4
+// syntax throughout: space-separated components and `/ alpha`.
 const fmtTriplet = (
   name: string,
   precision: number,
@@ -105,7 +106,7 @@ const fmtTriplet = (
   c: number,
   alpha?: number,
 ): string => {
-  const core = `${round(precision, a)}, ${round(precision, b)}, ${round(precision, c)}`;
+  const core = `${round(precision, a)} ${round(precision, b)} ${round(precision, c)}`;
 
   return alpha !== undefined
     ? `${name}(${core} / ${round(PRECISION_ALPHA, alpha)})`
@@ -133,22 +134,23 @@ const fmtOkTriplet = (
 const wrapHue = (precision: number, hue: number): number => round(precision, hue) % 360;
 
 const fmt = {
-  rgb: (values: RGB | RGBA): string => {
-    const [r, g, b] = values;
-    const core = `${r}, ${g}, ${b}`;
+  // `rgb()` and `hsl()` print an alpha only when it is not 1.
+  rgb: ([r, g, b, alpha]: RGBA): string => {
+    const a = round(PRECISION_ALPHA, alpha);
 
-    return values.length === 4
-      ? `rgba(${core}, ${round(PRECISION_ALPHA, values[3])})`
-      : `rgb(${core})`;
+    return a === 1 ? `rgb(${r} ${g} ${b})` : `rgb(${r} ${g} ${b} / ${a})`;
   },
-  hsl: (values: HSL | HSLA): string => {
-    const [h, s, l] = values;
-    const core = `${wrapHue(PRECISION_HSL, h)}, ${toPercent(s, PRECISION_HSL)}, ${toPercent(l, PRECISION_HSL)}`;
+  // The legacy comma spelling, for consumers that cannot read the modern one.
+  rgba: ([r, g, b, alpha]: RGBA): string =>
+    `rgba(${r}, ${g}, ${b}, ${round(PRECISION_ALPHA, alpha)})`,
+  hsl: ([h, s, l, alpha]: HSLA): string => {
+    const core = `${wrapHue(PRECISION_HSL, h)} ${toPercent(s, PRECISION_HSL)} ${toPercent(l, PRECISION_HSL)}`;
+    const a = round(PRECISION_ALPHA, alpha);
 
-    return values.length === 4
-      ? `hsla(${core}, ${round(PRECISION_ALPHA, values[3])})`
-      : `hsl(${core})`;
+    return a === 1 ? `hsl(${core})` : `hsl(${core} / ${a})`;
   },
+  hsla: ([h, s, l, alpha]: HSLA): string =>
+    `hsla(${wrapHue(PRECISION_HSL, h)}, ${toPercent(s, PRECISION_HSL)}, ${toPercent(l, PRECISION_HSL)}, ${round(PRECISION_ALPHA, alpha)})`,
   // A lightness converted from another space can land outside the range the
   // parser clamps to; clamp it on the way out so the string reads back unchanged.
   lab: (values: LAB | LABA): string => {
@@ -204,6 +206,8 @@ const NATIVE_FORMAT: Record<Space, ColorFormat> = {
   oklab: 'oklab',
   oklch: 'oklch',
 };
+
+const OWN_ALPHA: ReadonlySet<ColorFormat> = new Set(['rgb', 'hsl']);
 
 const FORMATS =
   'rgb rgba hex hex3 hsl hsla xyz xyza lab laba lch lcha oklab oklaba oklch oklcha named xkcd native'.split(
@@ -1067,7 +1071,7 @@ export class Color {
 
         // A non-opaque color has no CSS name
         if (alpha !== 1) {
-          return this.toString('rgba');
+          return this.toString('rgb');
         }
 
         return namedColorsByValue[hex as NamedColorValue] ?? this.toString('rgb');
@@ -1078,17 +1082,17 @@ export class Color {
         return match ? match.name : this.toString('hex');
       }
       case 'rgb':
-        return fmt.rgb(this.asRGB());
-      case 'rgba':
         return fmt.rgb(this.asRGBA());
+      case 'rgba':
+        return fmt.rgba(this.asRGBA());
       case 'hex':
         return this.hex;
       case 'hex3':
         return this.hex3;
       case 'hsl':
-        return fmt.hsl(this.asHSL());
-      case 'hsla':
         return fmt.hsl(this.asHSLA());
+      case 'hsla':
+        return fmt.hsla(this.asHSLA());
       case 'lab':
         return fmt.lab(this.asLAB());
       case 'laba':
@@ -1120,7 +1124,10 @@ export class Color {
         // (no conversion), so this is lossless apart from decimal rounding.
         const base = NATIVE_FORMAT[this.#nativeSpace];
 
-        return this.toString(alpha === 1 ? base : (`${base}a` as ColorFormat));
+        // `rgb` and `hsl` print their own alpha; the other spaces have an `a` form.
+        return this.toString(
+          alpha === 1 || OWN_ALPHA.has(base) ? base : (`${base}a` as ColorFormat),
+        );
       }
       default:
         throw new Error(

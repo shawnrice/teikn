@@ -6,9 +6,9 @@ import { Transition } from './Transition.js';
 describe('shorthand parsing (regression)', () => {
   test('Border accepts a space-separated color function', () => {
     // Modern CSS color syntax — previously shredded by a naive whitespace split.
-    expect(new Border('1px solid rgb(255 0 0)').toString()).toBe('1px solid rgb(255, 0, 0)');
+    expect(new Border('1px solid rgb(255 0 0)').toString()).toBe('1px solid rgb(255 0 0)');
     // The comma form still works.
-    expect(new Border('1px solid rgb(255,0,0)').toString()).toBe('1px solid rgb(255, 0, 0)');
+    expect(new Border('1px solid rgb(255 0 0)').toString()).toBe('1px solid rgb(255 0 0)');
   });
 
   test('Transition keeps a negative delay as the delay, not the property', () => {

@@ -27,7 +27,7 @@ export declare const tokens: {
    *  the secondary branding color
    *  Type: color
    */
-  readonly secondary: 'rgb(102, 205, 170)';
+  readonly secondary: 'rgb(102 205 170)';
 };
 
 export type TokenNames = {
@@ -59,7 +59,7 @@ export declare const tokens: {
   /**
    *  Type: color
    */
-  readonly colorSecondary: 'rgb(102, 205, 170)';
+  readonly colorSecondary: 'rgb(102 205 170)';
   /**
    *  Type: spacing
    */

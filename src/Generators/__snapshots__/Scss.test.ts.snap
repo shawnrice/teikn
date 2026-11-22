@@ -46,7 +46,7 @@ exports[`Scss Generator tests it generates group maps and functions when groups:
 // prettier-ignore
 $token-values: (
   'color-primary': aliceblue,
-  'color-secondary': rgb(102, 205, 170),
+  'color-secondary': rgb(102 205 170),
   'spacing-sm': 4px,
 );
 

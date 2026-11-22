@@ -36,12 +36,12 @@ describe('Border', () => {
       const b = new Border('2px dashed #e0e0e0');
       expect(b.width.toString()).toBe('2px');
       expect(b.style).toBe('dashed');
-      expect(b.color.toString()).toBe('rgb(224, 224, 224)');
+      expect(b.color.toString()).toBe('rgb(224 224 224)');
     });
 
     test('parses shorthand with a named color', () => {
       const b = new Border('1px solid steelblue');
-      expect(b.color.toString()).toBe('rgb(70, 130, 180)');
+      expect(b.color.toString()).toBe('rgb(70 130 180)');
     });
   });
 
@@ -92,7 +92,7 @@ describe('Border', () => {
   describe('serialization', () => {
     test('toString emits the CSS border shorthand', () => {
       const b = new Border({ width: '1px', style: 'solid', color: '#e0e0e0' });
-      expect(b.toString()).toBe('1px solid rgb(224, 224, 224)');
+      expect(b.toString()).toBe('1px solid rgb(224 224 224)');
     });
 
     test('toJSON mirrors toString', () => {

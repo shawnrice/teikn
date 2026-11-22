@@ -417,8 +417,18 @@ describe('ScssVars output compiles with Sass', () => {
 
 // CssVars writes a value into plain CSS, where nothing evaluates it, so its
 // output is the reference: whatever Sass makes of the same tokens must match.
+// Sass reads a color function and writes it back in its own spelling
+// (`rgba(0, 0, 0, 0.5)`, `lab(50% 20 -30)`), so colors are compared as teikn
+// prints them.
+const sameSpelling = (value: string): string =>
+  value.replace(/\b(?:rgba?|hsla?|lab|lch)\([^()]*\)/g, color =>
+    String(Color.tryParse(color) ?? color),
+  );
+
 const declarations = (css: string): Map<string, string> =>
-  new Map([...css.matchAll(/^\s*(?:--)?([\w-]+): (.*);$/gm)].map(m => [m[1]!, m[2]!]));
+  new Map(
+    [...css.matchAll(/^\s*(?:--)?([\w-]+): (.*);$/gm)].map(m => [m[1]!, sameSpelling(m[2]!)]),
+  );
 
 const cssVarsValues = (set: Token[], options: Partial<Options>): Map<string, string> => {
   const css = generate(new CssVars(testOpts), set, options);
@@ -432,7 +442,7 @@ const cssVarsValues = (set: Token[], options: Partial<Options>): Map<string, str
   return new Map([...raw].map(([name, value]) => [name, inline(value)]));
 };
 
-// Expanded output, where Sass leaves a color as it was written. A warning
+// Expanded output. A warning
 // (Sass warns when it divides) fails the round trip.
 const compiledValues = (scss: string): Map<string, string> => {
   const warnings: string[] = [];
@@ -514,12 +524,12 @@ describe('Sass compiles a value to what CssVars emits', () => {
       'hex-short': '#369',
       named: 'rebeccapurple',
       transparent: 'transparent',
-      rgb: 'rgb(51, 102, 153)',
-      rgba: 'rgba(0, 0, 0, 0.5)',
+      rgb: 'rgb(51 102 153)',
+      rgba: 'rgb(0 0 0 / 0.5)',
       stack: 'Inter, system-ui, sans-serif',
       'stack-quoted': '"Helvetica Neue", Arial, sans-serif',
       keyword: 'solid',
-      shadow: '0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 8px #000000',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.25), 0 4px 8px #000000',
       calc: 'calc(100% - 2rem)',
       clamp: 'clamp(1rem, 2vw + 1rem, 3rem)',
       quoted: '"a b"',
@@ -530,15 +540,15 @@ describe('Sass compiles a value to what CssVars emits', () => {
     'first-class values',
     group('value', {
       color: new Color('#336699'),
-      'color-alpha': new Color('rgba(51, 102, 153, 0.5)'),
+      'color-alpha': new Color('rgb(51 102 153 / 0.5)'),
       dimension: dim(1.5, 'rem'),
       'dimension-negative': dim(-4, 'px'),
       duration: dur(200, 'ms'),
       bezier: new CubicBezier(0.4, 0, 0.2, 1),
-      shadow: new BoxShadow(0, 1, 2, 0, 'rgba(0, 0, 0, 0.25)'),
+      shadow: new BoxShadow(0, 1, 2, 0, 'rgb(0 0 0 / 0.25)'),
       shadows: new BoxShadowList([
         new BoxShadow(0, 1, 2, 0, '#000000'),
-        new BoxShadow(0, 4, 8, -2, 'rgba(0, 0, 0, 0.1)'),
+        new BoxShadow(0, 4, 8, -2, 'rgb(0 0 0 / 0.1)'),
       ]),
       linear: new LinearGradient(90, [
         ['#ff0000', '0%'],
@@ -563,7 +573,7 @@ describe('Sass compiles a value to what CssVars emits', () => {
   );
 
   const size = dp(16);
-  const ink = new Color('rgba(0, 0, 0, 0.25)');
+  const ink = new Color('rgb(0 0 0 / 0.25)');
   const line = new Color('#cccccc');
   const fast = dur(150, 'ms');
   const ease = new CubicBezier(0.4, 0, 0.2, 1);
@@ -697,7 +707,7 @@ describe('lab() and lch() colors compile to what CssVars emits', () => {
     labAlpha: new Color('lab(50 20 -30 / 0.5)'),
     lch: new Color('lch(50 30 120)'),
     lchAlpha: new Color('lch(50 30 120 / 0.5)'),
-    raw: 'lab(50, 20, -30)',
+    raw: 'lab(50 20 -30)',
   });
 
   roundTrips('lab and lch colors', labColors);
@@ -716,7 +726,7 @@ describe('lab() and lch() colors compile to what CssVars emits', () => {
   );
 
   test('CssVars output is unchanged', () => {
-    expect(generate(new CssVars(testOpts), labColors)).toContain('--color-lab: lab(50, 20, -30);');
+    expect(generate(new CssVars(testOpts), labColors)).toContain('--color-lab: lab(50 20 -30);');
   });
 
   test('a mode value and a group accessor compile too', () => {
@@ -725,16 +735,14 @@ describe('lab() and lch() colors compile to what CssVars emits', () => {
     });
 
     expect(evaluate(generate(new Scss(testOpts), set), 'map.get($modes, dark, color-a)')).toBe(
-      'lab(50, 20, -30)',
+      'lab(50 20 -30)',
     );
-    expect(evaluate(generate(new ScssVars(testOpts), set), '$color-a-dark')).toBe(
-      'lab(50, 20, -30)',
-    );
+    expect(evaluate(generate(new ScssVars(testOpts), set), '$color-a-dark')).toBe('lab(50 20 -30)');
 
     for (const generator of [Scss, ScssVars]) {
       const scss = generate(new generator({ ...testOpts, groups: true }), labColors);
 
-      expect(evaluate(scss, "color('lab')")).toBe('lab(50, 20, -30)');
+      expect(evaluate(scss, "color('lab')")).toBe('lab(50 20 -30)');
     }
   });
 
@@ -747,6 +755,6 @@ describe('lab() and lch() colors compile to what CssVars emits', () => {
     const scss = generate(new ScssVars(testOpts), set);
 
     expect(scss).toContain('$border-b: $size-thin solid ');
-    expect(evaluate(scss, '$border-b')).toBe(`${thin} solid lab(50, 20, -30)`);
+    expect(evaluate(scss, '$border-b')).toBe(`${thin} solid lab(50 20 -30)`);
   });
 });

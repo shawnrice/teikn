@@ -194,13 +194,13 @@ describe('Html Generator tests', () => {
 
   test('It renders shadow tokens with string value', () => {
     const tokens: Token[] = [
-      { name: 'shadowLg', type: 'shadow', value: '0 4px 16px rgba(0,0,0,0.2)' },
+      { name: 'shadowLg', type: 'shadow', value: '0 4px 16px rgb(0 0 0 / 0.2)' },
     ];
     const html = new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
 
     expect(html).toContain('shadow-box');
     expect(html).toContain('shadow-lg');
-    expect(html).toContain('0 4px 16px rgba(0,0,0,0.2)');
+    expect(html).toContain('0 4px 16px rgb(0 0 0 / 0.2)');
   });
 
   // ── Duration tokens ──────────────────────────────────────────
@@ -592,7 +592,7 @@ describe('Html Generator tests', () => {
 
   test('It applies correct grid class for shadow type', () => {
     const tokens: Token[] = [
-      { name: 'shadowSm', type: 'shadow', value: '0 1px 2px rgba(0,0,0,0.1)' },
+      { name: 'shadowSm', type: 'shadow', value: '0 1px 2px rgb(0 0 0 / 0.1)' },
     ];
     const html = new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
     expect(html).toContain('shadow-grid');
@@ -644,20 +644,20 @@ describe('Html color cards carry alpha', () => {
       label: 'translucent default and mode',
       value: new Color(0, 0, 0, 0.5),
       dark: new Color(255, 255, 255, 0.25),
-      shown: 'rgba(0, 0, 0, 0.5)',
-      values: ['rgba(0, 0, 0, 0.5)', 'hsla(0, 0%, 0%, 0.5)'],
-      darkShown: 'rgba(255, 255, 255, 0.25)',
-      // rgb(128, 128, 128) on white; unchanged black on black
+      shown: 'rgb(0 0 0 / 0.5)',
+      values: ['rgb(0 0 0 / 0.5)', 'hsl(0 0% 0% / 0.5)'],
+      darkShown: 'rgb(255 255 255 / 0.25)',
+      // rgb(128 128 128) on white; unchanged black on black
       contrast: ['vs white 3.95:1', 'vs black 1.00:1'],
     },
     {
       label: 'translucent string default and mode',
-      value: 'rgba(255, 255, 255, 0.25)',
-      dark: 'hsla(0, 0%, 0%, 0.5)',
-      shown: 'rgba(255, 255, 255, 0.25)',
-      values: ['rgba(255, 255, 255, 0.25)', 'hsla(0, 0%, 100%, 0.25)'],
-      darkShown: 'rgba(0, 0, 0, 0.5)',
-      // unchanged white on white; rgb(64, 64, 64) on black
+      value: 'rgb(255 255 255 / 0.25)',
+      dark: 'hsl(0 0% 0% / 0.5)',
+      shown: 'rgb(255 255 255 / 0.25)',
+      values: ['rgb(255 255 255 / 0.25)', 'hsl(0 0% 100% / 0.25)'],
+      darkShown: 'rgb(0 0 0 / 0.5)',
+      // unchanged white on white; rgb(64 64 64) on black
       contrast: ['vs white 1.00:1', 'vs black 2.03:1'],
     },
     {
@@ -665,7 +665,7 @@ describe('Html color cards carry alpha', () => {
       value: new Color(0, 0, 0),
       dark: new Color(255, 255, 255),
       shown: '#000000',
-      values: ['#000000', 'rgb(0, 0, 0)', 'hsl(0, 0%, 0%)'],
+      values: ['#000000', 'rgb(0 0 0)', 'hsl(0 0% 0%)'],
       darkShown: '#ffffff',
       contrast: ['vs white 21.00:1', 'vs black 1.00:1'],
     },

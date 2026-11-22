@@ -190,13 +190,13 @@ describe('ContrastValidatorPlugin alpha', () => {
     ]);
 
   test('a translucent foreground is measured as it renders on the background', () => {
-    expect(audit('rgba(0, 0, 0, 0.05)', '#fff')[0]!.message).toContain('Contrast ratio 1.12:1');
+    expect(audit('rgb(0 0 0 / 0.05)', '#fff')[0]!.message).toContain('Contrast ratio 1.12:1');
     expect(audit('transparent', '#fff')[0]!.message).toContain('Contrast ratio 1:1');
-    expect(audit('rgba(0, 0, 0, 0.9)', '#fff')).toEqual([]);
+    expect(audit('rgb(0 0 0 / 0.9)', '#fff')).toEqual([]);
   });
 
   test('a translucent background cannot be measured and is reported', () => {
-    expect(audit('#000', 'rgba(255, 255, 255, 0.5)')).toEqual([
+    expect(audit('#000', 'rgb(255 255 255 / 0.5)')).toEqual([
       {
         severity: 'warning',
         token: 'fg',

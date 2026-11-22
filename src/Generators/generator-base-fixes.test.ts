@@ -46,10 +46,10 @@ describe('plugins run before stringification in every generator', () => {
     const content = out.get(file)!;
 
     // shadow + border + gradient stop share #336699
-    expect(content.match(/hsl\(210, 50%, 40%\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(content.match(/hsl\(210 50% 40%\)/g)?.length).toBeGreaterThanOrEqual(3);
     // gradient second stop and the dark mode value
-    expect(content).toContain('hsl(0, 0%, 100%)');
-    expect(content).toContain('hsl(0, 100%, 50%)');
+    expect(content).toContain('hsl(0 0% 100%)');
+    expect(content).toContain('hsl(0 100% 50%)');
     expect(content).not.toMatch(/rgb\(|#336699/);
   });
 
@@ -268,7 +268,7 @@ describe('ColorTransformPlugin hex reaches colors inside composites', () => {
   test('hex3 and named reach them too', () => {
     expect(run('hex3').get('tokens.css')).toContain(`linear-gradient(to right, ${pink}, #000)`);
     expect(run('named').get('tokens.css')).toContain(
-      'linear-gradient(to right, rgb(255, 209, 223), black)',
+      'linear-gradient(to right, rgb(255 209 223), black)',
     );
   });
 
@@ -278,6 +278,6 @@ describe('ColorTransformPlugin hex reaches colors inside composites', () => {
     expect(String(hex)).toBe(pink);
     expect(String(new Color(hex))).toBe(pink);
     expect(JSON.stringify(hex)).toBe(`"${pink}"`);
-    expect(String(hex.setAlpha(0.5))).toBe('rgba(255, 209, 223, 0.5)');
+    expect(String(hex.setAlpha(0.5))).toBe('rgb(255 209 223 / 0.5)');
   });
 });

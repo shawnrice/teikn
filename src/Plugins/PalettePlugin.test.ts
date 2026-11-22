@@ -280,13 +280,13 @@ describe('PalettePlugin: edge values', () => {
       { name: 'w', type: 'color', value: '#fff' },
     ]);
 
-    expect(stepValue(dark, 'k-900')).toBe('rgb(0, 0, 0)');
-    expect(stepValue(light, 'w-100')).toBe('rgb(255, 255, 255)');
+    expect(stepValue(dark, 'k-900')).toBe('rgb(0 0 0)');
+    expect(stepValue(light, 'w-100')).toBe('rgb(255 255 255)');
   });
 
   test('an RGB ramp holds the seed alpha on every step', () => {
     const result = new PalettePlugin({ steps: [100, 500, 900] }).expand([
-      { name: 'a', type: 'color', value: 'rgba(0, 102, 204, 0.5)' },
+      { name: 'a', type: 'color', value: 'rgb(0 102 204 / 0.5)' },
     ]);
 
     for (const name of ['a-100', 'a-500', 'a-900']) {
@@ -340,7 +340,7 @@ describe('PalettePlugin: every space holds the seed alpha on every step', () => 
     'named',
   ] as const;
   const SEEDS = [
-    ['translucent', 'rgba(0, 0, 255, 0.5)', 'rgba(255, 0, 0, 0.25)', 0.5, 0.25],
+    ['translucent', 'rgb(0 0 255 / 0.5)', 'rgb(255 0 0 / 0.25)', 0.5, 0.25],
     ['opaque', '#0000ff', '#ff0000', 1, 1],
   ] as const;
   const cases = SPACES.flatMap(space => SEEDS.map(seed => [space, ...seed] as const));

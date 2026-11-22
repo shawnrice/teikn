@@ -41,7 +41,7 @@ new BoxShadow({ offsetY: 2, blur: 8, color: shadowColor });
 
 // CSS string
 new Duration('200ms');
-new BoxShadow('0 2px 8px rgba(0,0,0,.12)');
+new BoxShadow('0 2px 8px rgb(0 0 0 / .12)');
 
 // Copy from existing instance
 new Duration(existingDuration);

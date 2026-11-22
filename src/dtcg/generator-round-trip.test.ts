@@ -198,7 +198,7 @@ describe('H5: a shared instance in a mode value is an alias, as in the default',
       }),
     ];
 
-    expect(css(reparse(serializeDtcg(tokens)))).toContain('1px dashed rgb(0, 255, 0);');
+    expect(css(reparse(serializeDtcg(tokens)))).toContain('1px dashed rgb(0 255 0);');
   });
 });
 

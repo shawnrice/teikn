@@ -14,12 +14,12 @@ import { validate } from './validate.js';
 const colors = group('color', {
   background: '#fafafa',
   surface: '#ffffff',
-  textPrimary: 'rgba(0, 0, 0, 0.87)',
-  textSecondary: 'rgba(0, 0, 0, 0.60)',
+  textPrimary: 'rgb(0 0 0 / 0.87)',
+  textSecondary: 'rgb(0 0 0 / 0.60)',
   primary: [new Color('#4a90d9'), 'Primary interactive color'],
   primaryHover: new Color('#3a7bc8'),
   error: new Color('#f44336'),
-  border: 'rgba(0, 0, 0, 0.12)',
+  border: 'rgb(0 0 0 / 0.12)',
   borderFocus: '#4a90d9',
 });
 
@@ -69,11 +69,11 @@ const allTokens = tokens(colors, spacing, typography, shadows, radius, timing);
 const dark = theme('dark', colors, {
   background: '#121212',
   surface: '#1e1e1e',
-  textPrimary: 'rgba(255, 255, 255, 0.87)',
-  textSecondary: 'rgba(255, 255, 255, 0.60)',
+  textPrimary: 'rgb(255 255 255 / 0.87)',
+  textSecondary: 'rgb(255 255 255 / 0.60)',
   primary: '#6db3f8',
   primaryHover: '#8ec5fa',
-  border: 'rgba(255, 255, 255, 0.12)',
+  border: 'rgb(255 255 255 / 0.12)',
   borderFocus: '#6db3f8',
 });
 
@@ -358,8 +358,8 @@ describe('integration: a theme drives a palette ramp', () => {
 
   test('the dark block carries the whole ramp, not just the seed', () => {
     // Step 500 is the seed itself: light vs dark base.
-    expect(root).toContain('--color-brand-500: rgb(59, 130, 246)');
-    expect(darkTheme).toContain('--color-brand-500: rgb(30, 58, 138)');
+    expect(root).toContain('--color-brand-500: rgb(59 130 246)');
+    expect(darkTheme).toContain('--color-brand-500: rgb(30 58 138)');
     // The derived steps are themed too, and differ between the two ramps.
     const stepValue = (block: string, step: string): string | undefined =>
       block.match(new RegExp(`--color-brand-${step}: (rgb\\([^)]+\\))`))?.[1];

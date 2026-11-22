@@ -4,7 +4,7 @@ import type { AuditIssue } from './Plugin.js';
 
 // The formats with an alpha-carrying `<format>a` form. `hex`/`hex3` have none
 // (audit warns); `named` and `native` already fall back to an alpha form.
-const HAS_ALPHA_FORM = /^(rgb|hsl|xyz|lab|lch|oklab|oklch)$/;
+const HAS_ALPHA_FORM = /^(xyz|lab|lch|oklab|oklch)$/;
 
 /** `format`, or its alpha-carrying form for a translucent color. */
 export const alphaFormat = <F extends ColorFormat | undefined>(

@@ -15,7 +15,7 @@ export const tokens = {
   /**
    *  Type: color
    */
-  colorSecondary: 'rgb(102, 205, 170)',
+  colorSecondary: 'rgb(102 205 170)',
   /**
    *  Type: spacing
    */
@@ -68,7 +68,7 @@ export const tokens = {
    *  the secondary branding color
    *  Type: color
    */
-  secondary: 'rgb(102, 205, 170)',
+  secondary: 'rgb(102 205 170)',
 };
 
 export default tokens;

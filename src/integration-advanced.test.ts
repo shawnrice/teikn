@@ -94,7 +94,7 @@ describe('theme with Color object overrides', () => {
 
       const content = writer.generateToStrings(allTokens).get(file)!;
       // Color may serialize as rgb() or hex depending on generator
-      expect(content.includes('6db3f8') || content.includes('rgb(109, 179, 248)')).toBe(true);
+      expect(content.includes('6db3f8') || content.includes('rgb(109 179 248)')).toBe(true);
       expect(content).not.toContain('[object Object]');
     }
   });

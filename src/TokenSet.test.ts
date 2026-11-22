@@ -105,12 +105,12 @@ describe('TokenSet', () => {
 
     test('overridden token preserves the new type and value', () => {
       const core = tokenSet('core', [makeToken('primary', 'color', '#000')]);
-      const override = tokenSet('override', [makeToken('primary', 'brand-color', 'rgb(255,0,0)')]);
+      const override = tokenSet('override', [makeToken('primary', 'brand-color', 'rgb(255 0 0)')]);
 
       const result = composeTokenSets(core, override);
 
       expect(result[0]!.type).toBe('brand-color');
-      expect(result[0]!.value).toBe('rgb(255,0,0)');
+      expect(result[0]!.value).toBe('rgb(255 0 0)');
     });
 
     test('empty sets are handled', () => {

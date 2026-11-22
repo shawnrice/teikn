@@ -294,7 +294,7 @@ describe('Scenario 7 — NameConvention renames refs inside mode values', () => 
 
 describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
   test('both orderings produce identical output (sortPlugins normalizes)', () => {
-    const tokens: Token[] = [{ name: 'overlay', type: 'color', value: 'rgba(0,0,0,0.5)' }];
+    const tokens: Token[] = [{ name: 'overlay', type: 'color', value: 'rgb(0 0 0 / 0.5)' }];
     const a = new Json().generate(tokens, [
       new ColorTransformPlugin({ type: 'rgba' }),
       new AlphaMultiplyPlugin({ background: '#ffffff' }),
@@ -305,7 +305,7 @@ describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
     ]);
     expect(a).toBe(b);
     const j = JSON.parse(a);
-    // After AlphaMultiply on white: ~rgb(127,127,127), then ColorTransform → rgba(...,1)
+    // After AlphaMultiply on white: ~rgb(127 127 127), then ColorTransform → rgba(...,1)
     expect(j.overlay.value).toContain('rgba(');
     expect(j.overlay.value).not.toMatch(/0\.5\b/);
   });
@@ -313,7 +313,7 @@ describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
   test('ColorTransform → hex on alpha color: documents alpha discard via audit only', () => {
     // ColorTransformPlugin.audit warns on hex when alpha<1; transform itself
     // still strips alpha silently. Confirm transform behavior.
-    const tokens: Token[] = [{ name: 'ghost', type: 'color', value: 'rgba(255,0,0,0.25)' }];
+    const tokens: Token[] = [{ name: 'ghost', type: 'color', value: 'rgb(255 0 0 / 0.25)' }];
     const out = new Json().generate(tokens, [new ColorTransformPlugin({ type: 'hex' })]);
     const j = JSON.parse(out);
     // Behavior: alpha silently discarded in transform output.
@@ -605,7 +605,7 @@ describe('Alpha.12 deep — refs deep inside first-class BoxShadow', () => {
     const out = teikn.generateToStrings(tokens).get('tokens.css')!;
     // Color serializes to rgb(...) form here, not the hex literal. Document
     // the rgb form is present and refs are not raw strings.
-    expect(out).toContain('rgb(171, 205, 239)');
+    expect(out).toContain('rgb(171 205 239)');
     expect(out).not.toContain('{color');
   });
 });

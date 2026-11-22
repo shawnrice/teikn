@@ -131,7 +131,7 @@ describe.each(COLOR_PLUGINS)(
 
     test('preserves alpha', () => {
       const output = css({
-        tokens: group('color', { a: 'rgba(255, 0, 0, 0.5)' }),
+        tokens: group('color', { a: 'rgb(255 0 0 / 0.5)' }),
         plugins: [make()],
       });
 
@@ -140,7 +140,7 @@ describe.each(COLOR_PLUGINS)(
 
     test('handles a {ref} value like its target', () => {
       const output = css({
-        tokens: group('color', { a: 'rgba(255, 0, 0, 0.5)', b: ref('a') }),
+        tokens: group('color', { a: 'rgb(255 0 0 / 0.5)', b: ref('a') }),
         plugins: [make()],
       });
       const target = read({ output, name: derived('a') });
@@ -191,7 +191,7 @@ describe('color audit plugins do not throw on values that are not colors', () =>
 describe('plugin audits only ever warn about token content', () => {
   test('no audit issue is an error', () => {
     const tokens = [
-      ...group('color', { a: 'rgba(0, 0, 0, 0.5)', b: 'rgba(0, 0, 0, 0.51)', x: 'currentColor' }),
+      ...group('color', { a: 'rgb(0 0 0 / 0.5)', b: 'rgb(0 0 0 / 0.51)', x: 'currentColor' }),
       ...group('brand', { a: '#fff' }),
     ];
     const issues = new Teikn({
@@ -306,7 +306,7 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('keeps the alpha of a standalone color', () => {
       const output = css({
-        tokens: group('color', { a: 'rgba(0, 0, 0, 0.5)', solid: '#000' }),
+        tokens: group('color', { a: 'rgb(0 0 0 / 0.5)', solid: '#000' }),
         plugins: plugin(),
       });
       const translucent = read({ output, name: '--color-a' })!;
@@ -320,7 +320,7 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('keeps the alpha of a mode value', () => {
       const output = css({
-        tokens: group('color', { a: { value: '#000', modes: { dark: 'rgba(0, 0, 0, 0.5)' } } }),
+        tokens: group('color', { a: { value: '#000', modes: { dark: 'rgb(0 0 0 / 0.5)' } } }),
         plugins: plugin(),
       });
 
@@ -329,12 +329,12 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('keeps the alpha of colors nested in a shadow, border and gradient', () => {
       const tokens: Token[] = [
-        ...group('shadow', { s: new BoxShadow(0, 1, 2, 0, 'rgba(0, 0, 0, 0.25)') }),
-        ...group('border', { b: new Border('1px solid rgba(0, 0, 0, 0.25)') }),
+        ...group('shadow', { s: new BoxShadow(0, 1, 2, 0, 'rgb(0 0 0 / 0.25)') }),
+        ...group('border', { b: new Border('1px solid rgb(0 0 0 / 0.25)') }),
         ...group('gradient', {
           g: new LinearGradient(90, [
-            ['rgba(0, 0, 0, 0.25)', '0%'],
-            ['rgba(255, 255, 255, 0.25)', '100%'],
+            ['rgb(0 0 0 / 0.25)', '0%'],
+            ['rgb(255 255 255 / 0.25)', '100%'],
           ]),
         }),
       ];
@@ -351,7 +351,7 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('reports no alpha loss', () => {
       const issues = new ColorTransformPlugin({ type }).audit([
-        { name: 'a', type: 'color', value: 'rgba(0, 0, 0, 0.5)' },
+        { name: 'a', type: 'color', value: 'rgb(0 0 0 / 0.5)' },
       ]);
 
       expect(issues).toEqual([]);
@@ -360,7 +360,7 @@ describe('ColorTransformPlugin alpha', () => {
 
   test.each(['hex', 'hex3'] as const)('%s cannot carry alpha and still warns', type => {
     const issues = new Teikn({ plugins: [new ColorTransformPlugin({ type })] }).audit(
-      group('color', { a: 'rgba(0, 0, 0, 0.5)' }),
+      group('color', { a: 'rgb(0 0 0 / 0.5)' }),
     );
 
     expect(issues).toHaveLength(1);
@@ -641,7 +641,7 @@ describe('ColorTransformPlugin leaves values that are not parseable colors alone
 
     // Dtcg writes a structured color; every other generator writes the string.
     for (const output of outputs.slice(0, 5)) {
-      expect(output).toContain('hsl(0, 100%, 50%)');
+      expect(output).toContain('hsl(0 100% 50%)');
     }
   });
 });

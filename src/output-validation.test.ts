@@ -16,13 +16,13 @@ const colors = group('color', {
   background: { value: '#fafafa', modes: { dark: '#121212' } },
   surface: { value: '#ffffff', modes: { dark: '#1e1e1e' } },
   textPrimary: {
-    value: 'rgba(0, 0, 0, 0.87)',
+    value: 'rgb(0 0 0 / 0.87)',
     usage: 'Main body text color',
-    modes: { dark: 'rgba(255, 255, 255, 0.87)' },
+    modes: { dark: 'rgb(255 255 255 / 0.87)' },
   },
   primary: [new Color('#4a90d9'), 'Primary brand color'],
   error: new Color('#f44336'),
-  border: 'rgba(0, 0, 0, 0.12)',
+  border: 'rgb(0 0 0 / 0.12)',
   link: ref('primary', 'Same as primary for links'),
 });
 
@@ -81,7 +81,7 @@ const typography = composite('typography', {
 });
 
 const borders = composite('border', {
-  default: { width: new Dimension(1, 'px'), style: 'solid', color: 'rgba(0, 0, 0, 0.12)' },
+  default: { width: new Dimension(1, 'px'), style: 'solid', color: 'rgb(0 0 0 / 0.12)' },
 });
 
 const radius = scale('radius', { sm: dp(4), md: dp(8), full: '9999px' });
@@ -106,10 +106,10 @@ const allTokens = tokens(
 const dark = theme('dark', colors, {
   background: '#121212',
   surface: '#1e1e1e',
-  textPrimary: 'rgba(255, 255, 255, 0.87)',
+  textPrimary: 'rgb(255 255 255 / 0.87)',
   primary: '#6db3f8',
   error: '#ef9a9a',
-  border: 'rgba(255, 255, 255, 0.12)',
+  border: 'rgb(255 255 255 / 0.12)',
   link: '#6db3f8',
 });
 
