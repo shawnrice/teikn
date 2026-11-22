@@ -1,4 +1,5 @@
 import { Dimension } from './Dimension.js';
+import { WEIGHT_KEYWORDS } from './font-weight.js';
 import { CSS_NUMBER, assertNotPaddedRef, formatNumber } from './parse-utils.js';
 import type { RefFields } from './ref-guard.js';
 import { assertNotRef, isRefString } from './ref-guard.js';
@@ -92,29 +93,6 @@ const toFontSize = (value: Dimension | string): Dimension | string => {
 
   return size;
 };
-
-// The DTCG `fontWeight` keywords and the weight each one names. A keyword is
-// kept as written, so it goes back to DTCG unchanged, and read as its number.
-const WEIGHT_KEYWORDS: ReadonlyMap<string, number> = new Map([
-  ['thin', 100],
-  ['hairline', 100],
-  ['extra-light', 200],
-  ['ultra-light', 200],
-  ['light', 300],
-  ['normal', 400],
-  ['regular', 400],
-  ['book', 400],
-  ['medium', 500],
-  ['semi-bold', 600],
-  ['demi-bold', 600],
-  ['bold', 700],
-  ['extra-bold', 800],
-  ['ultra-bold', 800],
-  ['black', 900],
-  ['heavy', 900],
-  ['extra-black', 950],
-  ['ultra-black', 950],
-]);
 
 const toFontWeight = (value: number | string): number | string => {
   if (typeof value === 'string' && WEIGHT_KEYWORDS.has(value)) {

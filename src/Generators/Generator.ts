@@ -5,7 +5,8 @@ import { sortPlugins } from '../Plugins/Plugin.js';
 import { resolveReferences } from '../resolve.js';
 import { camelCase, deriveShortName } from '../string-utils.js';
 import { tokenKey } from '../token-keys.js';
-import type { ModeValues, Token, TokenValue } from '../Token.js';
+import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
+import { cssFontWeight } from '../TokenTypes/font-weight.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { matches } from '../utils.js';
 import { version } from '../version.js';
@@ -121,25 +122,25 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
 
   stringifyValues(token: Token): Token {
     const { value, modes } = token;
-    const convertedValue = isFirstClassValue(value)
-      ? this.stringifyTokenValue(value as TokenValue)
-      : value;
+    // A standalone font-weight token may hold a DTCG keyword CSS cannot read.
+    const isWeight = /^font[-_]?weight$/i.test(token.type);
+    const convert = (val: TokenValue | CompositeValue): TokenValue | CompositeValue => {
+      if (isFirstClassValue(val)) {
+        return this.stringifyTokenValue(val as TokenValue);
+      }
+
+      return (isWeight ? cssFontWeight(val) : undefined) ?? val;
+    };
+    const convertedValue = convert(value);
 
     if (!modes) {
       return convertedValue === value ? token : { ...token, value: convertedValue };
     }
 
-    const convertedModes: ModeValues = {};
-    let modesChanged = false;
-
-    for (const [mode, modeVal] of Object.entries(modes)) {
-      if (isFirstClassValue(modeVal)) {
-        convertedModes[mode] = this.stringifyTokenValue(modeVal as TokenValue);
-        modesChanged = true;
-      } else {
-        convertedModes[mode] = modeVal;
-      }
-    }
+    const convertedModes: ModeValues = Object.fromEntries(
+      Object.entries(modes).map(([mode, modeVal]) => [mode, convert(modeVal)]),
+    );
+    const modesChanged = Object.entries(modes).some(([mode, val]) => convertedModes[mode] !== val);
 
     if (convertedValue === value && !modesChanged) {
       return token;

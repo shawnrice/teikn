@@ -8,6 +8,7 @@ import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
 import { CssVars } from './CssVars.js';
+import { Dtcg } from './Dtcg.js';
 import { Html } from './Html.js';
 import { JavaScript } from './JavaScript.js';
 import { Json } from './Json.js';
@@ -192,5 +193,47 @@ describe('nameTransformer passed as undefined keeps its default', () => {
     const base = { version: 'test', importPath: './tokens.mjs' };
 
     expect(files({ ...base, nameTransformer: undefined })).toEqual(files(base));
+  });
+});
+
+describe('a standalone font-weight keyword is emitted as CSS can read it', () => {
+  const weights: Token[] = [
+    { name: 'semi', type: 'font-weight', value: 'semi-bold', modes: { dense: 'extra-bold' } },
+    { name: 'strong', type: 'font-weight', value: 'bold' },
+    { name: 'label', type: 'font-family', value: 'medium' },
+  ];
+  const files = new Teikn({
+    generators: [
+      new CssVars(),
+      new Scss(),
+      new ScssVars({ filename: 'vars' }),
+      new JavaScript(),
+      new Json(),
+      new Dtcg(),
+    ],
+  }).generateToStrings(weights);
+
+  test('DTCG-only keywords become their number, in the value and in modes', () => {
+    expect(files.get('tokens.css')).toContain('--font-weight-semi: 600;');
+    expect(files.get('tokens.css')).toContain('--font-weight-semi: 800;');
+    expect(files.get('vars.scss')).toContain('$font-weight-semi: 600;');
+    expect(files.get('tokens.scss')).toMatch(/'font-weight-semi': 600,/);
+    expect(files.get('tokens.mjs')).toMatch(/fontWeightSemi: 600,/);
+    expect(files.get('tokens.json')).toMatch(/"value": 600\b/);
+
+    for (const [name, text] of files) {
+      if (name !== 'tokens.tokens.json') {
+        expect(text).not.toContain('semi-bold');
+      }
+    }
+  });
+
+  test('CSS keywords and other token types are left as written', () => {
+    expect(files.get('tokens.css')).toContain('--font-weight-strong: bold;');
+    expect(files.get('tokens.css')).toContain('--font-family-label: medium;');
+  });
+
+  test('DTCG output keeps the keyword', () => {
+    expect(files.get('tokens.tokens.json')).toContain('"semi-bold"');
   });
 });

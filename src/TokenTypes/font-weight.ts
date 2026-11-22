@@ -1,0 +1,33 @@
+// The DTCG `fontWeight` keywords and the weight each one names. A keyword is
+// kept as written, so it goes back to DTCG unchanged, and read as its number.
+export const WEIGHT_KEYWORDS: ReadonlyMap<string, number> = new Map([
+  ['thin', 100],
+  ['hairline', 100],
+  ['extra-light', 200],
+  ['ultra-light', 200],
+  ['light', 300],
+  ['normal', 400],
+  ['regular', 400],
+  ['book', 400],
+  ['medium', 500],
+  ['semi-bold', 600],
+  ['demi-bold', 600],
+  ['bold', 700],
+  ['extra-bold', 800],
+  ['ultra-bold', 800],
+  ['black', 900],
+  ['heavy', 900],
+  ['extra-black', 950],
+  ['ultra-black', 950],
+]);
+
+const CSS_WEIGHT_KEYWORDS = new Set(['normal', 'bold']);
+
+/**
+ * The number for a DTCG `fontWeight` keyword CSS has no word for (`semi-bold`
+ * → 600), or undefined for anything CSS reads as written.
+ */
+export const cssFontWeight = (value: unknown): number | undefined =>
+  typeof value === 'string' && !CSS_WEIGHT_KEYWORDS.has(value)
+    ? WEIGHT_KEYWORDS.get(value)
+    : undefined;
