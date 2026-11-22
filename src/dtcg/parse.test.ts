@@ -491,3 +491,32 @@ describe('parseDtcg: a top-level group that is not the token type (M16)', () => 
     ]);
   });
 });
+
+describe('parseDtcg: sRGB components outside 0 to 1', () => {
+  const srgb = (...components: number[]) => ({ colorSpace: 'srgb', components });
+  const color = (...components: number[]) => ({ $type: 'color', $value: srgb(...components) });
+
+  test('0 to 255 components are an error naming the token, not a clamped color', () => {
+    expect(() => parseDtcg({ brand: { orange: color(255, 128, 0) } })).toThrow(
+      /token "brand\.orange" has the sRGB components \[255,128,0\].*0 to 1/,
+    );
+    expect(() => parseDtcg({ a: color(0.2, -0.5, 0.2) })).toThrow(/token "a"/);
+  });
+
+  test('a color inside a shadow or a mode is checked too', () => {
+    const px = { value: 1, unit: 'px' };
+    const shadow = { color: srgb(255, 0, 0), offsetX: px, offsetY: px, blur: px, spread: px };
+
+    expect(() => parseDtcg({ s: { $type: 'shadow', $value: shadow } })).toThrow(/token "s"/);
+    expect(() =>
+      parseDtcg({ a: { ...color(1, 0, 0), $extensions: { mode: { dark: srgb(0, 255, 0) } } } }),
+    ).toThrow(/token "a"/);
+  });
+
+  test('components in range, at the ends and with float noise, still parse', () => {
+    expect(String(parseDtcg({ a: color(1, 0.5, 0) })[0]!.value)).toBe('rgb(255, 128, 0)');
+    expect(String(parseDtcg({ a: color(1.0000000001, 0, -1e-12) })[0]!.value)).toBe(
+      'rgb(255, 0, 0)',
+    );
+  });
+});

@@ -1086,6 +1086,11 @@ const listTypes: ReadonlySet<string> = new Set([
   DtcgTypes.transition,
 ]);
 
+// sRGB components run from 0 to 1. Anything else would be clamped into a
+// different color (`[255, 128, 0]` into yellow), so it is refused; float
+// noise at the ends is not.
+const outOfRange = (n: unknown): boolean => typeof n === 'number' && (n < -1e-6 || n > 1 + 1e-6);
+
 /**
  * What teikn has no way to hold in a DTCG value, worded to follow the token's
  * name in an error; null when the whole value converts.
@@ -1137,6 +1142,18 @@ export const unreadableDtcg = (value: unknown, type: string): string | null => {
       : `has the ${type} ${JSON.stringify(value)}, which teikn cannot read: \`value\` must be ` +
           `a number and \`unit\` a ${type} unit teikn knows (lower-case, such as ` +
           `${type === DtcgTypes.duration ? '"ms" or "s"' : '"px" or "rem"'}).`;
+  }
+
+  if (
+    isDtcgColor(value) &&
+    value.colorSpace === 'srgb' &&
+    Array.isArray(value.components) &&
+    value.components.some(outOfRange)
+  ) {
+    return (
+      `has the sRGB components ${JSON.stringify(value.components)}. DTCG sRGB components run ` +
+      `from 0 to 1 (255 in 8-bit is 1, 128 is about 0.5); divide 8-bit values by 255.`
+    );
   }
 
   if (isDtcgColor(value) && Array.isArray(value.components)) {
