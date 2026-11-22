@@ -284,11 +284,13 @@ describe('5b. a parsed shadow goes back with the fields it had', () => {
 });
 
 describe('6. units DTCG cannot express', () => {
-  test('an em shadow throws instead of being relabeled px', () => {
-    expect(() => serializeDtcg(group('shadow', { s: new BoxShadow('0 0.5em 1em #000') }))).toThrow(
-      /box-shadow in "em".*only px and rem/,
-    );
-    expect(() => serializeDtcg(group('shadow', { s: '0 0.5em 1em #000' }))).toThrow(/"em"/);
+  test('an em shadow keeps its unit, as an em dimension or border does', () => {
+    const em = (value: number) => ({ value, unit: 'em' });
+    const doc = stable(group('shadow', { s: new BoxShadow('0 0.5em 1em #000') }));
+
+    expect(doc.shadow.s.$value).toMatchObject({ offsetX: em(0), offsetY: em(0.5), blur: em(1) });
+    expect(String(parseDtcg(doc)[0]!.value)).toBe('0 0.5em 1em rgb(0, 0, 0)');
+    expect(stable(group('shadow', { s: '0 0.5em 1em #000' })).shadow.s.$value.blur).toEqual(em(1));
   });
 
   test('rem shadows serialize in rem', () => {

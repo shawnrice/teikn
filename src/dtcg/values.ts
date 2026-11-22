@@ -721,16 +721,8 @@ const shadowToDtcgWithRefs = (shadow: BoxShadow, refMap?: DtcgRefMap): Record<st
   const { unit } = shadow;
   const parsedWith = shadowFields.get(shadow);
 
-  // DTCG `dimension` only permits px/rem. Relabeling an em shadow as px would
-  // silently change its size, so refuse instead.
-  if (unit !== 'px' && unit !== 'rem') {
-    throw new Error(
-      `DTCG serialization: a box-shadow in "${unit}" (${shadow.toString()}) cannot be expressed. ` +
-        `DTCG shadow lengths are dimensions, which allow only px and rem; author the shadow in ` +
-        `px or rem, or drop the DTCG generator for this token.`,
-    );
-  }
-
+  // DTCG `dimension` only permits px/rem; any other unit is written as it is,
+  // as a dimension or border width is, since relabeling it px would resize it.
   return {
     // Handles an identity ref (shared Color → `{alias}`), a leftover `{ref}`
     // string, or a concrete color — mirroring how borders serialize their color.
