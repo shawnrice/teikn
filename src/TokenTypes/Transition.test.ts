@@ -611,3 +611,17 @@ describe('a negative duration is rejected', () => {
     expect(String(new Transition('0s', 'ease'))).toBe('0s ease');
   });
 });
+
+describe('a {ref} in the shorthand string', () => {
+  it.each([
+    new Transition({ duration: '{dur.fast}', timingFunction: 'ease' }),
+    new Transition({ duration: '200ms', timingFunction: '{ease.out}' }),
+    new Transition({ duration: '200ms', timingFunction: 'ease', delay: '{dur.fast}' }),
+    new Transition({ duration: '200ms', timingFunction: 'ease', property: '{prop}' }),
+  ])('%s is sent to the object form', transition => {
+    expect(() => new Transition(String(transition))).toThrow(
+      /a \{ref\} for the duration, timingFunction, delay or property must be given in the object form/,
+    );
+    expect(Transition.tryParse(String(transition))).toBeNull();
+  });
+});

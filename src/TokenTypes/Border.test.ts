@@ -124,3 +124,27 @@ describe('Border', () => {
     });
   });
 });
+
+describe('a {ref} in the shorthand string', () => {
+  test('a width or style ref is sent to the object form, naming the field', () => {
+    const width = String(new Border({ width: '{size.thin}', style: 'solid', color: 'red' }));
+    const style = String(new Border({ width: '1px', style: '{border.style}', color: 'red' }));
+
+    expect(() => new Border(width)).toThrow(
+      'a {ref} for the width must be given in the object form',
+    );
+    expect(() => new Border(style)).toThrow(
+      'a {ref} for the style must be given in the object form',
+    );
+    expect(() => new Border('{w} {s} {c}')).toThrow(
+      'a {ref} for the width or style must be given in the object form',
+    );
+    expect(() => new Border('{w} solid {c}')).toThrow('a {ref} for the width must be given');
+  });
+
+  test('a color ref still parses, and other failures keep their message', () => {
+    expect(String(new Border('1px solid {color.line}'))).toBe('1px solid {color.line}');
+    expect(() => new Border('1px solid')).toThrow('Expected the CSS shorthand');
+    expect(() => new Border('1px solid {color.line} extra')).toThrow('Expected the CSS shorthand');
+  });
+});

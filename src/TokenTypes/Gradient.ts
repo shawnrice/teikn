@@ -92,6 +92,13 @@ const parseStop = (str: string): GradientStop => {
     throw new Error(`Unsupported gradient stop "${str.trim()}": color hints are not supported`);
   }
 
+  if (words.slice(1).some(isRefString)) {
+    throw new Error(
+      `Unsupported gradient stop "${str.trim()}": a {ref} for a stop position must be given in ` +
+        `the object form, e.g. new LinearGradient(angle, [[color, "{ref}"]])`,
+    );
+  }
+
   // Up to two trailing positions; at least one word is left for the color.
   const isPos = (i: number): boolean => i > 0 && positionRe.test(words[i]!);
   const last = words.length - 1;

@@ -68,7 +68,10 @@ const parseShorthand = (css: string): Shorthand | string => {
         `ease/linear keywords can be represented)`
       );
     } else if (property !== null || !isPropertyName(part)) {
-      return `unexpected "${part}"`;
+      return isRefString(part)
+        ? `a {ref} for the duration, timingFunction, delay or property must be given in the ` +
+            `object form: new Transition({ duration, timingFunction, delay, property })`
+        : `unexpected "${part}"`;
     } else {
       property = part;
     }

@@ -850,3 +850,21 @@ describe('RadialGradient size, shape and position are validated', () => {
     expect(new RadialGradient({ size: 'Closest-Side' }, stops).size).toBe('Closest-Side');
   });
 });
+
+describe('survey-4 gradient parsing', () => {
+  it('sends a stop position {ref} in the string form to the object form', () => {
+    const linear = String(new LinearGradient(90, [['red', '{stop.mid}'], 'blue']));
+    const radial = String(new RadialGradient({ shape: 'circle' }, [['red', '{stop.mid}'], 'blue']));
+
+    expect(() => new LinearGradient(linear)).toThrow(
+      'a {ref} for a stop position must be given in the object form',
+    );
+    expect(() => new RadialGradient(radial)).toThrow(
+      'a {ref} for a stop position must be given in the object form',
+    );
+    // A color ref still parses.
+    expect(String(new LinearGradient('linear-gradient(to right, {a}, {b} 50%)'))).toBe(
+      'linear-gradient(to right, {a}, {b} 50%)',
+    );
+  });
+});
