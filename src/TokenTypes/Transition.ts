@@ -95,6 +95,10 @@ const parseShorthand = (css: string): Shorthand | string => {
     return `invalid timing function "${timing}"`;
   }
 
+  if (duration.value < 0) {
+    return `duration cannot be negative, got ${duration}`;
+  }
+
   return { duration, timingFunction, delay, property: property ?? 'all' };
 };
 
@@ -111,6 +115,17 @@ const toDuration = (value: Duration | string): Duration | string => {
   }
 
   return new Duration(value);
+};
+
+// A negative `transition-duration` is invalid CSS; a negative delay is not.
+const toTransitionDuration = (value: Duration | string): Duration | string => {
+  const duration = toDuration(value);
+
+  if (duration instanceof Duration && duration.value < 0) {
+    throw new Error(`Invalid transition: duration cannot be negative, got ${duration}`);
+  }
+
+  return duration;
 };
 
 const toTiming = (value: CubicBezier | string): CubicBezier | string => {
@@ -217,7 +232,7 @@ export class Transition implements RefFields {
     // Object input: { duration, timingFunction, delay?, property? }
     if (typeof first === 'object' && !(first instanceof Duration)) {
       const opts = first as TransitionInput;
-      this.#duration = toDuration(opts.duration);
+      this.#duration = toTransitionDuration(opts.duration);
       this.#timingFunction = toTiming(opts.timingFunction);
       this.#delay = opts.delay !== undefined ? toDuration(opts.delay) : new Duration(0, 's');
       this.#property = toProperty(opts.property);
@@ -225,7 +240,7 @@ export class Transition implements RefFields {
       return;
     }
 
-    this.#duration = toDuration(first);
+    this.#duration = toTransitionDuration(first);
     this.#timingFunction = toTiming(timingFunction ?? 'ease');
     this.#delay = delay !== undefined ? toDuration(delay) : new Duration(0, 's');
     this.#property = toProperty(property);
