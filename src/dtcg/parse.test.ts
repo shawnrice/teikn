@@ -518,3 +518,22 @@ describe('parseDtcg: sRGB components outside 0 to 1', () => {
     expect(String(parseDtcg({ a: color(1.0000000001, 0, -1e-12) })[0]!.value)).toBe('rgb(255 0 0)');
   });
 });
+
+describe('font families read from DTCG', () => {
+  test('M2: a name CSS cannot read bare is quoted', () => {
+    const parsed = parseDtcg({
+      stack: { $type: 'fontFamily', $value: ['Exo 2', 'sans-serif'] },
+      icons: { $type: 'fontFamily', $value: 'Font Awesome 5 Free' },
+      apostrophe: { $type: 'fontFamily', $value: "O'Reilly Sans" },
+      plain: { $type: 'fontFamily', $value: ['Helvetica Neue', 'serif'] },
+    });
+
+    expect(parsed.map(t => t.value)).toEqual([
+      '"Exo 2", sans-serif',
+      '"Font Awesome 5 Free"',
+      `"O'Reilly Sans"`,
+      'Helvetica Neue, serif',
+    ]);
+    expect(serializeDtcg(parsed).icons).toMatchObject({ $value: 'Font Awesome 5 Free' });
+  });
+});

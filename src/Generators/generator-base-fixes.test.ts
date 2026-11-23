@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { dp, group, scale, theme, tokens } from '../builders.js';
+import { compileString } from 'sass';
+
+import { composite, dp, group, ref, scale, theme, tokens } from '../builders.js';
 import { ColorTransformPlugin, StripTypePrefixPlugin } from '../Plugins/index.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
@@ -8,6 +10,7 @@ import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { Typography } from '../TokenTypes/Typography.js';
 import { CssVars } from './CssVars.js';
 import { Dtcg } from './Dtcg.js';
 import { Html } from './Html.js';
@@ -279,5 +282,200 @@ describe('ColorTransformPlugin hex reaches colors inside composites', () => {
     expect(String(new Color(hex))).toBe(pink);
     expect(JSON.stringify(hex)).toBe(`"${pink}"`);
     expect(String(hex.setAlpha(0.5))).toBe('rgb(255 209 223 / 0.5)');
+  });
+});
+
+const everyGenerator = () => [
+  new CssVars(),
+  new Scss(),
+  new ScssVars({ filename: 'vars' }),
+  new JavaScript(),
+  new TypeScriptDeclarations(),
+  new Json(),
+  new Html(),
+  new Storybook(),
+  new Dtcg(),
+];
+
+describe('a font stack is printed from its list of family names', () => {
+  const families = group('font-family', {
+    stack: {
+      value: ['Helvetica Neue', 'Font 2', 'sans-serif'],
+      modes: { dense: ['Exo 2', 'serif'] },
+    },
+    quoted: { value: ['"Roboto Condensed"', 'sans-serif'] },
+    written: '"Roboto Condensed", sans-serif',
+    bare: 'Source Sans 3',
+  });
+  const set = tokens(
+    families,
+    group('typography', {
+      body: new Typography({ fontFamily: 'Source Sans 3', fontSize: dp(16), fontWeight: 400 }),
+      exo: new Typography({ fontFamily: ['Exo 2', 'sans-serif'], fontSize: dp(16) }),
+    }),
+    composite('typography', {
+      plain: { fontFamily: ['Exo 2', 'sans-serif'] as unknown as string, fontSize: '1rem' },
+    }),
+    group('button', { font: ref('font-family.stack') }),
+    // Not a font type: the list is left alone.
+    group('other', { list: { value: ['a b', 'c'] } }),
+  );
+  const files = new Teikn({
+    generators: everyGenerator(),
+    themes: [theme('dark', families, { stack: ['Font 3', 'serif'] })],
+  }).generateToStrings(set);
+  const file = (name: string): string => files.get(name)!;
+
+  test('M7: a font-family list is comma-joined, quoting a name CSS cannot read bare', () => {
+    expect(file('tokens.css')).toContain(
+      '--font-family-stack: Helvetica Neue, "Font 2", sans-serif;',
+    );
+    expect(file('tokens.css')).toContain('--font-family-stack: "Exo 2", serif;');
+    expect(file('tokens.css')).toContain('--font-family-stack: "Font 3", serif;');
+    expect(file('tokens.css')).toContain('--font-family-quoted: "Roboto Condensed", sans-serif;');
+    expect(file('vars.scss')).toContain(
+      '$font-family-stack: Helvetica Neue, "Font 2", sans-serif;',
+    );
+    expect(file('vars.scss')).toContain('$font-family-stack-dense: "Exo 2", serif;');
+    expect(file('tokens.scss')).toContain(
+      `'font-family-stack': (Helvetica Neue, "Font 2", sans-serif),`,
+    );
+    expect(file('tokens.mjs')).toContain(
+      `fontFamilyStack: 'Helvetica Neue, "Font 2", sans-serif',`,
+    );
+    expect(file('tokens.mjs')).toContain(`fontFamilyStack: '"Exo 2", serif',`);
+    expect(file('tokens.d.mts')).toContain(
+      `readonly fontFamilyStack: 'Helvetica Neue, "Font 2", sans-serif';`,
+    );
+    expect(JSON.parse(file('tokens.json')).fontFamilyStack).toMatchObject({
+      value: 'Helvetica Neue, "Font 2", sans-serif',
+      modes: { dense: '"Exo 2", serif', dark: '"Font 3", serif' },
+    });
+    expect(file('tokens.html')).toContain(
+      'style="font-family:Helvetica Neue, &quot;Font 2&quot;, sans-serif"',
+    );
+    // A token of another type that refers to the stack gets the same CSS.
+    expect(file('tokens.css')).toContain('--button-font: Helvetica Neue, "Font 2", sans-serif;');
+    expect(file('tokens.css')).toContain('--button-font: "Exo 2", serif;');
+    expect(file('tokens.mjs')).toContain(`buttonFont: 'Helvetica Neue, "Font 2", sans-serif',`);
+    expect(file('tokens.stories.tsx')).toContain(`'dense': "\\"Exo 2\\", serif"`);
+  });
+
+  test('M7: Sass reads the list as a font stack', () => {
+    const { css } = compileString(`${file('vars.scss')}\n.a { font-family: $font-family-stack; }`);
+
+    expect(css).toContain('font-family: Helvetica Neue, "Font 2", sans-serif;');
+    expect(() => compileString(file('tokens.scss'))).not.toThrow();
+  });
+
+  test('M2: a typography quotes a family CSS cannot read bare', () => {
+    for (const name of ['tokens.css', 'tokens.scss', 'vars.scss', 'tokens.mjs', 'tokens.d.mts']) {
+      expect(file(name)).toContain('400 1rem "Source Sans 3"');
+      expect(file(name)).toContain('1rem "Exo 2", sans-serif');
+    }
+
+    const json = JSON.parse(file('tokens.json'));
+
+    expect(json.typographyBody.value).toBe('400 1rem "Source Sans 3"');
+    expect(json.typographyPlain.value.fontFamily).toBe('"Exo 2", sans-serif');
+    expect(file('tokens.mjs')).toContain(String.raw`{"fontFamily":"\"Exo 2\", sans-serif"`);
+    expect(file('tokens.html')).toContain('style="font-family:&quot;Source Sans 3&quot;;');
+    expect(file('tokens.html')).toContain('style="font-family:&quot;Exo 2&quot;, sans-serif;');
+    expect(file('tokens.html')).not.toContain('Exo 2,sans-serif');
+  });
+
+  test('a font-family string is emitted exactly as written, and other lists are untouched', () => {
+    expect(file('tokens.css')).toContain('--font-family-written: "Roboto Condensed", sans-serif;');
+    expect(file('tokens.css')).toContain('--font-family-bare: Source Sans 3;');
+    expect(file('tokens.css')).toContain('--other-list: a b c;');
+    expect(file('tokens.mjs')).toContain('otherList: ["a b","c"],');
+  });
+
+  test('H2: DTCG gets unquoted names, a list for a stack and a string for one family', () => {
+    const doc = JSON.parse(file('tokens.tokens.json'));
+    const condensed = ['Roboto Condensed', 'sans-serif'];
+
+    expect(doc['font-family-stack'].$value).toEqual(['Helvetica Neue', 'Font 2', 'sans-serif']);
+    expect(doc['font-family-stack'].$extensions.mode).toEqual({
+      dense: ['Exo 2', 'serif'],
+      dark: ['Font 3', 'serif'],
+    });
+    expect(doc['font-family-quoted'].$value).toEqual(condensed);
+    expect(doc['font-family-written'].$value).toEqual(condensed);
+    expect(doc['font-family-bare'].$value).toBe('Source Sans 3');
+    expect(doc['typography-body'].$value.fontFamily).toBe('Source Sans 3');
+    expect(doc['typography-exo'].$value.fontFamily).toEqual(['Exo 2', 'sans-serif']);
+    expect(doc['typography-plain'].$value.fontFamily).toEqual(['Exo 2', 'sans-serif']);
+  });
+});
+
+describe('a font-weight keyword reads as its number wherever CSS will see it', () => {
+  const weights = group('font-weight', { strong: 'semi-bold', top: 'black' });
+  const set = tokens(
+    weights,
+    group('button', {
+      weight: ref('font-weight.strong'),
+      text: '{font-weight.strong}',
+      linked: ref('font-weight.strong', { link: true }),
+    }),
+    group('font-weight', { alias: ref('strong') }),
+    composite('typography', {
+      plain: { fontFamily: 'Inter', fontSize: '12px', fontWeight: 'semi-bold' },
+      refd: { fontFamily: 'Inter', fontSize: '12px', fontWeight: '{font-weight.strong}' },
+    }),
+  );
+  const files = new Teikn({
+    generators: everyGenerator(),
+    themes: [theme('dark', weights, { strong: 'heavy' })],
+  }).generateToStrings(set);
+  const file = (name: string): string => files.get(name)!;
+
+  test('H3: no generator but DTCG emits the keyword', () => {
+    for (const [name, text] of files) {
+      if (name !== 'tokens.tokens.json') {
+        expect([name, text.match(/.*(?:semi-bold|heavy|black).*/)?.[0]]).toEqual([name, undefined]);
+      }
+    }
+  });
+
+  test('H3: a reference from another type is the number, in the value and in a mode', () => {
+    expect(file('tokens.css')).toContain('--button-weight: 600;');
+    expect(file('tokens.css')).toContain('--button-text: 600;');
+    expect(file('tokens.css')).toContain('--button-weight: 900;');
+    expect(file('tokens.css')).toContain('--button-linked: var(--font-weight-strong);');
+    expect(file('vars.scss')).toContain('$button-weight: 600;');
+    expect(file('vars.scss')).toContain('$button-weight-dark: 900;');
+    expect(file('tokens.scss')).toContain(`'button-text': 600,`);
+    expect(file('tokens.mjs')).toContain('buttonWeight: 600,');
+    expect(file('tokens.mjs')).toContain('buttonLinked: 600,');
+    expect(file('tokens.mjs')).toContain('buttonLinked: 900,');
+    expect(file('tokens.d.mts')).toContain('readonly buttonLinked: 600;');
+    expect(JSON.parse(file('tokens.json')).buttonLinked).toMatchObject({
+      value: 600,
+      modes: { dark: 900 },
+    });
+  });
+
+  test('H3: a plain typography composite holds the number', () => {
+    expect(file('tokens.css')).toContain('--typography-plain: Inter 12px 600;');
+    expect(file('tokens.css')).toContain('--typography-refd: Inter 12px 600;');
+    expect(file('tokens.mjs')).toContain('"fontWeight":600}');
+    expect(file('tokens.d.mts')).toContain('readonly fontWeight: 600 }');
+    expect(JSON.parse(file('tokens.json')).typographyPlain.value.fontWeight).toBe(600);
+  });
+
+  test('H3: Html shows and applies the number', () => {
+    expect(file('tokens.html')).toContain('style="font-weight:600"');
+    expect(file('tokens.html')).toContain('font-size:12px;font-weight:600"');
+  });
+
+  test('DTCG keeps each keyword where it was authored', () => {
+    const doc = JSON.parse(file('tokens.tokens.json'));
+
+    expect(doc['font-weight-strong'].$value).toBe('semi-bold');
+    expect(doc['font-weight-strong'].$extensions.mode).toEqual({ dark: 'heavy' });
+    expect(doc['font-weight-alias'].$value).toBe('semi-bold');
+    expect(doc['typography-plain'].$value.fontWeight).toBe('semi-bold');
+    expect(doc['button-linked'].$value).toBe('{font-weight-strong}');
   });
 });

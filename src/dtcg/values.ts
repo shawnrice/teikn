@@ -5,6 +5,13 @@ import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Dimension, isDimensionUnit } from '../TokenTypes/Dimension.js';
 import type { DimensionUnit } from '../TokenTypes/Dimension.js';
 import { Duration, isDurationUnit } from '../TokenTypes/Duration.js';
+import {
+  cssFontFamily,
+  dtcgFontFamily,
+  isFontFamilyType,
+  isFontNameList,
+} from '../TokenTypes/font-family.js';
+import { isFontWeightType } from '../TokenTypes/font-weight.js';
 import type { GradientStop, StopInput } from '../TokenTypes/Gradient.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
@@ -125,8 +132,17 @@ const teiknToDtcgMap: Record<string, string> = {
 export const dtcgTypeToTeikn = (type: string): string =>
   Object.hasOwn(dtcgToTeiknMap, type) ? dtcgToTeiknMap[type]! : type;
 
-export const teiknTypeToDtcg = (type: string): string =>
-  Object.hasOwn(teiknToDtcgMap, type) ? teiknToDtcgMap[type]! : type;
+export const teiknTypeToDtcg = (type: string): string => {
+  if (isFontWeightType(type)) {
+    return DtcgTypes.fontWeight;
+  }
+
+  if (isFontFamilyType(type)) {
+    return DtcgTypes.fontFamily;
+  }
+
+  return Object.hasOwn(teiknToDtcgMap, type) ? teiknToDtcgMap[type]! : type;
+};
 
 const dtcgTypeNames: ReadonlySet<string> = new Set(Object.values(DtcgTypes));
 
@@ -429,8 +445,7 @@ const gradientsToTeikn = (value: unknown): unknown => {
   return gradientToTeikn(value) ?? value;
 };
 
-const fontFamilyToTeikn = (value: string | string[]): string =>
-  Array.isArray(value) ? value.join(', ') : value;
+const fontFamilyToTeikn = (value: string | string[]): string => cssFontFamily(value);
 
 // ─── Composite field converter ───────────────────────────────
 
@@ -740,7 +755,7 @@ const typographyToDtcg = (t: Typography, refMap?: DtcgRefMap): Record<string, un
   // string and read a weight keyword as its number.
   const authored = t.__teikn_fields__();
   const result: Record<string, unknown> = {
-    fontFamily: authored.fontFamily,
+    fontFamily: dtcgFontFamily(authored.fontFamily as string | string[]),
     fontSize: dimFieldToDtcg(t.fontSize, refMap),
   };
 
@@ -880,6 +895,7 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
 
   switch (dtcgType) {
     case DtcgTypes.fontFamily:
+      return { value: dtcgFontFamily(value), type: dtcgType };
     case DtcgTypes.fontWeight:
     case DtcgTypes.fontStyle:
     case DtcgTypes.strokeStyle:
@@ -959,6 +975,14 @@ const convertComposite = (
       return [key, converted.value];
     }
 
+    if (
+      dtcgType === DtcgTypes.typography &&
+      key === 'fontFamily' &&
+      isFontNameList([val].flat(2))
+    ) {
+      return [key, dtcgFontFamily([val].flat(2) as string[])];
+    }
+
     if (typeof val !== 'string' && typeof val !== 'number') {
       return [key, convertNested(val)];
     }
@@ -1016,6 +1040,10 @@ export const teiknToDtcg = (value: unknown, type: string, refMap?: DtcgRefMap): 
 
   // A list of first-class values is not a value of the token's type.
   if (Array.isArray(value)) {
+    if (dtcgType === DtcgTypes.fontFamily && isFontNameList(value)) {
+      return { value: dtcgFontFamily(value), type: dtcgType };
+    }
+
     return dtcgType && !value.some(isFirstClassValue)
       ? { value: convertNested(value) as DtcgValue, type: dtcgType }
       : untyped(convertNested(value));

@@ -1,4 +1,5 @@
 import { Dimension } from './Dimension.js';
+import { cssFontFamily } from './font-family.js';
 import { WEIGHT_KEYWORDS } from './font-weight.js';
 import { CSS_NUMBER, assertNotPaddedRef, formatNumber } from './parse-utils.js';
 import type { RefFields } from './ref-guard.js';
@@ -31,9 +32,6 @@ const toFamily = (value: string | readonly string[]): string | readonly string[]
 
 // A unitless field is a number, or a `{ref}` string emitted verbatim.
 const fmt = (n: number | string): string => (typeof n === 'number' ? formatNumber(n) : n);
-
-const joinFamily = (value: string | readonly string[]): string =>
-  typeof value === 'string' ? value : value.join(', ');
 
 // fontSize / letterSpacing are lengths. We accept a `Dimension` or a CSS
 // string and coerce to `Dimension`, mirroring how `Transition` coerces its
@@ -207,7 +205,7 @@ export class Typography implements RefFields {
   }
 
   get fontFamily(): string {
-    return joinFamily(this.#fontFamily);
+    return cssFontFamily(this.#fontFamily);
   }
   get fontSize(): Dimension | string {
     return this.#fontSize;

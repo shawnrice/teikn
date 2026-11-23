@@ -218,3 +218,23 @@ describe('fontWeight keywords', () => {
     );
   });
 });
+
+describe('font family printing', () => {
+  const size = { fontSize: '16px' };
+
+  test.each([
+    ['Source Sans 3', '"Source Sans 3"'],
+    [['Exo 2', 'sans-serif'], '"Exo 2", sans-serif'],
+    ["O'Reilly Sans", `"O'Reilly Sans"`],
+    ['Helvetica Neue, system-ui, sans-serif', 'Helvetica Neue, system-ui, sans-serif'],
+    [`'Font Awesome 5 Free', "serif", serif`, `'Font Awesome 5 Free', "serif", serif`],
+    [['"Roboto Condensed", Exo 2', 'serif'], '"Roboto Condensed", "Exo 2", serif'],
+    ['var(--font, "A, B"), ui-sans-serif', 'var(--font, "A, B"), ui-sans-serif'],
+    ['{font.body}', '{font.body}'],
+  ])('M2: %p prints as %p', (fontFamily, printed) => {
+    const typography = new Typography({ ...size, fontFamily });
+
+    expect(typography.fontFamily).toBe(printed);
+    expect(String(typography)).toBe(`16px ${printed}`);
+  });
+});

@@ -64,7 +64,10 @@ exports[`Dtcg tests > snapshot test with standard token set 1`] = `
   },
   "font": {
     "body": {
-      "$value": "Arial, sans-serif"
+      "$value": [
+        "Arial",
+        "sans-serif"
+      ]
     },
     "$type": "fontFamily"
   },
