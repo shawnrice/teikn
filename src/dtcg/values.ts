@@ -1,10 +1,11 @@
-import { Border } from '../TokenTypes/Border.js';
+import { Border, isBorderStyle } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Dimension, isDimensionUnit } from '../TokenTypes/Dimension.js';
 import type { DimensionUnit } from '../TokenTypes/Dimension.js';
 import { Duration, isDurationUnit } from '../TokenTypes/Duration.js';
+import { WEIGHT_KEYWORDS } from '../TokenTypes/font-weight.js';
 import type { GradientStop, StopInput } from '../TokenTypes/Gradient.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
@@ -318,8 +319,13 @@ const fieldColorToTeikn = (c: unknown): Color | string | null => {
 // document left out and an `inset: false` it spelled out go back as they were.
 const shadowFields = new WeakMap<BoxShadow, ReadonlySet<string>>();
 
-// BoxShadow offsets are plain numbers sharing one unit, so a layer with an
-// aliased length, an aliased layer, or an unrepresentable color yields null and
+// Zero is unit-agnostic; only non-zero lengths have to agree.
+const shadowUnits = (lengths: (ShadowLength | null)[]): (string | null)[] => [
+  ...new Set(lengths.filter(l => l !== null && l.value !== 0 && l.unit !== null).map(l => l!.unit)),
+];
+
+// BoxShadow offsets are plain numbers sharing one unit, so a layer with mixed
+// units, an aliased length, an aliased layer, or an unrepresentable color yields null and
 // the caller keeps the raw DTCG value instead of corrupting it.
 const shadowToTeikn = (value: unknown): BoxShadow | null => {
   if (!isPlainObject(value) || (value.inset !== undefined && typeof value.inset !== 'boolean')) {
@@ -334,19 +340,13 @@ const shadowToTeikn = (value: unknown): BoxShadow | null => {
   }
 
   const [offsetX, offsetY, blur, spread] = lengths as ShadowLength[];
-  // Zero is unit-agnostic; only non-zero lengths have to agree.
-  const units = new Set(
-    (lengths as ShadowLength[]).filter(l => l.value !== 0 && l.unit !== null).map(l => l.unit),
-  );
+  const units = shadowUnits(lengths);
 
-  if (units.size > 1) {
-    throw new Error(
-      `DTCG parse: a shadow mixes length units (${[...units].join(', ')}). teikn's BoxShadow ` +
-        `holds one unit for its offsets, blur and spread — use a single unit per shadow.`,
-    );
+  if (units.length > 1) {
+    return null;
   }
 
-  const unit = [...units][0] ?? (lengths as ShadowLength[]).find(l => l.unit !== null)?.unit;
+  const unit = units[0] ?? (lengths as ShadowLength[]).find(l => l.unit !== null)?.unit;
   const shadow = new BoxShadow({
     offsetX: offsetX!.value,
     offsetY: offsetY!.value,
@@ -623,39 +623,36 @@ const colorFieldToDtcg = (value: Color | string, refMap?: DtcgRefMap): unknown =
 
 const percentRe = /^([+-]?(?:\d+\.?\d*|\.\d+))%$/;
 
+// DTCG stop positions are unitless fractions of the gradient axis, so only an
+// absent, aliased or single percentage position converts.
+const isStopFraction = (position: string | undefined): boolean =>
+  position === undefined || isAlias(position) || percentRe.test(position.trim());
+
 // A stop's position as a DTCG 0–1 fraction; null when the stop has none.
 const stopFraction = (position: string | undefined): number | string | null => {
   if (position === undefined) {
     return null;
   }
 
-  if (isAlias(position)) {
-    return position;
-  }
-
-  const m = position.trim().match(percentRe);
-
-  if (!m) {
-    throw new Error(
-      `DTCG serialization: gradient stop position "${position}" cannot be expressed. DTCG stop ` +
-        `positions are unitless fractions of the gradient axis, so only percentages convert; ` +
-        `use a percentage position or drop the DTCG generator for this token.`,
-    );
-  }
-
-  return trim(parseFloat(m[1]!) / 100, 12);
+  return isAlias(position) ? position : trim(parseFloat(position) / 100, 12);
 };
 
 // CSS's rule for unpositioned stops: the first is 0, the last is 1, and the
-// rest are spread evenly between their nearest positioned neighbors.
-const stopPositions = (stops: readonly GradientStop[]): (number | string)[] => {
+// rest are spread evenly between their nearest positioned neighbors. Null when
+// a position cannot be expressed, or an unpositioned stop sits next to an
+// aliased position and so cannot be placed.
+const stopPositions = (stops: readonly GradientStop[]): (number | string)[] | null => {
+  if (!stops.every(stop => isStopFraction(stop.position))) {
+    return null;
+  }
+
   const ends = new Map([
     [stops.length - 1, 1],
     [0, 0],
   ]);
   const anchored = stops.map((stop, i) => stopFraction(stop.position) ?? ends.get(i) ?? null);
 
-  return anchored.map((p, i) => {
+  const placed = anchored.map((p, i) => {
     if (p !== null) {
       return p;
     }
@@ -665,29 +662,30 @@ const stopPositions = (stops: readonly GradientStop[]): (number | string)[] => {
     const from = anchored[prev];
     const to = anchored[next];
 
-    if (typeof from !== 'number' || typeof to !== 'number') {
-      throw new Error(
-        `DTCG serialization: cannot place an unpositioned gradient stop next to an aliased ` +
-          `position (${String(from)} … ${String(to)}); give the stop an explicit position.`,
-      );
-    }
-
-    return trim(from + ((to - from) * (i - prev)) / (next - prev), 12);
+    return typeof from === 'number' && typeof to === 'number'
+      ? trim(from + ((to - from) * (i - prev)) / (next - prev), 12)
+      : null;
   });
+
+  return placed.includes(null) ? null : (placed as (number | string)[]);
 };
 
+// Null when DTCG's `{ color, position }` stops cannot express the gradient.
 const gradientToDtcg = (
   gradient: LinearGradient | RadialGradient,
   refMap?: DtcgRefMap,
-): unknown[] => {
+): unknown[] | null => {
   const positions = stopPositions(gradient.stops);
 
   // Handles an identity ref (shared Color → `{alias}`), a leftover `{ref}`
   // string, or a concrete color — same as shadow/border colors.
-  return gradient.stops.map((stop, i) => ({
-    color: colorFieldToDtcg(stop.color, refMap),
-    position: positions[i],
-  }));
+  return (
+    positions &&
+    gradient.stops.map((stop, i) => ({
+      color: colorFieldToDtcg(stop.color, refMap),
+      position: positions[i],
+    }))
+  );
 };
 
 const transitionToDtcg = (t: Transition, refMap?: DtcgRefMap): Record<string, unknown> => {
@@ -772,7 +770,8 @@ const as = (type: string, converted: unknown): DtcgConverted => ({
 
 // Convert a first-class teikn value (instanceof-based) to its Dtcg
 // representation; the `$type` follows from the value, whatever the token's
-// type is called. Returns null when the value is not a first-class type.
+// type is called. Returns null when the value is not a first-class type. A
+// gradient DTCG cannot express is its CSS string, with no `$type`.
 const convertInstance = (value: unknown, refMap?: DtcgRefMap): DtcgConverted | null => {
   if (value instanceof Color) {
     return as(DtcgTypes.color, colorToDtcg(value));
@@ -794,14 +793,15 @@ const convertInstance = (value: unknown, refMap?: DtcgRefMap): DtcgConverted | n
   }
 
   if (value instanceof LinearGradient || value instanceof RadialGradient) {
-    return as(DtcgTypes.gradient, gradientToDtcg(value, refMap));
+    const stops = gradientToDtcg(value, refMap);
+
+    return stops ? as(DtcgTypes.gradient, stops) : untyped(value.toString());
   }
 
   if (value instanceof GradientList) {
-    return as(
-      DtcgTypes.gradient,
-      value.layers.map(g => gradientToDtcg(g, refMap)),
-    );
+    const layers = value.layers.map(g => gradientToDtcg(g, refMap));
+
+    return layers.includes(null) ? untyped(value.toString()) : as(DtcgTypes.gradient, layers);
   }
 
   if (value instanceof Dimension) {
@@ -914,8 +914,10 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
     }
     default: {
       const parsed = parseCssString(value, dtcgType);
+      const converted = parsed === null ? null : convertInstance(parsed);
 
-      return (parsed === null ? null : convertInstance(parsed)) ?? { value };
+      // An inexpressible value stays the string it was authored as.
+      return converted?.type === undefined ? { value } : converted;
     }
   }
 };
@@ -938,16 +940,59 @@ const compositeFieldTypes: Record<string, Record<string, string>> = {
   [DtcgTypes.typography]: { fontSize: DtcgTypes.dimension, letterSpacing: DtcgTypes.dimension },
 };
 
+// The fields a plain composite needs before it is a value of the type.
+const requiredFields: Record<string, readonly string[]> = {
+  [DtcgTypes.border]: ['color', 'width', 'style'],
+  [DtcgTypes.shadow]: ['color', 'offsetX', 'offsetY', 'blur'],
+  [DtcgTypes.transition]: ['duration', 'delay', 'timingFunction'],
+  [DtcgTypes.typography]: ['fontFamily', 'fontSize'],
+};
+
+// Four numbers are a DTCG cubic-bezier only with both x values in 0–1.
+const isCubicBezierArray = (value: unknown): boolean =>
+  isDtcgCubicBezier(value) &&
+  value.every(Number.isFinite) &&
+  [value[0], value[2]].every(x => x >= 0 && x <= 1);
+
+// What a field with no structured sub-value still has to be.
+const fieldChecks: Record<string, Record<string, (value: unknown) => boolean>> = {
+  [DtcgTypes.border]: {
+    style: value => typeof value !== 'string' || (isBorderStyle(value) && !noStroke.has(value)),
+  },
+  [DtcgTypes.typography]: {
+    fontWeight: value =>
+      typeof value === 'number' ? value >= 1 && value <= 1000 : WEIGHT_KEYWORDS.has(String(value)),
+    lineHeight: value => typeof value === 'number',
+  },
+};
+
+// CSS border styles that are not a DTCG `strokeStyle`.
+const noStroke: ReadonlySet<string> = new Set(['none', 'hidden']);
+
 // Composite objects — convert nested Color/CubicBezier/BoxShadow/dimensions
 const convertComposite = (
   value: Record<string, unknown>,
   dtcgType: string | undefined,
 ): DtcgConverted => {
   const fieldTypes = dtcgType === undefined ? undefined : compositeFieldTypes[dtcgType];
-  let expressible = true;
+  const checks =
+    dtcgType !== undefined && Object.hasOwn(fieldChecks, dtcgType) ? fieldChecks[dtcgType]! : {};
+  const required =
+    dtcgType !== undefined && Object.hasOwn(requiredFields, dtcgType)
+      ? requiredFields[dtcgType]!
+      : [];
+  let expressible = required.every(key => Object.hasOwn(value, key) && value[key] !== undefined);
 
   const fields = Object.entries(value).map(([key, val]): [string, unknown] => {
     const fieldType = fieldTypes && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : undefined;
+
+    if (Object.hasOwn(checks, key) && !isAlias(val)) {
+      expressible &&= checks[key]!(val);
+    }
+
+    if (fieldType === DtcgTypes.cubicBezier && Array.isArray(val)) {
+      expressible &&= isCubicBezierArray(val);
+    }
 
     if (fieldType !== DtcgTypes.cubicBezier && val instanceof CubicBezier) {
       return [key, convertField(val)];
@@ -965,6 +1010,8 @@ const convertComposite = (
 
     // `normal` letter-spacing is kept verbatim, as the Typography class emits it.
     if (key === 'letterSpacing' && val === 'normal') {
+      expressible = false;
+
       return [key, val];
     }
 
@@ -990,6 +1037,13 @@ const convertComposite = (
     : untyped(result);
 };
 
+// The types whose value can be an array: a font stack, a list of layers or
+// stops, and the four numbers of a curve.
+const arrayIsOfType = (value: unknown[], dtcgType: string): boolean =>
+  dtcgType === DtcgTypes.cubicBezier
+    ? isCubicBezierArray(value)
+    : dtcgType === DtcgTypes.fontFamily || listTypes.has(dtcgType);
+
 /**
  * Convert a teikn value to DTCG. The `$type` is derived from the value first
  * and the token's type name second; it is absent when neither yields a real
@@ -1014,9 +1068,10 @@ export const teiknToDtcg = (value: unknown, type: string, refMap?: DtcgRefMap): 
     return dtcgType ? { value: value as DtcgValue, type: dtcgType } : untyped(value);
   }
 
-  // A list of first-class values is not a value of the token's type.
+  // A list of first-class values is not a value of the token's type, nor is
+  // any array under a type that has no array form.
   if (Array.isArray(value)) {
-    return dtcgType && !value.some(isFirstClassValue)
+    return dtcgType && !value.some(isFirstClassValue) && arrayIsOfType(value, dtcgType)
       ? { value: convertNested(value) as DtcgValue, type: dtcgType }
       : untyped(convertNested(value));
   }
@@ -1090,6 +1145,15 @@ const listTypes: ReadonlySet<string> = new Set([
 // different color (`[255, 128, 0]` into yellow), so it is refused; float
 // noise at the ends is not.
 const outOfRange = (n: unknown): boolean => typeof n === 'number' && (n < -1e-6 || n > 1 + 1e-6);
+
+const mixedUnits = (shadow: Record<string, unknown>): string | null => {
+  const units = shadowUnits(shadowLengths.map(field => shadowLength(shadow[field])));
+
+  return units.length > 1
+    ? `mixes length units (${units.join(', ')}) in its shadow. teikn's BoxShadow holds one unit ` +
+        `for its offsets, blur and spread — use a single unit per shadow.`
+    : null;
+};
 
 /**
  * What teikn has no way to hold in a DTCG value, worded to follow the token's
@@ -1184,7 +1248,7 @@ export const unreadableDtcg = (value: unknown, type: string): string | null => {
       .map(([key, field]) =>
         unreadableDtcg(field, Object.hasOwn(fieldTypes, key) ? fieldTypes[key]! : 'unknown'),
       )
-      .find(problem => problem !== null) ?? null
+      .find(problem => problem !== null) ?? (type === DtcgTypes.shadow ? mixedUnits(fields) : null)
   );
 };
 

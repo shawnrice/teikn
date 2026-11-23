@@ -134,8 +134,13 @@ describe('2. gradient stop positions', () => {
     ]);
   });
 
-  test('a non-percent position throws instead of becoming a fraction', () => {
-    expect(() => positions([['red', '10px']])).toThrow(/"10px" cannot be expressed/);
+  test('a non-percent position is not turned into a fraction', () => {
+    const doc = stable(group('gradient', { g: new LinearGradient(90, [['red', '10px'], 'blue']) }));
+
+    expect(doc.gradient.g.$value).toBe(
+      'linear-gradient(to right, rgb(255 0 0) 10px, rgb(0 0 255))',
+    );
+    expect('$type' in doc.gradient.g).toBe(false);
   });
 
   test('positions keep full precision on parse', () => {
@@ -214,8 +219,15 @@ describe('4. shadow units and aliases', () => {
 
   test('mixed non-zero units are a clear error', () => {
     expect(() => parseDtcg(shadowDoc({ blur: px(1) }) as DtcgDocument)).toThrow(
-      /mixes length units \(rem, px\)/,
+      /token "s" mixes length units \(rem, px\)/,
     );
+  });
+
+  test('a plain shadow with mixed units serializes without a parse error', () => {
+    const value = { offsetX: '1px', offsetY: '0.5rem', blur: '2px', spread: '0px', color: 'red' };
+    const doc = serializeDtcg([{ name: 's', type: 'shadow', value }]) as any;
+
+    expect(doc.s.$value.offsetY).toEqual({ value: 0.5, unit: 'rem' });
   });
 
   test('a color alias is kept as a BoxShadow ref field', () => {
@@ -846,13 +858,14 @@ describe('15. plain-composite string fields', () => {
     expect(doc.spacing.z.$value).toEqual(px(0));
   });
 
-  test('`normal` letter-spacing stays verbatim and keeps the typography $type', () => {
+  test('`normal` letter-spacing stays verbatim, with no $type as it is not a dimension', () => {
     const doc = stable(
       composite('typography', {
         body: { fontFamily: 'Inter', fontSize: '16px', letterSpacing: 'normal' },
       }),
     );
-    expect(doc.typography.$type).toBe('typography');
+    expect('$type' in doc.typography).toBe(false);
+    expect('$type' in doc.typography.body).toBe(false);
     expect(doc.typography.body.$value.letterSpacing).toBe('normal');
   });
 

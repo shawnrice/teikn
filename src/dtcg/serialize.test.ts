@@ -5,7 +5,7 @@ import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Duration } from '../TokenTypes/Duration.js';
-import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { GradientList, LinearGradient } from '../TokenTypes/Gradient.js';
 import { Transition } from '../TokenTypes/Transition.js';
 import { parseDtcg } from './parse.js';
 import { serializeDtcg } from './serialize.js';
@@ -288,5 +288,85 @@ describe('serializeDtcg', () => {
     expect(serializeDtcg(tokens, { separator: '', hierarchical: false })).toHaveProperty(
       'colorprimary',
     );
+  });
+
+  // DTCG stops are `{ color, position }` with a 0–1 position: no lengths, no
+  // two-position stops.
+  test.each([
+    ['a px stop', 'linear-gradient(red 10px, blue)'],
+    ['a two-position stop', 'linear-gradient(red 10% 30%, blue)'],
+    ['a LinearGradient', new LinearGradient(90, [['red', '10px'], 'blue'])],
+    [
+      'a GradientList',
+      new GradientList([
+        new LinearGradient(90, ['red', 'blue']),
+        new LinearGradient(90, [['red', '10px'], 'blue']),
+      ]),
+    ],
+  ])('a gradient DTCG cannot express (%s) is written as its CSS string', (_, value) => {
+    const tokens: Token[] = [
+      { name: 'g', type: 'gradient', value, modes: { dark: value } },
+      { name: 'ok', type: 'gradient', value: 'linear-gradient(red, blue)', modes: { dark: value } },
+    ];
+    const doc = serializeDtcg(tokens) as any;
+
+    expect(doc.g.$value).toBe(String(value));
+    expect(doc.g).not.toHaveProperty('$type');
+    expect(doc.g.$extensions.teikn.type).toBe('gradient');
+    expect(doc.g.$extensions.mode.dark).toBe(String(value));
+    expect(doc.ok.$type).toBe('gradient');
+    expect(doc.ok.$extensions.mode.dark).toBe(String(value));
+  });
+
+  test.each([
+    ['spacing', ['4px', '8px']],
+    ['duration', ['1s', '2s']],
+    ['timing', [2, 0, 1, 1]],
+    ['timing', [1, 2, 3]],
+    ['color', ['red', 'blue']],
+  ])('an array under %s is not given the type it is not a value of', (type, value) => {
+    const doc = serializeDtcg([{ name: 'a', type, value } as Token]) as any;
+
+    expect(doc.a).not.toHaveProperty('$type');
+    expect(doc.a.$value).toEqual(value);
+  });
+
+  test('four numbers in range under a cubic-bezier type keep the type', () => {
+    const doc = serializeDtcg([{ name: 'a', type: 'timing', value: [0.1, -2, 0.3, 4] }]) as any;
+
+    expect(doc.a).toEqual({ $type: 'cubicBezier', $value: [0.1, -2, 0.3, 4] });
+  });
+
+  const typography = { fontFamily: 'Inter', fontSize: '16px', fontWeight: 700, lineHeight: 1.5 };
+  const shadow = { offsetX: '0px', offsetY: '1px', blur: '2px', spread: '0px', color: 'red' };
+  const border = { width: '1px', style: 'solid', color: 'red' };
+  const transition = { duration: '1s', timingFunction: 'ease', delay: '0s' };
+
+  test.each([
+    ['typography', { ...typography, letterSpacing: 'normal' }],
+    ['typography', { ...typography, lineHeight: '24px' }],
+    ['typography', { ...typography, fontWeight: '700' }],
+    ['typography', { ...typography, fontSize: undefined }],
+    ['shadow', { x: 0, y: 1, blur: '2px', color: 'red' }],
+    ['border', { width: '1px', color: 'red' }],
+    ['border', { ...border, style: 'none' }],
+    ['transition', { duration: '1s', timingFunction: 'ease' }],
+    ['transition', { ...transition, timingFunction: [2, 0, 1, 1] }],
+  ])('a plain %s the type cannot hold is written without the type: %j', (type, value) => {
+    const typed = { typography, shadow, border, transition }[type]!;
+    const tokens = [
+      { name: 'a', type, value },
+      { name: 'ok', type, value: typed },
+    ] as Token[];
+    const doc = serializeDtcg(tokens) as any;
+    const withType = serializeDtcg([{ name: 'a', type, value: typed } as Token]) as any;
+
+    expect(doc.a).not.toHaveProperty('$type');
+    expect(doc.a.$extensions.teikn.type).toBe(type);
+    expect(doc.ok.$type).toBe(type);
+    // Only the type goes: every field `value` shares with the typed one is written the same.
+    Object.entries(value)
+      .filter(([key, field]) => (typed as Record<string, unknown>)[key] === field)
+      .forEach(([key]) => expect(doc.a.$value[key]).toEqual(withType.a.$value[key]));
   });
 });
