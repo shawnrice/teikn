@@ -78,12 +78,22 @@ const dark = theme('dark', colors, {
 
 ## 4. Merge and validate
 
+Create the `Teikn` instance that will generate the output, and validate through it:
+`writer.validate()` checks the tokens with the instance's themes and plugins applied, which is what
+will be generated.
+
 ```typescript
-import { validate } from 'teikn';
+import { Teikn } from 'teikn';
 
 const allTokens = tokens(colors, spacing, typography);
 
-const result = validate(allTokens);
+const writer = new Teikn({
+  outDir: './dist/tokens',
+  themes: [dark],
+  generators: [new Teikn.generators.CssVars(), new Teikn.generators.Json()],
+});
+
+const result = writer.validate(allTokens);
 if (!result.valid) {
   for (const issue of result.issues) {
     console.error(`[${issue.severity}] ${issue.token}: ${issue.message}`);
@@ -95,14 +105,6 @@ if (!result.valid) {
 ## 5. Generate output
 
 ```typescript
-import { Teikn } from 'teikn';
-
-const writer = new Teikn({
-  outDir: './dist/tokens',
-  themes: [dark],
-  generators: [new Teikn.generators.CssVars(), new Teikn.generators.Json()],
-});
-
 await writer.transform(allTokens);
 ```
 
@@ -142,8 +144,8 @@ generators: [
 ],
 ```
 
-The generated declarations use literal types by default — `tokens.primary` is typed as the literal
-`"#0066cc"`, not `string`. This enables exhaustive unions like
+The generated declarations use literal types by default — `tokens.colorPrimary` is typed as the
+literal `'rgb(0 102 204)'`, not `string`. This enables exhaustive unions like
 `type TokenColor = typeof tokens[keyof typeof tokens]`. Pass `loose: true` if you need widened
 primitive types.
 

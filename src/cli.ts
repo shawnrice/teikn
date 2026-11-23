@@ -53,12 +53,18 @@ for (const [i, flag] of flags.entries()) {
     process.exit(2);
   }
 
-  if (takesValue && !flag.includes('=')) {
+  // `--plugins=` is the one empty value with a meaning: run no plugins.
+  if (takesValue && (flag.endsWith('=') ? flagName(flag) !== '--plugins' : !flag.includes('='))) {
     console.error(`${name} needs a value: ${name}=<value>`);
     process.exit(2);
   }
 
-  if (!takesValue && !BOOLEAN_FLAGS.has(flag)) {
+  if (BOOLEAN_FLAGS.has(name.toLowerCase()) && flag.includes('=')) {
+    console.error(`${name} takes no value`);
+    process.exit(2);
+  }
+
+  if (!takesValue && !BOOLEAN_FLAGS.has(flag.toLowerCase())) {
     console.error(`Unknown flag: ${name}`);
     console.error('Valid flags: --outDir, --generators, --plugins, --config, --watch, --dry-run');
     process.exit(2);
@@ -66,7 +72,9 @@ for (const [i, flag] of flags.entries()) {
 }
 
 const hasFlag = (name: string, short?: string) =>
-  args.some(a => a === `--${name}` || (short ? a === `-${short}` : false));
+  args
+    .map(a => a.toLowerCase())
+    .some(a => a === `--${name}` || (short ? a === `-${short}` : false));
 
 const signature = () => `Teikn v${version}`;
 
@@ -82,6 +90,7 @@ const help = () => {
 
   console.log('Commands:');
   console.log('*', 'help', 'prints this message');
+  console.log('*', 'version', 'prints the version');
   console.log('*', 'list', 'generators|plugins', 'lists generators or plugins available');
   console.log('*', 'validate', 'path/to/tokens.{ts,js}', 'validate tokens for errors');
   console.log(
@@ -132,24 +141,46 @@ const list = (type = '') => {
 const getPathTo = (str: string) => path.resolve(process.cwd(), str);
 
 const validateTokens = async () => {
-  const tokenPath = getPathTo(args[0] ?? '');
+  const configPath = positional[0] ? null : resolveConfigPath();
+  const [clash] = givenFlags([configPath ? '--plugins' : '--config']);
 
-  if (!args[0] || !fs.existsSync(tokenPath)) {
+  if (!positional[0] && !configPath) {
     console.error('Usage:', caller.join(' '), 'validate path/to/tokens.{ts,js}');
     process.exit(2);
   }
 
+  if (clash) {
+    const other = configPath ? 'a config file' : 'a token path';
+    console.error(
+      `${clash.split('=')[0]} cannot be combined with ${other}; pass one or the other.`,
+    );
+    process.exit(2);
+  }
+
   try {
+    // The plugins and themes a run would use: a config's, or file mode's flags and exports.
+    const config = configPath ? await loadConfig(configPath) : {};
+    const input = positional[0] ?? config.input ?? './tokens.ts';
+    const tokenPath = getPathTo(input);
+
+    if (!fs.existsSync(tokenPath)) {
+      console.error(`File not found: ${input}`);
+      process.exit(1);
+    }
+
     const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
-    const themes = extractThemes(mod);
+    const themes = config.themes ?? extractThemes(mod);
+    const plugins = configPath
+      ? resolveFromConfig([], config.plugins ?? []).plugins
+      : getPlugins().map(createPlugin);
 
     banner();
     console.log(`Validating tokens from ${tokenPath}...`);
     console.log();
 
     // Themes become modes inside Teikn, so validate through it to cover the overrides.
-    const result = new Teikn({ generators: [], themes }).validate(tokens);
+    const result = new Teikn({ generators: [], plugins, themes }).validate(tokens);
 
     if (result.issues.length === 0) {
       console.log('No issues found. All tokens are valid.');
@@ -342,7 +373,7 @@ const dryRun = (writer: Teikn, tokens: any) => {
 // Spawns a fresh subprocess on each file change so the module cache is clean.
 const startWatch = (inputPath: string) => {
   console.log('[teikn] Watching for changes...');
-  const rerunArgs = process.argv.slice(2).filter(a => a !== '--watch' && a !== '-w');
+  const rerunArgs = process.argv.slice(2).filter(a => !['--watch', '-w'].includes(a.toLowerCase()));
   let timeout: ReturnType<typeof setTimeout> | null = null;
 
   const watcher = fs.watch(inputPath, () => {
@@ -471,10 +502,32 @@ const resolveFromConfig = (configGenerators: unknown[], configPlugins: unknown[]
   return { generators, plugins };
 };
 
-const runFromConfig = async (configPath: string) => {
+const loadConfig = async (configPath: string) => {
   try {
     const configModule = await import(configPath);
     const config = configModule.default ?? configModule;
+    const lists = ['generators', 'plugins', 'themes'].map(key => [key, config[key] ?? []]);
+    const bad = lists.find(
+      ([key, items]) =>
+        !Array.isArray(items) || (key !== 'themes' && items.some(x => typeof x === 'function')),
+    );
+
+    if (bad) {
+      const of = bad[0] === 'themes' ? '' : ' of names or instances (`new X()`, not the class)';
+      console.error(`Config \`${bad[0]}\` must be an array${of}.`);
+      process.exit(1);
+    }
+
+    return config;
+  } catch (error) {
+    console.error('Error loading config:', error);
+    process.exit(1);
+  }
+};
+
+const runFromConfig = async (configPath: string) => {
+  try {
+    const config = await loadConfig(configPath);
 
     const inputPath = getPathTo(config.input ?? './tokens.ts');
     const outDir = getPathTo(config.outDir ?? './dist');
@@ -517,7 +570,7 @@ const runFromConfig = async (configPath: string) => {
       startWatch(inputPath);
     }
   } catch (error) {
-    console.error('Error loading config:', error);
+    console.error('Error generating tokens:', error);
     process.exit(1);
   }
 };
@@ -535,8 +588,13 @@ const main = async () => {
     process.exit(2);
   }
 
-  if (Object.hasOwn(commands, command) && flags.length > 0) {
-    console.error(`${flags[0]!.split('=')[0]} has no effect on \`${command}\`; remove it.`);
+  // `validate` reads the plugins and config a run would use; nothing else takes a flag.
+  const inert = flags.filter(
+    flag => command !== 'validate' || !['--plugins', '--config'].includes(flagName(flag)),
+  );
+
+  if (Object.hasOwn(commands, command) && inert.length > 0) {
+    console.error(`${inert[0]!.split('=')[0]} has no effect on \`${command}\`; remove it.`);
     process.exit(2);
   }
 

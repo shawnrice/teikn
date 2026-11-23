@@ -81,9 +81,10 @@ Options and the reference-emission rules are in the [Generators reference](docs/
 
 ## Plugins
 
-Plugins transform, expand, and validate tokens before generation.
+Plugins transform, expand, and validate tokens before generation. Pass every kind to
+`new Teikn({ plugins })`.
 
-**Transform** (run in the pipeline):
+**Transform** (change each token via `transform(token)`):
 
 | Plugin                    | Description                                                                                           |
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -94,7 +95,7 @@ Plugins transform, expand, and validate tokens before generation.
 | **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE` |
 | **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                       |
 
-**Expand** (generate new tokens via `expand(tokens)`):
+**Expand** (generate new tokens via `expand(tokens)`, run by `Teikn` after themes are applied):
 
 | Plugin                   | Description                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------- |
@@ -117,7 +118,7 @@ Usage, options, and the ΔE threshold table are in the [Plugins reference](docs/
 ## CLI
 
 ```bash
-teikn                              # run with a config file (teikn.config.ts / .teiknrc.js)
+teikn                              # run with a config file (teikn.config.ts / .js, .teiknrc.js)
 teikn path/to/tokens.ts --outDir=./dist --generators="Scss,Json,CssVars"
 teikn --watch                      # rebuild on change
 teikn validate path/to/tokens.ts   # validate without generating
