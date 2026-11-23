@@ -55,7 +55,7 @@ describe('cli: help only advertises commands that exist', () => {
       .map(m => m[1]!)
       .filter(name => name !== 'bun');
 
-    expect(advertised).toEqual(['help', 'list', 'validate']);
+    expect(advertised).toEqual(['help', 'version', 'list', 'validate']);
 
     for (const name of advertised) {
       expect(run(name).stderr).not.toContain('File not found');
@@ -108,14 +108,15 @@ describe('cli: validate', () => {
 
   test('exits with error for missing file', () => {
     const { stderr, code } = run('validate', 'nonexistent.ts');
-    expect(code).toBe(2);
-    expect(stderr).toContain('validate');
+    expect(code).toBe(1);
+    expect(stderr).toContain('File not found: nonexistent.ts');
   });
 
   test.each([
     ['validate', 'example/raw-tokens.ts', '--outDir=out'],
     ['validate', 'example/raw-tokens.ts', '--generators=Json'],
     ['validate', 'example/raw-tokens.ts', '--watch'],
+    ['validate', 'example/raw-tokens.ts', '--dry-run'],
     ['list', '--dry-run'],
   ])('%s rejects a flag it would ignore: %s %s', (...argv) => {
     const { stderr, code } = run(...argv);
@@ -329,6 +330,129 @@ export default colors;
     expect(stdout).toContain('[ERROR] surface: [mode "dark"]');
     expect(stdout).toContain('{nope}');
     expect(stderr).not.toContain('Token validation failed');
+  });
+
+  describe('validate sees the plugins and themes generation uses', () => {
+    const ramp = write(
+      'ramp/tokens.ts',
+      `import { group } from '${INDEX}';
+export default group('color', { brand: '#36c', hover: '{brand-600}' });
+`,
+    );
+    const cwd = path.dirname(ramp);
+    const validate = (...args: string[]) =>
+      spawnIn({ cwd, bin: 'bun', args: ['run', CLI, 'validate', ...args] });
+
+    test('--plugins resolves a reference to a generated ramp step', () => {
+      expect(validate('tokens.ts').stdout).toContain('Unresolved reference: {brand-600}');
+
+      const { stdout, code } = validate('tokens.ts', '--plugins=PalettePlugin');
+      expect(stdout).toContain('No issues found');
+      expect(code).toBe(0);
+      expect(run(ramp, '--plugins=PalettePlugin', '--dry-run').code).toBe(0);
+    });
+
+    test('--config and a discovered config supply input, plugins and themes', () => {
+      write(
+        'ramp/custom.config.ts',
+        `import { PalettePlugin } from '${INDEX}';
+export default { plugins: [new PalettePlugin({ steps: [600] })] };
+`,
+      );
+      const explicit = validate('--config=custom.config.ts');
+      expect(explicit.stdout).toContain('No issues found');
+      expect(explicit.code).toBe(0);
+
+      write(
+        'ramp/teikn.config.ts',
+        `import { group, theme } from '${INDEX}';
+export default {
+  input: './tokens.ts',
+  plugins: ['PalettePlugin'],
+  themes: [theme('dark', group('color', { brand: '#36c' }), { brand: '{nope}' })],
+};
+`,
+      );
+      const discovered = validate();
+      expect(discovered.stdout).toContain('[ERROR] brand: [mode "dark"]');
+      expect(discovered.stdout).not.toContain('{brand-600}');
+      expect(discovered.code).toBe(1);
+    });
+
+    test('rejects --config beside a token path and --plugins beside a config', () => {
+      for (const args of [
+        ['tokens.ts', '--config=custom.config.ts'],
+        ['--plugins=PalettePlugin'],
+      ]) {
+        const { stderr, code } = validate(...args);
+        expect(code).toBe(2);
+        expect(stderr).toContain('cannot be combined');
+      }
+    });
+  });
+
+  test('a config-mode generation failure is not reported as a config loading failure', () => {
+    write('genfail/tokens.ts', `export default [{ name: 'a', type: 'color', value: '{nope}' }];\n`);
+    write('genfail/teikn.config.ts', `export default { generators: ['Json'] };\n`);
+    const cwd = path.join(tmpDir, 'genfail');
+    const failed = spawnIn({ cwd, bin: 'bun', args: ['run', CLI] });
+
+    expect(failed.code).toBe(1);
+    expect(failed.stderr).toContain('Error generating tokens:');
+    expect(failed.stderr).not.toContain('Error loading config');
+
+    write('genfail/broken.config.ts', `throw new Error('boom');\n`);
+    const broken = spawnIn({ cwd, bin: 'bun', args: ['run', CLI, '--config=broken.config.ts'] });
+
+    expect(broken.code).toBe(1);
+    expect(broken.stderr).toContain('Error loading config:');
+  });
+
+  test.each([
+    ['generators', `'Scss'`],
+    ['plugins', `{}`],
+    ['themes', `{}`],
+    ['generators', `[Teikn.generators.Json]`],
+    ['plugins', `[Teikn.plugins.PalettePlugin]`],
+  ])('a config whose `%s` is %s is rejected by name, not with a TypeError', (key, value) => {
+    write('shape/tokens.ts', `export { default } from '../tokens.ts';\n`);
+    write(
+      'shape/teikn.config.ts',
+      `import { Teikn } from '${INDEX}';\nexport default { ${key}: ${value} };\n`,
+    );
+    const { stderr, code } = spawnIn({
+      cwd: path.join(tmpDir, 'shape'),
+      bin: 'bun',
+      args: ['run', CLI, '--dry-run'],
+    });
+
+    expect(code).toBe(1);
+    expect(stderr).toContain(`Config \`${key}\` must be an array`);
+    expect(stderr).not.toContain('TypeError');
+  });
+
+  test.each(['--generators=', '--config=', '--outDir='])('%s (empty) needs a value', flag => {
+    const { stderr, code } = run(...(flag === '--config=' ? [] : [tokens]), flag, '--dry-run');
+    expect(code).toBe(2);
+    expect(stderr).toContain(`${flag.slice(0, -1)} needs a value`);
+  });
+
+  test('a value given to a boolean flag is named as the problem', () => {
+    const { stderr, code } = run(tokens, '--dry-run=true');
+    expect(code).toBe(2);
+    expect(stderr).toContain('--dry-run takes no value');
+    expect(stderr).not.toContain('Unknown flag');
+  });
+
+  test('boolean flags are case-insensitive, as value flags are', () => {
+    const { stdout, code } = run(tokens, '--GENERATORS=CssVars', '--Dry-Run');
+    expect(code).toBe(0);
+    expect(stdout).toContain('Dry run');
+    expect(run('--HELP').stdout).toContain('Commands:');
+  });
+
+  test('help lists the version command', () => {
+    expect(run('help').stdout).toContain('* version');
   });
 });
 
