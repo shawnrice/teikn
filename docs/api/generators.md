@@ -49,9 +49,55 @@ All generators accept:
 
 **CssVars**: `useMediaQuery?: boolean`, `modeSelectors?: Record<string, string>`
 
-**Storybook**: `importPath?: string`, `storyTitle?: string`
+**Storybook**:
+
+| Option            | Default                   | Description                                                                                                                                   |
+| ----------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `importPath`      | the sibling runtime file  | Module the stories import `tokens` from. Without it, a `TypeScript` or `JavaScript` generator must be in the same `Teikn`.                    |
+| `storyTitle`      | `'Design Tokens'`         | Title of the stories in the Storybook sidebar                                                                                                 |
+| `darkMode`        | `true`                    | Emit the dark variant of the story chrome; `false` renders the light palette only                                                             |
+| `nameTransformer` | the sibling's, else camel | Names the keys the stories read from `tokens`. Only needed with `importPath`; one that disagrees with the sibling runtime generator's throws. |
+| `dateFn`          | none                      | Returns the date string for the file header                                                                                                   |
 
 **Dtcg**: `hierarchical?: boolean` (default: true), `separator?: string` (default: `'.'`)
+
+## Previews in Html and Storybook
+
+The `Html` and `Storybook` generators pick how to picture a group from its type name: `color` gets
+swatches, `spacing` gets bars, `shadow` gets shadow boxes. The name is matched without regard to
+case, separators or a plural, so `Font Size`, `font_size`, `fontSize` and `font-sizes` are all
+`fontSize`. A type the generators do not recognize is listed in a plain table, unless its values are
+all instances of one value class that has a preview of its own (a `LinearGradient` under
+`background` is drawn as a gradient).
+
+To choose the preview yourself, pass the object form of a builder's first argument. `preview` only
+affects the `Html` and `Storybook` output, and always wins over the type name:
+
+```typescript
+import { BoxShadow, Teikn, group } from 'teikn';
+
+const elevation = group(
+  { type: 'elevation', preview: 'shadow' },
+  { low: new BoxShadow(0, 1, 2, 0, '#0003'), high: new BoxShadow(0, 8, 24, 0, '#0003') },
+);
+// Recognized as a border radius by name, listed as a plain table instead.
+const radius = group({ type: 'radius', preview: 'table' }, { sm: '2px', md: '4px' });
+
+const docs = new Teikn({
+  generators: [
+    new Teikn.generators.Html(),
+    new Teikn.generators.TypeScript(),
+    new Teikn.generators.Storybook(),
+  ],
+}).generateToStrings([...elevation, ...radius]);
+```
+
+`group()`, `scale()` and `composite()` all take the object form. The preview kinds (`PreviewKind`)
+are:
+
+`color`, `typography`, `fontSize`, `fontFamily`, `fontWeight`, `letterSpacing`, `lineHeight`,
+`borderWidth`, `borderStyle`, `borderRadius`, `border`, `shadow`, `duration`, `timing`, `spacing`,
+`gradient`, `opacity`, `breakpoint`, `size`, `aspectRatio`, `zLayer`, `transition`, `table`.
 
 ## TypeScript / JavaScript output
 

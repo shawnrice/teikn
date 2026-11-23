@@ -58,6 +58,47 @@ describe('docs: examples run', () => {
     expect(code).toBe(0);
   });
 
+  test('api/generators.md: the preview example draws what the page says', () => {
+    const file = 'docs/api/generators.md';
+    const { stdout, stderr, code } = runExample({
+      names: ['BoxShadow', 'Teikn', 'group'],
+      parts: [
+        block({ file, marker: "preview: 'shadow'" }),
+        `console.log(docs.get('tokens.html').split('class="shadow-card"').length - 1);`,
+        `console.log(docs.get('tokens.html').includes('class="radius-card"'));`,
+        `console.log(docs.get('tokens.stories.tsx').includes('<ShadowBox'));`,
+        `console.log(docs.get('tokens.stories.tsx').includes('<RadiusBox'));`,
+      ],
+    });
+
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+    expect(stdout.trim().split('\n')).toEqual(['2', 'false', 'true', 'false']);
+  });
+
+  test('api/generators.md: lists every PreviewKind and every Storybook option', () => {
+    const page = read('docs/api/generators.md');
+    const names = ({ source, type }: { source: string; type: string }): string =>
+      read(source).match(new RegExp(`export type ${type} =(.*?)(?:;\\n\\n|\\n} &)`, 's'))![1]!;
+    const kinds = [...names({ source: 'src/Token.ts', type: 'PreviewKind' }).matchAll(/'(\w+)'/g)];
+    const options = [
+      ...names({ source: 'src/Generators/Storybook.ts', type: 'StorybookOpts' }).matchAll(
+        /^ {2}(\w+)\?:/gm,
+      ),
+    ];
+    const listed = page.match(/The preview kinds[^:]*:\n\n([^#]*?)\n\n/s)![1]!;
+
+    expect(kinds.length).toBeGreaterThan(20);
+    expect([...listed.matchAll(/`(\w+)`/g)].map(m => m[1])).toEqual(kinds.map(m => m[1]));
+    expect(options.map(m => m[1]).toSorted()).toEqual(
+      ['darkMode', 'dateFn', 'importPath', 'nameTransformer', 'storyTitle'].toSorted(),
+    );
+
+    for (const [, option] of options) {
+      expect(page).toMatch(new RegExp(`^\\| \`${option}\` `, 'm'));
+    }
+  });
+
   test('guides/dtcg.md: parsed tokens generate', () => {
     const document = {
       color: {
