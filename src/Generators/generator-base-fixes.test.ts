@@ -457,8 +457,8 @@ describe('a font-weight keyword reads as its number wherever CSS will see it', (
   });
 
   test('H3: a plain typography composite holds the number', () => {
-    expect(file('tokens.css')).toContain('--typography-plain: Inter 12px 600;');
-    expect(file('tokens.css')).toContain('--typography-refd: Inter 12px 600;');
+    expect(file('tokens.css')).toContain('--typography-plain: 600 12px Inter;');
+    expect(file('tokens.css')).toContain('--typography-refd: 600 12px Inter;');
     expect(file('tokens.mjs')).toContain('"fontWeight":600}');
     expect(file('tokens.d.mts')).toContain('readonly fontWeight: 600 }');
     expect(JSON.parse(file('tokens.json')).typographyPlain.value.fontWeight).toBe(600);
@@ -477,5 +477,63 @@ describe('a font-weight keyword reads as its number wherever CSS will see it', (
     expect(doc['font-weight-alias'].$value).toBe('semi-bold');
     expect(doc['typography-plain'].$value.fontWeight).toBe('semi-bold');
     expect(doc['button-linked'].$value).toBe('{font-weight-strong}');
+  });
+});
+
+describe('a plain typography composite prints as the font shorthand', () => {
+  const plain = composite('typography', {
+    body: {
+      fontFamily: ['Source Sans 3', 'sans-serif'],
+      fontSize: '1rem',
+      fontWeight: 'semi-bold',
+      lineHeight: 1.5,
+      letterSpacing: 'normal',
+    },
+    small: { fontSize: '12px', fontFamily: 'Inter' },
+    odd: { fontFamily: 'Inter', fontSize: '12px', textDecoration: 'underline' },
+  });
+  const files = new Teikn({
+    generators: [new CssVars(), new Scss(), new ScssVars({ filename: 'vars' }), new JavaScript()],
+  }).generateToStrings(plain);
+
+  test('in the order CSS reads, whatever order the fields were written in', () => {
+    const body = '600 1rem/1.5 "Source Sans 3", sans-serif';
+
+    expect(files.get('tokens.css')).toContain(`--typography-body: ${body};`);
+    expect(files.get('tokens.css')).toContain('--typography-small: 12px Inter;');
+    expect(files.get('vars.scss')).toContain(body);
+    expect(files.get('tokens.scss')).toContain(body);
+  });
+
+  test('a field the shorthand cannot carry leaves the value as it was', () => {
+    expect(files.get('tokens.css')).toContain('--typography-odd: Inter 12px underline;');
+  });
+
+  test('JavaScript keeps the object', () => {
+    expect(files.get('tokens.mjs')).toContain('"lineHeight":1.5');
+  });
+});
+
+describe('ScssVars names follow the name transformer, as Scss and CssVars do', () => {
+  const colors = group('color', { textPrimary: '#111', 'surface-2': '#fff' });
+  const dark = theme('dark', colors, { textPrimary: '#eee' });
+  const out = (generator: ScssVars) =>
+    new Teikn({ generators: [generator], themes: [dark] })
+      .generateToStrings(colors)
+      .get('vars.scss')!;
+
+  test('a camelCase token name is kebab-cased by default, mode suffix included', () => {
+    const scss = out(new ScssVars({ filename: 'vars' }));
+
+    expect(scss).toContain('$color-text-primary: #111;');
+    expect(scss).toContain('$color-text-primary-dark: #eee;');
+    expect(scss).toContain('$color-surface-2: #fff;');
+    expect(scss).not.toContain('textPrimary');
+  });
+
+  test('an explicit nameTransformer is applied', () => {
+    const scss = out(new ScssVars({ filename: 'vars', nameTransformer: (s: string) => s }));
+
+    expect(scss).toContain('$color-textPrimary: #111;');
   });
 });

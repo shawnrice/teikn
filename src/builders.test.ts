@@ -726,3 +726,20 @@ describe('theme() overrides: what is unwrapped', () => {
     expect(css(base, { text: ref('primary') })).toMatch(/dense[^}]*--color-text: #00f;/s);
   });
 });
+
+describe('group() rejects an unknown key beside `value`', () => {
+  test('as composite() does, naming the token and the key', () => {
+    expect(() => group('color', { primary: { value: '#00f', usgae: 'typo' } as never })).toThrow(
+      /token "primary" has an unknown key "usgae" beside `value`/,
+    );
+    expect(() => scale('spacing', { sm: { value: 4, unit: 'px' } as never })).toThrow(
+      /token "sm" has an unknown key "unit"/,
+    );
+  });
+
+  test('the known keys are accepted', () => {
+    const [token] = group('color', { a: { value: '#00f', usage: 'x', modes: { dark: '#fff' } } });
+
+    expect(token!.usage).toBe('x');
+  });
+});

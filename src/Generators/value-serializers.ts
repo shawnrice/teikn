@@ -38,6 +38,17 @@ const roundNumber = (n: number): string => {
   return parseFloat(n.toFixed(MAX_PRECISION)).toString();
 };
 
+const FONT_FIELDS: ReadonlySet<string> = new Set([
+  'fontFamily',
+  'fontSize',
+  'fontStyle',
+  'fontWeight',
+  'lineHeight',
+  'letterSpacing',
+]);
+
+const isFontField = (key: string): boolean => FONT_FIELDS.has(key);
+
 export const cssValue = (value: unknown): string => {
   if (typeof value === 'number') {
     return roundNumber(value);
@@ -56,6 +67,15 @@ export const cssValue = (value: unknown): string => {
   if ('width' in obj && 'style' in obj && 'color' in obj && Object.keys(obj).length === 3) {
     // border shorthand: width style color
     return [obj.width, obj.style, obj.color].filter(v => v != null && v !== '').join(' ');
+  }
+
+  // A typography prints as the `font` shorthand, which has a fixed order and no
+  // letter-spacing. One with a field the shorthand cannot carry is left alone.
+  if ('fontFamily' in obj && 'fontSize' in obj && Object.keys(obj).every(isFontField)) {
+    const { fontStyle, fontWeight, fontSize, lineHeight, fontFamily } = obj;
+    const size = lineHeight == null ? fontSize : `${String(fontSize)}/${String(lineHeight)}`;
+
+    return [fontStyle, fontWeight, size, fontFamily].filter(v => v != null && v !== '').join(' ');
   }
 
   // A shadow's boolean `inset` is the keyword or nothing, placed as BoxShadow does.

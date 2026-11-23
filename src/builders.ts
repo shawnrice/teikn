@@ -51,6 +51,15 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
   }
 
   if (isTokenInputObject(input)) {
+    const unknown = Object.keys(input).find(key => !INPUT_KEYS.has(key));
+
+    if (unknown !== undefined) {
+      throw new Error(
+        `token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
+          `An entry with \`value\` takes only \`usage\`, \`modes\` and \`link\`.`,
+      );
+    }
+
     const { value, usage, modes, link } = input;
     const token: Omit<Token, 'type'> = { name, value };
 

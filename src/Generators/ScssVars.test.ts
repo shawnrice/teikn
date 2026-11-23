@@ -46,7 +46,7 @@ describe('SCSS Vars Generator tests', () => {
   test('tokenUsage() returns $tokenName for normal mode', () => {
     const gen = new Generator();
     const token: Token = { name: 'colorPrimary', type: 'color', value: '#fff' };
-    expect(gen.tokenUsage(token)).toBe('$colorPrimary');
+    expect(gen.tokenUsage(token)).toBe('$color-primary');
   });
 
   test('tokenUsage() with groups: true returns kebab-case group accessor', () => {
@@ -80,7 +80,7 @@ describe('SCSS Vars Generator tests', () => {
       value: { fontFamily: 'Arial', fontSize: '1rem' },
     };
     const result = gen.generateToken(token);
-    expect(result).toContain('Arial 1rem');
+    expect(result).toContain('1rem Arial');
   });
 
   test('generateToken includes usage comment when present', () => {
@@ -110,8 +110,8 @@ describe('SCSS Vars Generator tests', () => {
     const output = new Generator(testOpts).generate(testTokens);
 
     expect(output).toContain('// Mode: dark');
-    expect(output).toContain('$colorSurface-dark: #1a1a1a;');
-    expect(output).toContain('$colorText-dark: #e0e0e0;');
+    expect(output).toContain('$color-surface-dark: #1a1a1a;');
+    expect(output).toContain('$color-text-dark: #e0e0e0;');
   });
 
   test('it does not emit mode variables when no tokens have modes', () => {
@@ -128,9 +128,9 @@ describe('SCSS Vars Generator tests', () => {
     const output = new Generator(testOpts).generate(testTokens);
 
     expect(output).toContain('// Mode: dark');
-    expect(output).toContain('$colorSurface-dark: #111;');
+    expect(output).toContain('$color-surface-dark: #111;');
     expect(output).toContain('// Mode: dim');
-    expect(output).toContain('$colorSurface-dim: #333;');
+    expect(output).toContain('$color-surface-dim: #333;');
   });
 
   test('mode separator follows the configured separator option', () => {
@@ -138,7 +138,7 @@ describe('SCSS Vars Generator tests', () => {
       { name: 'colorSurface', type: 'color', value: '#fff', modes: { dark: '#111' } },
     ];
     const output = new Generator({ ...testOpts, separator: '_' }).generate(testTokens);
-    expect(output).toContain('$colorSurface_dark: #111;');
+    expect(output).toContain('$color-surface_dark: #111;');
   });
 
   test('topologically sorts tokens so dependencies come first', () => {

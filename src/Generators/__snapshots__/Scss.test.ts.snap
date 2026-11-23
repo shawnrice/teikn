@@ -156,7 +156,7 @@ exports[`Scss Generator tests composite values with internal commas produce vali
 
 // prettier-ignore
 $token-values: (
-  'typography-display-lg': ("Quicksand", sans-serif 2.25rem 700 1.2),
+  'typography-display-lg': #{'700 2.25rem/1.2 "Quicksand", sans-serif'},
 );
 
 /// Use "get-token" to access tokens by name

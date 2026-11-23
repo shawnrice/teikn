@@ -341,7 +341,7 @@ describe('ScssVars output compiles with Sass', () => {
     // Straight to the generator: Teikn would prefix each name with its type.
     for (const name of ['4', '2d-x', '-2', '-']) {
       expect(() => new ScssVars(testOpts).generate([{ name, type: 'x', value: '1px' }])).toThrow(
-        `ScssVars: token "${name}" would emit $${name}`,
+        `ScssVars: token "${name}" would emit $`,
       );
     }
   });
@@ -361,7 +361,7 @@ describe('ScssVars output compiles with Sass', () => {
     ];
 
     expect(() => new ScssVars(testOpts).generate(set)).toThrow(
-      'ScssVars: token "a-b" and token "a_b" both emit $a-b (Sass reads `_` and `-` as the same character). Rename one of them.',
+      'emits the name `$a-b` for two different tokens: `a_b` and `a-b`',
     );
   });
 

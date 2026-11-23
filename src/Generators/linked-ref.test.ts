@@ -37,7 +37,7 @@ describe('linked top-level refs', () => {
     const out = build([new Teikn.generators.ScssVars({ dateFn: () => null })], colors());
     const scss = out.get('tokens.scss')!;
 
-    expect(scss).toContain('$color-surface: $color-neutral50;');
+    expect(scss).toContain('$color-surface: $color-neutral-50;');
     // The target's `$var` must be declared before the alias uses it.
     expect(scss.indexOf('$color-neutral50:')).toBeLessThan(scss.indexOf('$color-surface:'));
   });
@@ -114,7 +114,8 @@ describe('linked top-level refs', () => {
     // ScssVars emits names verbatim (no re-casing at emit), so a rename that is
     // not mirrored onto `link` would produce a dangling `$var`.
     const out = new Teikn({
-      generators: [new Teikn.generators.ScssVars({ dateFn: () => null })],
+      // The plugin's names are kept only when the generator does not rename them again.
+      generators: [new Teikn.generators.ScssVars({ dateFn: () => null, nameTransformer: s => s })],
       plugins: [new NameConventionPlugin({ convention: 'camelCase' })],
       validate: false,
     }).generateToStrings(colors());

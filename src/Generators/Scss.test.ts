@@ -119,6 +119,6 @@ describe('Scss Generator tests', () => {
     // The composite mode override needs the same paren-wrap as the
     // top-level composite — $modes has the same map-entry-comma
     // parsing hazard as $token-values.
-    expect(output).toContain(`'typography-body': ("Quicksand", sans-serif 1rem)`);
+    expect(output).toContain(`'typography-body': (1rem "Quicksand", sans-serif)`);
   });
 });

@@ -74,6 +74,14 @@
 - **A shadow's unit is written to DTCG as it is** (`em` included), like a dimension or border width.
 - **A `font-weight` keyword CSS cannot read is emitted as its number** (`semi-bold` → `600`),
   through references and in plain typography composites too. DTCG keeps the keyword.
+- **`ScssVars` applies the name transformer**, as `Scss` and `CssVars` do: `textPrimary` is
+  `$color-text-primary`, where it was `$color-textPrimary`. Pass `nameTransformer: s => s` to keep
+  names as written, for instance under `NameConventionPlugin`.
+- **A plain typography composite prints as the `font` shorthand** in CSS and Sass
+  (`400 1rem/1.5 "Roboto Condensed", sans-serif`) whatever order its fields are written in.
+  `letterSpacing` is not part of the shorthand, as with `Typography`.
+- **`letterSpacing: 'normal'` is written to DTCG as `0px`**, so the typography keeps its `$type`.
+- **`group()` and `scale()` reject an unknown key beside `value`**, as `composite()` does.
 - **Storybook takes its token keys from the runtime generator beside it**, and throws when its own
   `nameTransformer` disagrees.
 - **Type names classify by their singular, kebab-cased form** (`colors`, `Font Size`, `radii`), and

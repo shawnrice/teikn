@@ -625,6 +625,8 @@ const durationToDtcg = (d: Duration): DtcgDurationValue => ({ value: d.value, un
 // A wrapper field is a concrete value, OR — when it shares an instance with
 // another token — an identity ref (emitted as a `{alias}`), OR a leftover
 // `{ref}` string (already a valid DTCG alias, passed through verbatim).
+const NO_SPACING = { value: 0, unit: 'px' };
+
 const dimFieldToDtcg = (value: Dimension | string, refMap?: DtcgRefMap): unknown => {
   const refName = refMap?.get(value);
 
@@ -775,7 +777,8 @@ const typographyToDtcg = (t: Typography, refMap?: DtcgRefMap): Record<string, un
   }
 
   if (t.letterSpacing !== null) {
-    result.letterSpacing = dimFieldToDtcg(t.letterSpacing, refMap);
+    result.letterSpacing =
+      t.letterSpacing === 'normal' ? NO_SPACING : dimFieldToDtcg(t.letterSpacing, refMap);
   }
 
   return result;
@@ -1041,11 +1044,9 @@ const convertComposite = (
       return [key, convertNested(val)];
     }
 
-    // `normal` letter-spacing is kept verbatim, as the Typography class emits it.
+    // DTCG holds letter-spacing as a dimension; `normal` is no extra spacing.
     if (key === 'letterSpacing' && val === 'normal') {
-      expressible = false;
-
-      return [key, val];
+      return [key, NO_SPACING];
     }
 
     if (fieldType !== undefined) {

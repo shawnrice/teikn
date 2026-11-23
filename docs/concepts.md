@@ -181,7 +181,7 @@ the form that suits its output. `CssVars` writes a `[data-theme="dark"]` block (
 ```scss
 $color-surface-dark: rgb(26 26 26);
 $color-background-dark: rgb(18 18 18);
-$color-textPrimary-dark: rgb(224 224 224);
+$color-text-primary-dark: rgb(224 224 224);
 ```
 
 `Scss` adds a `$modes` map, `JavaScript` a `modes` export, and `Dtcg` writes each override under the

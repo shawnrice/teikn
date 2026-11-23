@@ -343,7 +343,6 @@ describe('serializeDtcg', () => {
   const transition = { duration: '1s', timingFunction: 'ease', delay: '0s' };
 
   test.each([
-    ['typography', { ...typography, letterSpacing: 'normal' }],
     ['typography', { ...typography, lineHeight: '24px' }],
     ['typography', { ...typography, fontWeight: '700' }],
     ['typography', { ...typography, fontSize: undefined }],

@@ -18,6 +18,7 @@ import { Dimension } from '../TokenTypes/Dimension.js';
 import { Duration } from '../TokenTypes/Duration.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
 import { Transition } from '../TokenTypes/Transition.js';
+import { Typography } from '../TokenTypes/Typography.js';
 import { parseDtcg } from './parse.js';
 import { serializeDtcg } from './serialize.js';
 import type { DtcgDocument } from './types.js';
@@ -858,15 +859,19 @@ describe('15. plain-composite string fields', () => {
     expect(doc.spacing.z.$value).toEqual(px(0));
   });
 
-  test('`normal` letter-spacing stays verbatim, with no $type as it is not a dimension', () => {
-    const doc = stable(
-      composite('typography', {
+  test('`normal` letter-spacing is written as a zero length, so the typography keeps its $type', () => {
+    const doc = serializeDtcg([
+      ...composite('typography', {
         body: { fontFamily: 'Inter', fontSize: '16px', letterSpacing: 'normal' },
       }),
-    );
-    expect('$type' in doc.typography).toBe(false);
-    expect('$type' in doc.typography.body).toBe(false);
-    expect(doc.typography.body.$value.letterSpacing).toBe('normal');
+      ...group('typography', {
+        cls: new Typography({ fontFamily: 'Inter', fontSize: '16px', letterSpacing: 'normal' }),
+      }),
+    ]) as any;
+
+    expect(doc.typography.$type).toBe('typography');
+    expect(doc.typography.body.$value.letterSpacing).toEqual({ value: 0, unit: 'px' });
+    expect(doc.typography.cls.$value.letterSpacing).toEqual({ value: 0, unit: 'px' });
   });
 
   test('a composite with an inexpressible field is emitted with no $type', () => {

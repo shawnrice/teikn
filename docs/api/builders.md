@@ -200,7 +200,7 @@ const colors = group('color', { neutral50: '#fafafa', surface: ref('neutral50', 
 | Format                         | `ref('neutral50')` (default) | `ref('neutral50', { link: true })`          |
 | ------------------------------ | ---------------------------- | ------------------------------------------- |
 | CssVars                        | `--color-surface: #fafafa;`  | `--color-surface: var(--color-neutral-50);` |
-| ScssVars                       | `$color-surface: #fafafa;`   | `$color-surface: $color-neutral50;`         |
+| ScssVars                       | `$color-surface: #fafafa;`   | `$color-surface: $color-neutral-50;`        |
 | Dtcg                           | concrete color               | `"$value": "{color-neutral50}"`             |
 | Json / JavaScript / TypeScript | concrete value               | concrete value (flattened)                  |
 

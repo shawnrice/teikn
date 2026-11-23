@@ -71,16 +71,12 @@ export class ScssVars extends Scss {
     return name ? `$${this.#emit(name)}` : null;
   }
 
-  // ScssVars (unlike CssVars) does not currently apply nameTransformer to
-  // emitted variable names — `$colorPrimary` stays camelCase. We pass an
-  // identity transform here so the prefix composes with the name as-is and
-  // existing snapshots remain stable.
-  #emit(name: string): string {
+  // `suffix` (a mode's separator and name) is appended as written, after the
+  // name transformer has run on the token name.
+  #emit(name: string, suffix = ''): string {
+    const named = composeSymbol(name, this.options.nameTransformer!, this.options);
     // Anything Sass cannot read in a variable name (space, slash, quote) becomes `-`.
-    const variable = composeSymbol(name, s => s, this.options).replace(
-      /[^\w\u0080-\u{10ffff}-]+/gu,
-      '-',
-    );
+    const variable = `${named}${suffix}`.replace(/[^\w\u0080-\u{10ffff}-]+/gu, '-');
 
     // A leading digit is not renamed: `$2xl` has no predictable valid spelling.
     if (!isSassIdentifier(variable)) {
@@ -186,7 +182,7 @@ export class ScssVars extends Scss {
     const { separator = '-' } = this.options;
     const modeMap = this.buildModeMap(tokens, (_key, val, mode, token) => {
       const variable = this.#declare(
-        this.#emit(`${token.name}${separator}${mode}`),
+        this.#emit(token.name, `${separator}${mode}`),
         `mode "${mode}" of token "${token.name}"`,
       );
 
