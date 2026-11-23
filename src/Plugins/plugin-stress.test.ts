@@ -310,14 +310,11 @@ describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
     expect(j.overlay.value).not.toMatch(/0\.5\b/);
   });
 
-  test('ColorTransform → hex on alpha color: documents alpha discard via audit only', () => {
-    // ColorTransformPlugin.audit warns on hex when alpha<1; transform itself
-    // still strips alpha silently. Confirm transform behavior.
+  test('ColorTransform → hex on alpha color keeps the alpha as #rrggbbaa', () => {
     const tokens: Token[] = [{ name: 'ghost', type: 'color', value: 'rgb(255 0 0 / 0.25)' }];
     const out = new Json().generate(tokens, [new ColorTransformPlugin({ type: 'hex' })]);
     const j = JSON.parse(out);
-    // Behavior: alpha silently discarded in transform output.
-    expect(j.ghost.value).toMatch(/^#[0-9a-fA-F]{6,8}$/);
+    expect(j.ghost.value).toBe('#ff000040');
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { group } from '../builders.js';
+import { composite, group } from '../builders.js';
 import { testOpts } from '../fixtures/testOpts.js';
 import { applyPlugin } from '../Generators/Generator.js';
 import { Teikn } from '../Teikn.js';
@@ -98,62 +98,23 @@ describe('ColorTransformPlugin', () => {
     });
   });
 
-  describe('audit', () => {
-    test('returns no issues when format is not hex', () => {
-      const plugin = new ColorTransformPlugin({ type: 'rgb' });
-      const tokens = [makeToken('fade', 'rgb(255 0 0 / 0.5)')];
-      const issues = plugin.audit!(tokens);
-      expect(issues).toHaveLength(0);
-    });
+  test('hex carries alpha, so nothing is reported as lost', () => {
+    const shadow = new BoxShadow({ offsetY: 2, blur: 8, color: new Color(0, 0, 0, 0.5) });
+    const tokens: Token[] = [
+      makeToken('fade', 'rgb(255 0 0 / 0.5)'),
+      { name: 'card', type: 'shadow', value: shadow },
+    ];
 
-    test('returns no issues for opaque hex colors', () => {
-      const plugin = new ColorTransformPlugin({ type: 'hex' });
-      const tokens = [makeToken('solid', '#ff0000')];
-      const issues = plugin.audit!(tokens);
-      expect(issues).toHaveLength(0);
-    });
+    for (const type of ['hex', 'hex3'] as const) {
+      const teikn = new Teikn({ generators: [], plugins: [new ColorTransformPlugin({ type })] });
 
-    test('warns when hex format would discard alpha', () => {
-      const plugin = new ColorTransformPlugin({ type: 'hex' });
-      const tokens = [makeToken('fade', 'rgb(255 0 0 / 0.5)')];
-      const issues = plugin.audit!(tokens);
-      expect(issues).toHaveLength(1);
-      expect(issues[0]!.severity).toBe('warning');
-      expect(issues[0]!.token).toBe('fade');
-      expect(issues[0]!.message).toContain('alpha');
-      expect(issues[0]!.message).toContain('hex');
-    });
+      expect(teikn.audit(tokens)).toEqual([]);
+    }
 
-    test('warns when hex3 format would discard alpha', () => {
-      const plugin = new ColorTransformPlugin({ type: 'hex3' });
-      const tokens = [makeToken('fade', new Color(255, 0, 0, 0.5))];
-      const issues = plugin.audit!(tokens);
-      expect(issues).toHaveLength(1);
-      expect(issues[0]!.severity).toBe('warning');
-    });
+    const plugin = new ColorTransformPlugin({ type: 'hex' });
 
-    test('skips ref strings during audit', () => {
-      const plugin = new ColorTransformPlugin({ type: 'hex' });
-      const tokens = [makeToken('alias', '{primary}')];
-      const issues = plugin.audit!(tokens);
-      expect(issues).toHaveLength(0);
-    });
-
-    test('skips non-color tokens during audit', () => {
-      const plugin = new ColorTransformPlugin({ type: 'hex' });
-      const tokens: Token[] = [{ name: 'size', type: 'dimension', value: '16px' }];
-      const issues = plugin.audit!(tokens);
-      expect(issues).toHaveLength(0);
-    });
-
-    test('warns for a translucent color nested in a shadow', () => {
-      const plugin = new ColorTransformPlugin({ type: 'hex' });
-      const shadow = new BoxShadow({ offsetY: 2, blur: 8, color: new Color(0, 0, 0, 0.5) });
-      const issues = plugin.audit!([{ name: 'card', type: 'shadow', value: shadow }]);
-      expect(issues).toHaveLength(1);
-      expect(issues[0]!.token).toBe('card');
-      expect(issues[0]!.message).toContain('alpha');
-    });
+    expect(plugin.transform(tokens[0]!).value).toBe('#ff000080');
+    expect(String(plugin.transform(tokens[1]!).value)).toBe('0 2px 8px #00000080');
   });
 });
 
@@ -239,5 +200,76 @@ describe('ColorTransformPlugin keeps a gradient as authored', () => {
       expect(output).toContain('linear-gradient(to top right, ');
       expect(output).not.toContain('45deg');
     }
+  });
+});
+
+describe('ColorTransformPlugin: a nested color is the same color as a standalone one', () => {
+  const FORMATS = [
+    'rgb rgba hex hex3 hsl hsla named',
+    'xyz xyza lab laba lch lcha oklab oklaba oklch oklcha native',
+  ]
+    .join(' ')
+    .split(' ') as ColorFormat[];
+  const SOURCES = [
+    'rgb(51 102 153)',
+    'rgb(51 102 153 / 0.5)',
+    'oklch(0.7 0.3 150)',
+    'oklch(0.7 0.3 150 / 0.5)',
+  ];
+  const cases = FORMATS.flatMap(type => SOURCES.map(source => [type, source] as const));
+
+  test.each(cases)('%s from %s', (type, source) => {
+    const color = () => new Color(source);
+    const tokens = [
+      ...group('color', { c: color() }),
+      ...group('border', { b: new Border({ width: '1px', style: 'solid', color: color() }) }),
+      ...group('shadow', { s: new BoxShadow({ offsetY: 2, blur: 8, color: color() }) }),
+      ...group('gradient', { g: new LinearGradient(90, [{ color: color() }, { color: color() }]) }),
+    ];
+    const all = outputs({ tokens, type });
+    const text = color().toString(type);
+
+    for (const output of all.slice(0, 5)) {
+      expect(output.split(text).length - 1).toBeGreaterThanOrEqual(5);
+    }
+
+    const dtcg = JSON.parse(all[5]!);
+    const standalone = dtcg['color-c'].$value;
+
+    expect(standalone.colorSpace).toBeDefined();
+    expect(dtcg['border-b'].$value.color).toEqual(standalone);
+    expect(dtcg['shadow-s'].$value.color).toEqual(standalone);
+    expect(dtcg['gradient-g'].$value.map((s: { color: unknown }) => s.color)).toEqual([
+      standalone,
+      standalone,
+    ]);
+  });
+});
+
+describe('ColorTransformPlugin reaches a Color held in a plain composite field', () => {
+  const card = () => ({ width: '1px', style: 'solid', color: new Color(0, 0, 0, 0.4) });
+
+  test('converts the Color instance and leaves strings alone', () => {
+    const plugin = new ColorTransformPlugin({ type: 'hsl' });
+    const result = plugin.transform({ name: 'card', type: 'border', value: card() });
+    const strings: Token = { name: 'x', type: 'border', value: { ...card(), color: '#ff0000' } };
+
+    expect(String((result.value as { color: Color }).color)).toBe('hsl(0 0% 0% / 0.4)');
+    expect((result.value as { width: string }).width).toBe('1px');
+    expect(plugin.transform(strings)).toBe(strings);
+  });
+
+  test('in every generator', () => {
+    const tokens = composite('border', { card: card() });
+    const all = outputs({ tokens, type: 'hsl' });
+
+    for (const output of all.slice(0, 5)) {
+      expect(output).toContain('hsl(0 0% 0% / 0.4)');
+    }
+
+    expect(JSON.parse(all[5]!)['border-card'].$value.color).toMatchObject({
+      colorSpace: 'hsl',
+      alpha: 0.4,
+    });
   });
 });

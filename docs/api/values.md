@@ -131,9 +131,20 @@ c.toString('xkcd'); // 'cool blue' (nearest XKCD color name)
 An unknown format throws.
 
 Colors print in CSS Color 4 syntax: space-separated components, with `/ alpha` when the color is
-translucent (`rgb(70 130 180 / 0.5)`). `rgb` and `hsl` carry the alpha themselves. `rgba` and `hsla`
-are the legacy comma spellings, for consumers that cannot read the modern one. Both spellings are
-read.
+translucent. Every format carries the alpha of a translucent color itself; `hex` prints `#rrggbbaa`,
+and `hex3` prints `#rgba` when every channel has a short form:
+
+```typescript
+c.setAlpha(0.5).toString('rgb'); // 'rgb(70 130 180 / 0.5)'
+c.setAlpha(0.5).toString('oklch'); // 'oklch(0.588 0.09934 245.739 / 0.5)'
+c.setAlpha(0.5).toString('hex'); // '#4682b480'
+new Color('#f006').toString('hex3'); // '#f006'
+c.setAlpha(0.5).hex; // '#4682b4'
+```
+
+The `.hex` and `.hex3` getters are always the opaque color. The `…a` names (`laba`, `oklcha`, …)
+always print the alpha, even when it is 1. `rgba` and `hsla` are the legacy comma spellings, for
+consumers that cannot read the modern one. Both spellings are read.
 
 With no format, `toString()` serializes in the color's _authored_ space — lossless, no gamut clip,
 no 8-bit round trip. An oklch color stays oklch (only rounding decimals); a hex color parses to rgb:

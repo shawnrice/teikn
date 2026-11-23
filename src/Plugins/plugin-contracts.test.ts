@@ -350,21 +350,20 @@ describe('ColorTransformPlugin alpha', () => {
     });
 
     test('reports no alpha loss', () => {
-      const issues = new ColorTransformPlugin({ type }).audit([
-        { name: 'a', type: 'color', value: 'rgb(0 0 0 / 0.5)' },
-      ]);
+      const issues = new Teikn({ plugins: [new ColorTransformPlugin({ type })] }).audit(
+        group('color', { a: 'rgb(0 0 0 / 0.5)' }),
+      );
 
       expect(issues).toEqual([]);
     });
   });
 
-  test.each(['hex', 'hex3'] as const)('%s cannot carry alpha and still warns', type => {
-    const issues = new Teikn({ plugins: [new ColorTransformPlugin({ type })] }).audit(
-      group('color', { a: 'rgb(0 0 0 / 0.5)' }),
-    );
+  test.each(['hex', 'hex3'] as const)('%s carries alpha as #rrggbbaa and does not warn', type => {
+    const tokens = group('color', { a: 'rgb(0 0 0 / 0.5)' });
+    const plugins = [new ColorTransformPlugin({ type })];
 
-    expect(issues).toHaveLength(1);
-    expect(issues[0]!.severity).toBe('warning');
+    expect(new Teikn({ plugins }).audit(tokens)).toEqual([]);
+    expect(read({ output: css({ tokens, plugins }), name: '--color-a' })).toBe('#00000080');
   });
 });
 

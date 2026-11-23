@@ -7,8 +7,7 @@ import type { ColorFormat } from '../TokenTypes/Color/types.js';
 import type { GradientStop } from '../TokenTypes/Gradient.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
-import { alphaFormat, alphaLossIssue, discardsAlpha } from './color-format.js';
-import type { AuditIssue } from './Plugin.js';
+import { isFirstClassValue } from '../type-classifiers.js';
 import { Plugin } from './Plugin.js';
 
 export type ColorTransformPluginOptions = { type?: ColorFormat };
@@ -39,11 +38,6 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
     }
   }
 
-  // The requested format, or its alpha-carrying form for a translucent color.
-  #format(color: Color): ColorFormat | undefined {
-    return alphaFormat(color, this.options.type);
-  }
-
   // Re-base a single color into the target space. A `{ref}` string (an
   // unresolved per-field reference) passes through untouched.
   #reColor(color: Color | string): Color | string {
@@ -55,13 +49,12 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
 
     // Round-trip through the target format so the stored color's native space
     // becomes `type` — the composite serializers then emit it in that space.
-    const format = this.#format(color);
-    const text = color.toString(format);
+    const text = color.toString(type);
     const rebased = new Color(text);
 
-    // A format that is not a space of its own (hex, hex3, named) would print
-    // as rgb() again, so the color is told to print in it instead.
-    return rebased.toString() === text ? rebased : color.withFormat(format!);
+    // A format that is not a space of its own (hex, hex3, named, rgba, …) would
+    // print as rgb() again, so the rebased color is told to print in it as well.
+    return rebased.toString() === text ? rebased : rebased.withFormat(type);
   }
 
   #reStop(stop: GradientStop): GradientStop {
@@ -76,13 +69,22 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
     return gradient.__teikn_fromFields__({ ...gradient.__teikn_fields__(), stops }) as G;
   }
 
+  // A plain composite: only `Color` instances held directly in a field are
+  // converted; its strings are never parsed.
+  #transformFields(value: Record<string, unknown>): Record<string, unknown> {
+    const entries = Object.entries(value);
+    const next = entries.map(([key, v]) => [key, v instanceof Color ? this.#reColor(v) : v]);
+
+    return next.every(([, v], i) => v === entries[i]![1]) ? value : Object.fromEntries(next);
+  }
+
   // Return `value` with every color it contains re-based to the target format.
   // Values that carry no color are returned unchanged (referential identity),
   // so the plugin is a no-op on dimensions, durations, etc.
   #transformValue(value: unknown, tokenType: string): unknown {
     if (value instanceof Color) {
       // Standalone color token → normalized string (long-standing behavior).
-      return value.toString(this.#format(value));
+      return value.toString(this.options.type);
     }
 
     if (value instanceof BoxShadow) {
@@ -105,6 +107,15 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
       return value.map(g => this.#transformValue(g, tokenType) as LinearGradient | RadialGradient);
     }
 
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      !Array.isArray(value) &&
+      !isFirstClassValue(value)
+    ) {
+      return this.#transformFields(value as Record<string, unknown>);
+    }
+
     // A bare color string only appears on a color-typed token; other string
     // values (dimensions, durations, …) must be left alone. So is a string
     // that holds no color to convert (`currentColor`, `var(--x)`, …).
@@ -113,7 +124,7 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
         ? Color.tryParse(value)
         : null;
 
-    return color ? color.toString(this.#format(color)) : value;
+    return color ? color.toString(this.options.type) : value;
   }
 
   override transform(token: Token): Token {
@@ -125,57 +136,5 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
     const value = this.#transformValue(token.value, token.type);
 
     return value === token.value ? token : { ...token, value: value as Token['value'] };
-  }
-
-  // Collect every concrete color a token contains, for alpha-loss auditing.
-  #collectColors(value: unknown, tokenType: string): Color[] {
-    if (value instanceof Color) {
-      return [value];
-    }
-
-    if (value instanceof BoxShadow || value instanceof Border) {
-      return value.color instanceof Color ? [value.color] : [];
-    }
-
-    if (value instanceof BoxShadowList) {
-      return value.layers.flatMap(s => (s.color instanceof Color ? [s.color] : []));
-    }
-
-    if (value instanceof LinearGradient || value instanceof RadialGradient) {
-      return value.stops.flatMap(s => (s.color instanceof Color ? [s.color] : []));
-    }
-
-    if (value instanceof GradientList) {
-      return value.layers.flatMap(g => this.#collectColors(g, tokenType));
-    }
-
-    if (typeof value === 'string' && !isRefString(value) && tokenType === 'color') {
-      const color = Color.tryParse(value);
-
-      return color ? [color] : [];
-    }
-
-    return [];
-  }
-
-  override readonly auditsTransformedValues = true;
-
-  override audit(tokens: Token[]): AuditIssue[] {
-    const { type } = this.options;
-
-    if (!discardsAlpha(type)) {
-      return [];
-    }
-
-    return tokens.flatMap(t => {
-      // Skip unresolved whole-value references
-      if (typeof t.value === 'string' && isRefString(t.value)) {
-        return [];
-      }
-
-      return this.#collectColors(t.value, t.type)
-        .filter(color => color.alpha < 1)
-        .map(color => alphaLossIssue(t.name, color, type));
-    });
   }
 }

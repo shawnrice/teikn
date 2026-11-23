@@ -186,3 +186,36 @@ describe('modern and legacy color syntax', () => {
     expect(half.toString('hsl')).toBe('hsl(30.12 100% 50% / 0.5)');
   });
 });
+
+describe('every format carries the alpha of a translucent color', () => {
+  const half = new Color('rgb(0 0 0 / 0.5)');
+
+  test.each([
+    ['lab', 'lab(0 0 0 / 0.5)'],
+    ['lch', 'lch(0 0 0 / 0.5)'],
+    ['oklab', 'oklab(0 0 0 / 0.5)'],
+    ['oklch', 'oklch(0 0 0 / 0.5)'],
+    ['xyz', 'xyz(0 0 0 / 0.5)'],
+    ['hex', '#00000080'],
+    ['hex3', '#00000080'],
+  ] as const)('%s', (format, expected) => {
+    expect(half.toString(format)).toBe(expected);
+    expect(half.withFormat(format).toString()).toBe(expected);
+    expect(new Color(expected).toString(format)).toBe(expected);
+  });
+
+  test('hex3 uses the 4-digit form only when every channel has one', () => {
+    expect(new Color('rgb(255 0 0 / 0.4)').toString('hex3')).toBe('#f006');
+    expect(new Color('#f006').toString('hex3')).toBe('#f006');
+    expect(new Color('rgb(255 0 1 / 0.4)').toString('hex3')).toBe('#ff000166');
+  });
+
+  test('an opaque color prints as before, and the `…a` names always print alpha', () => {
+    expect(red.toString('hex')).toBe('#ff0000');
+    expect(red.toString('hex3')).toBe('#f00');
+    expect(red.toString('lab')).toBe('lab(54.29 80.8 69.89)');
+    expect(red.toString('laba')).toBe('lab(54.29 80.8 69.89 / 1)');
+    expect(half.hex).toBe('#000000');
+    expect(half.toString('named')).toBe('rgb(0 0 0 / 0.5)');
+  });
+});

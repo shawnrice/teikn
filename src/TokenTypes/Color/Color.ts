@@ -207,7 +207,13 @@ const NATIVE_FORMAT: Record<Space, ColorFormat> = {
   oklch: 'oklch',
 };
 
-const OWN_ALPHA: ReadonlySet<ColorFormat> = new Set(['rgb', 'hsl']);
+const ALPHA_FORM: ReadonlyMap<ColorFormat | undefined, ColorFormat> = new Map([
+  ['xyz', 'xyza'],
+  ['lab', 'laba'],
+  ['lch', 'lcha'],
+  ['oklab', 'oklaba'],
+  ['oklch', 'oklcha'],
+]);
 
 const FORMATS =
   'rgb rgba hex hex3 hsl hsla xyz xyza lab laba lch lcha oklab oklaba oklch oklcha named xkcd native'.split(
@@ -1050,6 +1056,23 @@ export class Color {
     return copy;
   }
 
+  // `opaque` for an opaque color, else hex with an alpha byte: `#rgba` when
+  // every channel, alpha included, has a short form, and `#rrggbbaa` otherwise.
+  #hexWithAlpha(opaque: string, long: string): string {
+    const alphaHex = Math.round(this.#alpha * 255)
+      .toString(16)
+      .padStart(2, '0');
+
+    // An alpha that rounds to `ff` is opaque.
+    if (alphaHex === 'ff') {
+      return opaque;
+    }
+
+    return opaque.length === 4 && alphaHex[0] === alphaHex[1]
+      ? `${opaque}${alphaHex[0]}`
+      : `${long}${alphaHex}`;
+  }
+
   /** Serialize to a string (defaults to RGB) */
   toJSON(): string {
     return this.toString();
@@ -1061,9 +1084,14 @@ export class Color {
     // so the string picks the same variant when it is parsed and printed again.
     const alpha = round(PRECISION_ALPHA, this.#alpha);
 
+    // These print no alpha of their own, so a translucent color takes the `…a` form.
+    if (alpha !== 1 && ALPHA_FORM.has(type)) {
+      return this.toString(ALPHA_FORM.get(type));
+    }
+
     switch (type) {
       case 'named': {
-        const hex = this.toString('hex');
+        const { hex } = this;
 
         if (alpha === 0 && hex === '#000000') {
           return 'transparent';
@@ -1086,9 +1114,9 @@ export class Color {
       case 'rgba':
         return fmt.rgba(this.asRGBA());
       case 'hex':
-        return this.hex;
+        return this.#hexWithAlpha(this.hex, this.hex);
       case 'hex3':
-        return this.hex3;
+        return this.#hexWithAlpha(this.hex3, this.hex);
       case 'hsl':
         return fmt.hsl(this.asHSLA());
       case 'hsla':
@@ -1122,12 +1150,7 @@ export class Color {
         // Serialize in whatever space the color was authored in, so oklch stays
         // oklch, hex/rgb stays rgb, etc. Reading the native space is a cache hit
         // (no conversion), so this is lossless apart from decimal rounding.
-        const base = NATIVE_FORMAT[this.#nativeSpace];
-
-        // `rgb` and `hsl` print their own alpha; the other spaces have an `a` form.
-        return this.toString(
-          alpha === 1 || OWN_ALPHA.has(base) ? base : (`${base}a` as ColorFormat),
-        );
+        return this.toString(NATIVE_FORMAT[this.#nativeSpace]);
       }
       default:
         throw new Error(

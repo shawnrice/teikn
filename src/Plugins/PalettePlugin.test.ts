@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { PalettePlugin } from './PalettePlugin.js';
@@ -315,8 +316,6 @@ describe('PalettePlugin: linked seeds', () => {
 });
 
 describe('PalettePlugin: every space holds the seed alpha on every step', () => {
-  // hex has no alpha channel: the ramp is opaque and audit says so.
-  const OPAQUE_ONLY = new Set(['hex', 'hex3']);
   // xkcd is left out: its nearest-name output carries no alpha and is not CSS.
   const SPACES = [
     'auto',
@@ -349,18 +348,13 @@ describe('PalettePlugin: every space holds the seed alpha on every step', () => 
     const plugin = new PalettePlugin({ steps: [100, 500, 900], space });
     const seed: Token = { name: 'a', type: 'color', value, modes: { dark } };
     const steps = plugin.expand([seed]).slice(1);
-    const alphaOf = (v: unknown): number | undefined => Color.tryParse(String(v))?.alpha;
-    const keeps = !OPAQUE_ONLY.has(space);
+    // Two decimals: hex holds alpha in 1/255 steps (0.5 → `80` → 0.502).
+    const alphaOf = (v: unknown): number =>
+      Math.round((Color.tryParse(String(v))?.alpha ?? NaN) * 100) / 100;
 
     expect(steps.map(t => t.name)).toEqual(['a-100', 'a-500', 'a-900']);
-    expect(steps.map(t => alphaOf(t.value))).toEqual(Array(3).fill(keeps ? alpha : 1));
-    expect(steps.map(t => alphaOf(t.modes?.dark))).toEqual(Array(3).fill(keeps ? darkAlpha : 1));
-    expect(plugin.audit([seed, ...steps]).map(i => i.message)).toEqual(
-      keeps || alpha === 1
-        ? []
-        : [alpha, darkAlpha].map(
-            a => `Color has alpha ${a} but output format "${space}" discards the alpha channel`,
-          ),
-    );
+    expect(steps.map(t => alphaOf(t.value))).toEqual(Array(3).fill(alpha));
+    expect(steps.map(t => alphaOf(t.modes?.dark))).toEqual(Array(3).fill(darkAlpha));
+    expect(new Teikn({ generators: [], plugins: [plugin] }).audit([seed])).toEqual([]);
   });
 });
