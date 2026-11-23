@@ -4,6 +4,7 @@ import type { Token } from '../Token.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
+import { Dimension } from '../TokenTypes/Dimension.js';
 import { Duration } from '../TokenTypes/Duration.js';
 import { GradientList, LinearGradient } from '../TokenTypes/Gradient.js';
 import { Transition } from '../TokenTypes/Transition.js';
@@ -444,4 +445,45 @@ describe('a font-family value that is not a list of names', () => {
       expect(doc.a.$value).toEqual(value);
     },
   );
+});
+
+describe('a percentage is written as a plain string', () => {
+  const doc = serializeDtcg([
+    { name: 'half', type: 'opacity', value: '50%' },
+    { name: 'loose', type: 'line-height', value: '150%' },
+    { name: 'pct', type: 'spacing', value: '50%', modes: { wide: '25%', fixed: '8px' } },
+    { name: 'inst', type: 'spacing', value: new Dimension(50, '%') },
+    { name: 'px', type: 'spacing', value: '8px' },
+    { name: 'b', type: 'border', value: { width: '10%', style: 'solid', color: '#000' } },
+  ]) as any;
+
+  test.each(['half', 'loose', 'pct', 'inst'])('%s has no $type and no unit object', name => {
+    expect(doc[name].$type).toBeUndefined();
+    expect(doc[name].$value).toMatch(/^\d+%$/);
+  });
+
+  test('a mode value in percent is a string too, beside a typed length', () => {
+    expect(doc.pct.$extensions.mode.wide).toBe('25%');
+    expect(doc.pct.$extensions.mode.fixed).toEqual({ value: 8, unit: 'px' });
+  });
+
+  test('other lengths keep the dimension type', () => {
+    expect(doc.px).toMatchObject({ $type: 'dimension', $value: { value: 8, unit: 'px' } });
+  });
+
+  test('a border with a percent width is written without $type', () => {
+    expect(doc.b.$type).toBeUndefined();
+    expect(doc.b.$value.width).toBe('10%');
+  });
+
+  test('it reads back as the same CSS value', () => {
+    const back = parseDtcg(structuredClone(doc));
+
+    expect(back.slice(0, 4).map(token => String(token.value))).toEqual([
+      '50%',
+      '150%',
+      '50%',
+      '50%',
+    ]);
+  });
 });

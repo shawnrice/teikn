@@ -81,6 +81,8 @@
   (`400 1rem/1.5 "Roboto Condensed", sans-serif`) whatever order its fields are written in.
   `letterSpacing` is not part of the shorthand, as with `Typography`.
 - **`letterSpacing: 'normal'` is written to DTCG as `0px`**, so the typography keeps its `$type`.
+- **A percentage is written to DTCG as a plain string** (`"50%"`) with no `$type`: it is neither a
+  DTCG dimension nor a number.
 - **`group()` and `scale()` reject an unknown key beside `value`**, as `composite()` does.
 - **Storybook takes its token keys from the runtime generator beside it**, and throws when its own
   `nameTransformer` disagrees.

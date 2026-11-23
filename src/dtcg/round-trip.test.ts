@@ -198,9 +198,10 @@ describe('DTCG round-trip: regression shape pins', () => {
     expect($value).toEqual({ value: 0.05, unit: 'em' });
   });
 
-  test('percentage radius serializes as a structured dimension', () => {
-    const { $value } = leaf(tokenNamed('border-radius.pill'));
-    expect($value).toEqual({ value: 100, unit: '%' });
+  test('percentage radius serializes as a plain string, not a dimension', () => {
+    const { $value, $type } = leaf(tokenNamed('border-radius.pill'));
+    expect($value).toBe('100%');
+    expect($type).toBeUndefined();
   });
 
   test('unitless-zero letter-spacing survives without crashing the parser', () => {

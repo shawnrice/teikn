@@ -47,6 +47,14 @@ const parseDimension = (str: string): { value: number; unit: DimensionUnit } | n
   return { value: parseFloat(m[1]!), unit: m[2]! as DimensionUnit };
 };
 
+// A percentage is neither a DTCG dimension (px and rem lengths) nor a number,
+// and other tools write one as a plain string; so does teikn.
+const writableDimension = (str: string): { value: number; unit: DimensionUnit } | null => {
+  const dim = parseDimension(str);
+
+  return dim?.unit === '%' ? null : dim;
+};
+
 const parseDuration = (str: string): { value: number; unit: 'ms' | 's' } | null => {
   const m = str.trim().match(durationRe);
 
@@ -832,7 +840,9 @@ const convertInstance = (value: unknown, refMap?: DtcgRefMap): DtcgConverted | n
   }
 
   if (value instanceof Dimension) {
-    return as(DtcgTypes.dimension, { value: value.value, unit: value.unit });
+    return value.unit === '%'
+      ? untyped(value.toString())
+      : as(DtcgTypes.dimension, { value: value.value, unit: value.unit });
   }
 
   if (value instanceof Duration) {
@@ -913,7 +923,7 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
     case DtcgTypes.strokeStyle:
       return { value, type: dtcgType };
     case DtcgTypes.dimension: {
-      const dim = parseDimension(value);
+      const dim = writableDimension(value);
 
       if (dim) {
         return { value: dim, type: dtcgType };
@@ -930,7 +940,7 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
     }
     case DtcgTypes.number: {
       // A length under a unitless type name (`line-height: 24px`) is a dimension.
-      const dim = parseDimension(value);
+      const dim = writableDimension(value);
 
       if (dim) {
         return { value: dim, type: DtcgTypes.dimension };
@@ -1061,7 +1071,10 @@ const convertComposite = (
     }
 
     // Under a type teikn does not own, a string is left as the string it is.
-    return [key, dtcgType === undefined ? val : (parseDimension(val) ?? parseDuration(val) ?? val)];
+    return [
+      key,
+      dtcgType === undefined ? val : (writableDimension(val) ?? parseDuration(val) ?? val),
+    ];
   });
 
   const result = Object.fromEntries(fields) as DtcgValue;
