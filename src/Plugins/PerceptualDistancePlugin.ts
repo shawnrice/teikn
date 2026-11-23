@@ -1,7 +1,7 @@
 import { tokenKey } from '../token-keys.js';
 import type { Token } from '../Token.js';
+import { extendedSRGBToXYZ, XYZToExtendedSRGB } from '../TokenTypes/Color/conversions.js';
 import { Color } from '../TokenTypes/Color/index.js';
-import { flatten } from './color-format.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 import { findTokens } from './token-names.js';
@@ -49,12 +49,23 @@ const toColor = (t: Token): Color | null => Color.tryParse(t.value);
 
 const backdrops = [new Color('#ffffff'), new Color('#000000')];
 
+// `fg` over the opaque `bg`, blended in gamma-encoded sRGB as a browser does,
+// but unclamped so a wide-gamut color is not flattened into the sRGB gamut.
+const over = (fg: Color, bg: Color): Color => {
+  const under = XYZToExtendedSRGB(bg.asXYZ());
+  const [r, g, b] = XYZToExtendedSRGB(fg.asXYZ()).map(
+    (v, i) => v * fg.alpha + under[i]! * (1 - fg.alpha),
+  );
+
+  return Color.fromXYZ(extendedSRGBToXYZ([r!, g!, b!]));
+};
+
 // A translucent color has no appearance of its own, so a pair is measured as
 // it renders over white and over black, and is as distinct as the better case.
 const distance = (a: Color, b: Color): number =>
   a.alpha >= 1 && b.alpha >= 1
     ? a.deltaE(b)
-    : Math.max(...backdrops.map(bg => flatten(a, bg).deltaE(flatten(b, bg))));
+    : Math.max(...backdrops.map(bg => over(a, bg).deltaE(over(b, bg))));
 
 type Measurement = { a: Token; b: Token; deltaE: number };
 
