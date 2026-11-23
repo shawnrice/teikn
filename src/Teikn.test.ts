@@ -713,4 +713,21 @@ describe('Teikn#validate covers tokens that expand plugins add', () => {
     expect(result.issues.map(({ token }) => token)).toContain('added');
     expect(() => writer.generateToStrings(base)).toThrow(/added/);
   });
+
+  test('an expand plugin that throws is an error issue, and generation still throws', () => {
+    const base: Token[] = [{ name: 'a', type: 'font-size', value: '12px' }];
+    const writer = new Teikn({
+      generators: [new Json()],
+      plugins: [new ClampPlugin({ pairs: [{ min: 'nope', max: 'a', output: 'fluid' }] })],
+    });
+    const message =
+      'Plugin `ClampPlugin` threw during expand(): ClampPlugin pair "fluid": min token "nope" was not found';
+
+    expect(writer.validate(base)).toEqual({
+      valid: false,
+      issues: [{ severity: 'error', token: 'ClampPlugin', message }],
+    });
+    expect(() => writer.expand(base)).toThrow(message);
+    expect(() => writer.generateToStrings(base)).toThrow(message);
+  });
 });

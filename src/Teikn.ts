@@ -344,13 +344,35 @@ export class Teikn {
   /** Validate tokens with this instance's themes applied as modes and its expand plugins run. */
   validate(tokens: Token[]): ValidationResult {
     const layered = layerThemes({ themes: this.themes, tokens });
-    const issues = [...layered.issues, ...validate(this.expand(layered.tokens)).issues];
+    const expanded = this.#expand(layered.tokens);
+    // A set that did not expand cannot be validated: references to the tokens
+    // the failed plugin adds would all read as unresolved.
+    const issues: ValidationIssue[] = expanded.failure
+      ? [
+          ...layered.issues,
+          {
+            severity: 'error',
+            token: expanded.failure.plugin,
+            message: expanded.failure.error.message,
+          },
+        ]
+      : [...layered.issues, ...validate(expanded.tokens).issues];
 
     return { valid: !issues.some(({ severity }) => severity === 'error'), issues };
   }
 
   /** Run expand() on all plugins that support it, returning the expanded token set. */
   expand(tokens: Token[]): Token[] {
+    const expanded = this.#expand(tokens);
+
+    if (expanded.failure) {
+      throw expanded.failure.error;
+    }
+
+    return expanded.tokens;
+  }
+
+  #expand(tokens: Token[]): { tokens: Token[]; failure?: { plugin: string; error: Error } } {
     let result = tokens;
 
     for (const plugin of this.plugins) {
@@ -359,15 +381,17 @@ export class Teikn {
           result = plugin.expand(result);
         } catch (cause) {
           const { name } = plugin.constructor;
+          const error = new Error(
+            `Plugin \`${name}\` threw during expand(): ${(cause as Error).message}`,
+            { cause },
+          );
 
-          throw new Error(`Plugin \`${name}\` threw during expand(): ${(cause as Error).message}`, {
-            cause,
-          });
+          return { tokens: result, failure: { plugin: name, error } };
         }
       }
     }
 
-    return result;
+    return { tokens: result };
   }
 
   /**
