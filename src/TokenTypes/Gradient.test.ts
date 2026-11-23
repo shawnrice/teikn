@@ -904,4 +904,20 @@ describe('survey-4 gradient parsing', () => {
       ),
     ).toBe('linear-gradient(to top, rgb(255 0 0) 50.5%, rgb(0 0 255) .5%)');
   });
+
+  it('says a first or last stop that is not a color is not a color', () => {
+    expect(() => new LinearGradient('linear-gradient(to top, fff, 000)')).toThrow(
+      'Invalid gradient stop "000": not a color',
+    );
+    expect(() => new LinearGradient('linear-gradient(50%, blue)')).toThrow(
+      'Invalid gradient stop "50%": not a color',
+    );
+    expect(() => new RadialGradient('radial-gradient(red, 0)')).toThrow(
+      'Invalid gradient stop "0": not a color',
+    );
+    // Between two stops it is a color hint, which stays unsupported.
+    expect(() => new LinearGradient('linear-gradient(red, 50%, blue)')).toThrow(
+      'color hints are not supported',
+    );
+  });
 });

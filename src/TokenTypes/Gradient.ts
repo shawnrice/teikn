@@ -109,6 +109,22 @@ const parseStop = (str: string): GradientStop => {
   return makeStop(words.slice(0, cut).join(' '), words.slice(cut).join(' '));
 };
 
+// A color hint sits between two stops; a first or last stop that reads as a
+// bare position (`000`, `50%`) is a stop without a color.
+const parseStops = (parts: readonly string[]): readonly GradientStop[] =>
+  Object.freeze(
+    parts.map((part, i) => {
+      const words = splitWords(part);
+      const atEnd = i === 0 || i === parts.length - 1;
+
+      if (atEnd && words.length > 0 && words.every(w => positionRe.test(w))) {
+        throw new Error(`Invalid gradient stop "${part.trim()}": not a color`);
+      }
+
+      return parseStop(part);
+    }),
+  );
+
 // Render one stop, delegating color rendering so ref-aware serializers can
 // substitute `var(--…)` while `toString()` uses the plain string form.
 const renderStop = (stop: GradientStop, renderColor: (color: Color | string) => string): string => {
@@ -274,14 +290,14 @@ export class LinearGradient implements RefFields {
       if (direction) {
         this.#angle = direction.angle;
         this.#corner = direction.corner;
-        this.#stops = Object.freeze(parts.slice(1).map(parseStop));
+        this.#stops = parseStops(parts.slice(1));
 
         return;
       }
 
       // No direction specified — default to bottom (180deg), all parts are stops
       this.#angle = 180;
-      this.#stops = Object.freeze(parts.map(parseStop));
+      this.#stops = parseStops(parts);
 
       return;
     }
@@ -523,7 +539,7 @@ export class RadialGradient implements RefFields {
         this.#shape = prelude.shape;
         this.#size = prelude.size;
         this.#position = prelude.position;
-        this.#stops = Object.freeze(parts.slice(1).map(parseStop));
+        this.#stops = parseStops(parts.slice(1));
         assertRadial(prelude);
 
         return;
@@ -533,7 +549,7 @@ export class RadialGradient implements RefFields {
       this.#shape = 'ellipse';
       this.#size = 'farthest-corner';
       this.#position = 'center';
-      this.#stops = Object.freeze(parts.map(parseStop));
+      this.#stops = parseStops(parts);
 
       return;
     }
