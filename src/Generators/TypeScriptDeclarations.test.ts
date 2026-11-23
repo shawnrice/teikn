@@ -245,7 +245,7 @@ describe('usage snippet', () => {
 
 describe('nested values in a plain composite (M14)', () => {
   const set = tokenSet(
-    composite('typography', {
+    composite('card', {
       body: {
         fontFamily: ['Inter', 'sans-serif'],
         fontSize: dp(16),
@@ -286,7 +286,7 @@ describe('nested values in a plain composite (M14)', () => {
       }
 
       // The literal the module holds, taken from the emitted source itself.
-      const literal = /typographyBody: (\{.*\}),/.exec(
+      const literal = /cardBody: (\{.*\}),/.exec(
         fs.readFileSync(nodePath.join(dir, jsFile), 'utf8'),
       )![1]!;
       const importLine =
@@ -299,8 +299,8 @@ describe('nested values in a plain composite (M14)', () => {
         [
           importLine,
           `const rt = ${literal} as const;`,
-          `const a: (typeof tokens)['typographyBody'] = rt;`,
-          `const b: typeof rt = tokens.typographyBody;`,
+          `const a: (typeof tokens)['cardBody'] = rt;`,
+          `const b: typeof rt = tokens.cardBody;`,
           'export { a, b };',
         ].join('\n'),
       );

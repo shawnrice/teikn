@@ -496,6 +496,49 @@ describe('a {ref} inside a longer string', () => {
   );
 });
 
+describe('a font stack quoted into a single family name', () => {
+  const issuesFor = (token: Token) => validate([token]).issues;
+  const message =
+    'Token "body" quotes a whole font stack, which makes it one family named ' +
+    '"Helvetica, Arial, sans-serif". Write it unquoted: Helvetica, Arial, sans-serif';
+
+  test.each(['font-family', 'fontFamily'])('is a warning on a %s token', type => {
+    const result = validate([{ name: 'body', type, value: '"Helvetica, Arial, sans-serif"' }]);
+
+    expect(result).toEqual({
+      valid: true,
+      issues: [{ severity: 'warning', token: 'body', message }],
+    });
+  });
+
+  test('single quotes and a mode value are reported too', () => {
+    expect(
+      issuesFor({
+        name: 'body',
+        type: 'font-family',
+        value: "'Helvetica, Arial, sans-serif'",
+        modes: { brand: '"Helvetica, Arial, sans-serif"' },
+      }).map(found => found.message),
+    ).toEqual([message, `[mode "brand"] ${message}`]);
+  });
+
+  test.each([
+    'Helvetica, Arial, sans-serif',
+    '"Helvetica Neue", Arial, sans-serif',
+    '"Font Awesome 5 Free"',
+    '"Arial, Bold", serif',
+    '"Helvetica Neue", "Segoe UI"',
+  ])('%s is not reported', value => {
+    expect(issuesFor({ name: 'body', type: 'font-family', value })).toEqual([]);
+  });
+
+  test('a token of another type is not reported', () => {
+    expect(
+      issuesFor({ name: 'body', type: 'content', value: '"Helvetica, Arial, sans-serif"' }),
+    ).toEqual([]);
+  });
+});
+
 describe('a mode with no value', () => {
   test.each([null, undefined])('%p is an error naming the token and mode', missing => {
     const set = [

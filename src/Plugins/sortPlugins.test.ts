@@ -53,6 +53,17 @@ describe('sortPlugins', () => {
     expect(result[1]).toBe(b);
   });
 
+  test('a subclass satisfies a runAfter that names its parent class', () => {
+    class SubA extends PluginA {}
+
+    const b = new PluginB();
+    const subA = new SubA();
+    const a = new PluginA();
+
+    expect(sortPlugins([b, subA])).toEqual([subA, b]);
+    expect(sortPlugins([b, subA, a])).toEqual([subA, a, b]);
+  });
+
   test('handles chain of dependencies', () => {
     const a = new PluginA();
     const b = new PluginB();

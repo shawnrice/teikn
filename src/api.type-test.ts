@@ -54,7 +54,6 @@ import type {
   ReducedMotionPlugin,
   RemUnitPlugin,
   Scss,
-  ScssQuoteValuePlugin,
   ScssVars,
   Storybook,
   StripTypePrefixPlugin,
@@ -133,7 +132,6 @@ export type _PluginsConformToBase = [
   Expect<Extends<PrefixTypePlugin, Plugin>>,
   Expect<Extends<ReducedMotionPlugin, Plugin>>,
   Expect<Extends<RemUnitPlugin, Plugin>>,
-  Expect<Extends<ScssQuoteValuePlugin, Plugin>>,
   Expect<Extends<StripTypePrefixPlugin, Plugin>>,
   Expect<Extends<TouchTargetPlugin, Plugin>>,
 ];

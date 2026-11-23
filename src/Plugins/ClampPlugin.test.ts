@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
 import { ref, scale } from '../builders.js';
+import { CssVars, Json, Scss } from '../Generators/index.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
 import { ClampPlugin } from './ClampPlugin.js';
+import { RemUnitPlugin } from './RemUnitPlugin.js';
 
 describe('ClampPlugin', () => {
   const plugin = new ClampPlugin({
@@ -233,6 +236,44 @@ describe('ClampPlugin bounds', () => {
 
     expect(() => plugin.expand(tokens)).toThrow(
       'ClampPlugin pair "f": min token "a" (2rem) is larger than max token "b" (1rem)',
+    );
+  });
+});
+
+describe('ClampPlugin base', () => {
+  const sizes: Token[] = [
+    { name: '100', type: 'font-size', value: '12px' },
+    { name: '700', type: 'font-size', value: '32px' },
+  ];
+  const pairs = [{ min: '100', max: '700', output: 'fluid' }];
+  const fluid = (plugin: ClampPlugin) => plugin.expand(sizes).at(-1)!.value;
+
+  test('px is converted to rem at the given root size, as RemUnitPlugin does', () => {
+    expect(fluid(new ClampPlugin({ pairs }))).toBe('clamp(0.75rem, 0.3333rem + 2.0833vw, 2rem)');
+    expect(fluid(new ClampPlugin({ pairs, base: 10 }))).toBe(
+      'clamp(1.2rem, 0.5333rem + 2.0833vw, 3.2rem)',
+    );
+  });
+
+  test.each([new CssVars(), new Scss(), new Json()])(
+    'the clamp agrees with RemUnitPlugin({ base: 10 }) in %s',
+    generator => {
+      const [output] = new Teikn({
+        generators: [generator],
+        plugins: [new ClampPlugin({ pairs, base: 10 }), new RemUnitPlugin({ base: 10 })],
+      })
+        .generateToStrings(sizes)
+        .values();
+
+      expect(output).toContain('1.2rem');
+      expect(output).toContain('3.2rem');
+      expect(output).toContain('clamp(1.2rem, 0.5333rem + 2.0833vw, 3.2rem)');
+    },
+  );
+
+  test.each([0, -16, Number.NaN, Infinity, '16'])('rejects base %s', base => {
+    expect(() => new ClampPlugin({ base: base as number })).toThrow(
+      `ClampPlugin: base must be a positive, finite number, got ${base}`,
     );
   });
 });

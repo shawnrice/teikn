@@ -42,13 +42,17 @@ const toTransition = (value: unknown): Transition | TransitionList | null => {
   );
 };
 
+// A fresh instance per use: generators read an instance two tokens share as
+// one token referencing the other.
+const linear = (): CubicBezier => new CubicBezier(CubicBezier.linear);
+
 // Only the motion goes: the property and delay are kept.
 const reduceTransition =
   (zeroDuration: boolean) =>
   (transition: Transition): Transition =>
     transition
       .setDuration(zeroDuration ? '0s' : getDurationValue(transition.duration))
-      .setTimingFunction(CubicBezier.linear);
+      .setTimingFunction(linear());
 
 const reduceValue = (
   type: string,
@@ -60,7 +64,7 @@ const reduceValue = (
   }
 
   if (type === 'timing') {
-    return CubicBezier.linear;
+    return linear();
   }
 
   if (type === 'transition') {
@@ -71,9 +75,7 @@ const reduceValue = (
     }
 
     // Anything that is not a transition falls back to a bare zero-duration transition.
-    return transition
-      ? reduceTransition(zeroDuration)(transition)
-      : new Transition('0s', CubicBezier.linear);
+    return transition ? reduceTransition(zeroDuration)(transition) : new Transition('0s', linear());
   }
 
   return null;

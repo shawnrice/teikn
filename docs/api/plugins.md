@@ -16,7 +16,6 @@ Pass transform plugins to `Teikn`; they run in a defined order (topologically so
 const writer = new Teikn({
   plugins: [
     new Teikn.plugins.ColorTransformPlugin({ type: 'hsl' }),
-    new Teikn.plugins.ScssQuoteValuePlugin(),
     new Teikn.plugins.RemUnitPlugin({ base: 16, targetUnit: 'rem' }),
     new Teikn.plugins.AlphaMultiplyPlugin({ background: '#ffffff' }),
     // List DeprecationPlugin before NameConventionPlugin so it sees un-renamed names.
@@ -39,7 +38,6 @@ error naming the token.
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`), including colors nested in shadows/borders/gradients |
 | **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (e.g., keep `primary` as `primary` instead of `color-primary`)                                                     |
-| **ScssQuoteValuePlugin**  | Wraps font and font-family values in `unquote()` for SCSS compatibility                                                                                   |
 | **RemUnitPlugin**         | Converts px Dimensions to rem (or configurable unit). Options: `base` (default 16), `targetUnit` (default `'rem'`)                                        |
 | **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending. Options: `background` (default `'#ffffff'`)                                     |
 | **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE`                                                     |
@@ -79,13 +77,16 @@ allTokens = cbSim.expand(allTokens);
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **PalettePlugin**        | Generates shade scales (50–950) from base color tokens. In a lightness space (`oklch`/`lch`/`hsl`) it holds hue+chroma and interpolates lightness; otherwise it tints/shades in RGB. Options: `space` (default `'auto'` — the base's authored space), `steps`, `lightEnd`, `darkEnd` |
 | **ReducedMotionPlugin**  | Generates `prefers-reduced-motion` companion tokens: zeroed durations, linear easing. Options: `prefix`                                                                                                                                                                              |
-| **ClampPlugin**          | Generates CSS `clamp()` fluid values from min/max token pairs. Options: `viewportMin`, `viewportMax` (must be greater than `viewportMin`), `pairs`                                                                                                                                   |
+| **ClampPlugin**          | Generates CSS `clamp()` fluid values from min/max token pairs. Options: `viewportMin`, `viewportMax` (must be greater than `viewportMin`), `base` (root font size in px, default `16`), `pairs`                                                                                      |
 | **ColorBlindnessPlugin** | Generates companion tokens simulating color vision deficiencies (protanopia, deuteranopia, tritanopia)                                                                                                                                                                               |
 
 `ClampPlugin` throws when a pair's `min` or `max` matches no token, matches more than one (a bare
 name shared by two groups — qualify it), is not a length, or uses a unit that cannot be converted to
 rem (`em`, `%`, viewport units). A `min`/`max` token that references another token is followed to
 its value.
+
+`ClampPlugin` writes `rem`, converting px at `base` (default `16`). It does not read
+`RemUnitPlugin`'s setting: with `new RemUnitPlugin({ base: 10 })`, pass `base: 10` here too.
 
 ## Audit Plugins (Accessibility)
 

@@ -65,6 +65,18 @@ describe('ContrastValidatorPlugin', () => {
     expect(issues).toHaveLength(0);
   });
 
+  test('a custom minRatio is not called a WCAG level', () => {
+    const plugin = new ContrastValidatorPlugin({
+      pairs: [{ foreground: 'fg', background: 'bg' }],
+      minRatio: 3,
+    });
+    const issues = plugin.audit([makeToken('fg', '#999999'), makeToken('bg', '#ffffff')]);
+
+    expect(issues.map(({ message }) => message)).toEqual([
+      'Contrast ratio 2.85:1 between "fg" and "bg" is below the required ratio of 3:1',
+    ]);
+  });
+
   test('reports error when foreground token is not found', () => {
     const plugin = new ContrastValidatorPlugin({
       pairs: [{ foreground: 'missing-fg', background: 'bg' }],

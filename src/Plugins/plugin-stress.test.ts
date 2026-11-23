@@ -20,7 +20,6 @@ import { NameConventionPlugin } from './NameConventionPlugin.js';
 import { Plugin, sortPlugins } from './Plugin.js';
 import { PrefixTypePlugin } from './PrefixTypePlugin.js';
 import { RemUnitPlugin } from './RemUnitPlugin.js';
-import { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
 
 const opts = testOpts;
 
@@ -113,7 +112,6 @@ describe('Scenario 4 — order stability', () => {
       new RemUnitPlugin({ base: 16 }),
       new ColorTransformPlugin({ type: 'rgba' }),
       new AlphaMultiplyPlugin({ background: '#fff' }),
-      new ScssQuoteValuePlugin(),
     ];
     const a = sortPlugins(make()).map(p => p.constructor.name);
     const b = sortPlugins(make()).map(p => p.constructor.name);
@@ -315,38 +313,6 @@ describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
     const out = new Json().generate(tokens, [new ColorTransformPlugin({ type: 'hex' })]);
     const j = JSON.parse(out);
     expect(j.ghost.value).toBe('#ff000040');
-  });
-});
-
-// ─── Scenario 9 — ScssQuoteValue × NameConvention ────────────
-
-describe('Scenario 9 — ScssQuoteValue × NameConvention', () => {
-  test('font-family token gets both rename and quoting', () => {
-    const tokens: Token[] = [
-      { name: 'body-font', type: 'font-family', value: 'Inter, sans-serif' },
-    ];
-    const out = new Scss(opts).generate(tokens, [
-      new ScssQuoteValuePlugin(),
-      new NameConventionPlugin({ convention: 'camelCase' }),
-    ]);
-    // bodyFont becomes the name; unquote wrapping is in value
-    expect(out).toContain('(#{');
-    expect(out).toContain('Inter');
-  });
-
-  test('reversing registration order yields identical output', () => {
-    const tokens: Token[] = [
-      { name: 'body-font', type: 'font-family', value: 'Inter, sans-serif' },
-    ];
-    const a = new Scss(opts).generate(tokens, [
-      new ScssQuoteValuePlugin(),
-      new NameConventionPlugin({ convention: 'camelCase' }),
-    ]);
-    const b = new Scss(opts).generate(tokens, [
-      new NameConventionPlugin({ convention: 'camelCase' }),
-      new ScssQuoteValuePlugin(),
-    ]);
-    expect(a).toBe(b);
   });
 });
 

@@ -87,7 +87,7 @@ const help = () => {
   console.log(
     '*',
     caller.join(' '),
-    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript,CssVars,Html" --plugins="ColorTransformPlugin,ScssQuoteValuePlugin"',
+    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript,CssVars,Html" --plugins="ColorTransformPlugin,RemUnitPlugin"',
   );
   console.log();
 
@@ -185,7 +185,7 @@ const usage = () => {
   console.log(
     'Usage:',
     caller.join(' '),
-    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript" --plugins="ColorTransformPlugin,ScssQuoteValuePlugin"',
+    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript" --plugins="ColorTransformPlugin,RemUnitPlugin"',
   );
   process.exit(2);
 };
@@ -294,11 +294,7 @@ const pickByFlag = <T>(flag: string, registry: Record<string, T>, fallback: T[])
 
 const getGenerators = () => pickByFlag('generators', Teikn.generators, [Teikn.generators.Json]);
 
-const getPlugins = () =>
-  pickByFlag('plugins', Teikn.plugins, [
-    Teikn.plugins.ColorTransformPlugin,
-    Teikn.plugins.ScssQuoteValuePlugin,
-  ]);
+const getPlugins = () => pickByFlag('plugins', Teikn.plugins, [Teikn.plugins.ColorTransformPlugin]);
 
 // These need options, which a name on the command line cannot carry.
 const NEEDS_OPTIONS = new Set<unknown>([

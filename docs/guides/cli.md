@@ -11,7 +11,7 @@ teikn
 teikn path/to/tokens.ts \
   --outDir=./dist \
   --generators="Scss,Json,JavaScript,CssVars,Html" \
-  --plugins="ColorTransformPlugin,ScssQuoteValuePlugin"
+  --plugins="ColorTransformPlugin,RemUnitPlugin"
 
 # Watch mode
 teikn --watch

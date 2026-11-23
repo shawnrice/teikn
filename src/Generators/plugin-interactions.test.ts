@@ -3,9 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { testOpts } from '../fixtures/testOpts.js';
 import { ColorTransformPlugin } from '../Plugins/ColorTransformPlugin.js';
 import { NameConventionPlugin } from '../Plugins/NameConventionPlugin.js';
-import { ScssQuoteValuePlugin } from '../Plugins/ScssQuoteValuePlugin.js';
 import type { Token } from '../Token.js';
-import { Color } from '../TokenTypes/Color/index.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
 import { Duration } from '../TokenTypes/Duration.js';
 import { CssVars } from './CssVars.js';
@@ -15,49 +13,6 @@ import { Scss } from './Scss.js';
 // ─── Helpers ─────────────────────────────────────────────────
 
 const opts = testOpts;
-
-// ─── ScssQuoteValuePlugin with first-class values ───────────
-
-describe('ScssQuoteValuePlugin preserves first-class values', () => {
-  const quotePlugin = new ScssQuoteValuePlugin();
-
-  test('Dimension values are not quoted in SCSS', () => {
-    const tokens: Token[] = [{ name: 'gap', type: 'spacing', value: new Dimension(1, 'rem') }];
-    const output = new Scss(opts).generate(tokens, [quotePlugin]);
-    expect(output).toContain('1rem');
-    expect(output).not.toContain('"1rem"');
-    expect(output).not.toMatch(/: \(?#\{/);
-  });
-
-  test('Duration values are not quoted in SCSS', () => {
-    const tokens: Token[] = [
-      { name: 'fade-speed', type: 'duration', value: new Duration(200, 'ms') },
-    ];
-    const output = new Scss(opts).generate(tokens, [quotePlugin]);
-    expect(output).toContain('200ms');
-    expect(output).not.toContain('"200ms"');
-    expect(output).not.toMatch(/: \(?#\{/);
-  });
-
-  test('only font/font-family string values get quoted, not Dimension or Duration', () => {
-    const tokens: Token[] = [
-      { name: 'font-body', type: 'font-family', value: 'Inter, sans-serif' },
-      { name: 'gap', type: 'spacing', value: new Dimension(1, 'rem') },
-      { name: 'fade-speed', type: 'duration', value: new Duration(200, 'ms') },
-      { name: 'surface', type: 'color', value: new Color('#ff0000') },
-    ];
-    const output = new Scss(opts).generate(tokens, [quotePlugin]);
-
-    // Font value should be wrapped with unquote
-    expect(output).toContain('(#{');
-
-    // Dimension should appear as plain value
-    expect(output).toContain('1rem');
-
-    // Duration should appear as plain value
-    expect(output).toContain('200ms');
-  });
-});
 
 // ─── ColorTransformPlugin with mixed value types ────────────
 
@@ -146,16 +101,15 @@ describe('NameConventionPlugin with Dimension tokens in modes', () => {
 
 describe('multiple plugins with first-class values', () => {
   const namePlugin = new NameConventionPlugin({ convention: 'camelCase' });
-  const quotePlugin = new ScssQuoteValuePlugin();
 
-  test('NameConventionPlugin and ScssQuoteValuePlugin together with Dimension and Duration', () => {
+  test('NameConventionPlugin with Dimension and Duration', () => {
     const tokens: Token[] = [
       { name: 'content-gap', type: 'spacing', value: new Dimension(1.5, 'rem') },
       { name: 'fade-speed', type: 'duration', value: new Duration(200, 'ms') },
       { name: 'body-font', type: 'font-family', value: 'Inter, sans-serif' },
     ];
     // CssVars respects NameConventionPlugin output directly
-    const cssOutput = new CssVars(opts).generate(tokens, [namePlugin, quotePlugin]);
+    const cssOutput = new CssVars(opts).generate(tokens, [namePlugin]);
 
     // Names should be camelCased (CssVars uses kebab by default, but plugin overrides token.name)
     expect(cssOutput).toContain('--content-gap:');
@@ -166,16 +120,14 @@ describe('multiple plugins with first-class values', () => {
     expect(cssOutput).toContain('1.5rem');
     expect(cssOutput).toContain('200ms');
 
-    // ScssQuoteValuePlugin only targets scss output, so font value is plain in CSS
-    // Verify via Scss generator instead
-    const scssOutput = new Scss(opts).generate(tokens, [namePlugin, quotePlugin]);
+    const scssOutput = new Scss(opts).generate(tokens, [namePlugin]);
 
     // Dimension and Duration remain plain in SCSS too
     expect(scssOutput).toContain('1.5rem');
     expect(scssOutput).toContain('200ms');
 
-    // Font value should be quoted in SCSS
-    expect(scssOutput).toContain('(#{');
+    // The font stack is written as authored
+    expect(scssOutput).toContain("'body-font': (Inter, sans-serif),");
   });
 });
 
@@ -209,7 +161,7 @@ describe('plugin on mode values containing Duration', () => {
         modes: { reduced: new Duration(0, 'ms') },
       },
     ];
-    const output = new Scss(opts).generate(tokens, [new ScssQuoteValuePlugin()]);
+    const output = new Scss(opts).generate(tokens);
 
     expect(output).toContain('300ms');
     expect(output).toContain('0ms');

@@ -8,11 +8,9 @@ import { Generator } from './Generators/Generator.js';
 import { Json } from './Generators/index.js';
 import type { AuditIssue } from './Plugins/index.js';
 import {
-  AlphaMultiplyPlugin,
   ClampPlugin,
   ColorBlindnessPlugin,
   ContrastValidatorPlugin,
-  NameConventionPlugin,
   PalettePlugin,
   Plugin,
   PrefixTypePlugin,
@@ -632,47 +630,6 @@ describe('Teikn#validate with themes', () => {
   });
 });
 
-describe('audits that judge the emitted value see earlier transforms', () => {
-  // Reports every color that is still translucent when this plugin runs.
-  class TranslucentAudit extends Plugin {
-    tokenType = 'color';
-    outputType = /.*/;
-    override readonly runAfter: string[] = ['AlphaMultiplyPlugin'];
-    override readonly auditsTransformedValues = true;
-
-    // oxlint-disable-next-line class-methods-use-this
-    override audit(input: Token[]): AuditIssue[] {
-      return input
-        .filter(t => /\/ 0\.\d+\)$/.test(String(t.value)))
-        .map(t => ({ severity: 'warning', token: t.name, message: 'still translucent' }));
-    }
-  }
-
-  const fade: Token = { name: 'fade', type: 'color', value: 'rgb(255 0 0 / 0.5)' };
-  const translucent = () => new TranslucentAudit({});
-  const audit = (plugins: Plugin[], input: Token[] = [fade]) =>
-    new Teikn({ generators: [], plugins }).audit(input).map(({ message }) => message);
-
-  test('no warning once AlphaMultiplyPlugin has flattened the color', () => {
-    expect(audit([new AlphaMultiplyPlugin(), translucent()])).toEqual([]);
-  });
-
-  test('the warning stays when nothing flattens the color first', () => {
-    expect(audit([translucent()])).toEqual(['still translucent']);
-    // It runs after AlphaMultiplyPlugin however they are listed.
-    expect(audit([translucent(), new AlphaMultiplyPlugin()])).toEqual([]);
-  });
-
-  test('a color that is still translucent is reported under its token name', () => {
-    const issues = new Teikn({
-      generators: [],
-      plugins: [new NameConventionPlugin({ convention: 'snake_case' }), translucent()],
-    }).audit([{ ...fade, name: 'fadeOut' }]);
-
-    expect(issues.map(({ token }) => token)).toEqual(['fadeOut']);
-  });
-});
-
 describe('Teikn#validate covers tokens that expand plugins add', () => {
   class Adds extends Plugin {
     tokenType = /.*/;
@@ -692,5 +649,22 @@ describe('Teikn#validate covers tokens that expand plugins add', () => {
     expect(result.valid).toBe(false);
     expect(result.issues.map(({ token }) => token)).toContain('added');
     expect(() => writer.generateToStrings(base)).toThrow(/added/);
+  });
+
+  test('an expand plugin that throws is an error issue, and generation still throws', () => {
+    const base: Token[] = [{ name: 'a', type: 'font-size', value: '12px' }];
+    const writer = new Teikn({
+      generators: [new Json()],
+      plugins: [new ClampPlugin({ pairs: [{ min: 'nope', max: 'a', output: 'fluid' }] })],
+    });
+    const message =
+      'Plugin `ClampPlugin` threw during expand(): ClampPlugin pair "fluid": min token "nope" was not found';
+
+    expect(writer.validate(base)).toEqual({
+      valid: false,
+      issues: [{ severity: 'error', token: 'ClampPlugin', message }],
+    });
+    expect(() => writer.expand(base)).toThrow(message);
+    expect(() => writer.generateToStrings(base)).toThrow(message);
   });
 });

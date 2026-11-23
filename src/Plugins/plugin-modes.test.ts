@@ -1,17 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 
+import { group, theme, tokens as merge } from '../builders.js';
 import { testOpts } from '../fixtures/testOpts.js';
 import { CssVars } from '../Generators/CssVars.js';
 import { Json } from '../Generators/Json.js';
-import { Scss } from '../Generators/Scss.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { AlphaMultiplyPlugin } from './AlphaMultiplyPlugin.js';
 import { ColorTransformPlugin } from './ColorTransformPlugin.js';
+import { ContrastValidatorPlugin } from './ContrastValidatorPlugin.js';
 import { DeprecationPlugin } from './DeprecationPlugin.js';
+import { MinFontSizePlugin } from './MinFontSizePlugin.js';
 import { NameConventionPlugin } from './NameConventionPlugin.js';
+import { PerceptualDistancePlugin } from './PerceptualDistancePlugin.js';
+import type { Plugin } from './Plugin.js';
 import { RemUnitPlugin } from './RemUnitPlugin.js';
-import { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
+import { TouchTargetPlugin } from './TouchTargetPlugin.js';
 
 const opts = testOpts;
 
@@ -148,28 +153,6 @@ describe('AlphaMultiplyPlugin with modes', () => {
   });
 });
 
-// ─── ScssQuoteValuePlugin with modes ─────────────────────────
-
-describe('ScssQuoteValuePlugin with modes', () => {
-  const plugin = new ScssQuoteValuePlugin();
-
-  test('quotes font-family values in modes', () => {
-    const tokens: Token[] = [
-      {
-        name: 'body',
-        type: 'font-family',
-        value: '"Roboto", sans-serif',
-        modes: { brand: '"Montserrat", sans-serif' },
-      },
-    ];
-    const output = new Scss(opts).generate(tokens, [plugin]);
-    // Both base and mode should be wrapped with unquote
-    expect(output).toContain('(#{');
-    // The mode value should also be quoted
-    expect(output).not.toContain('brand: "Montserrat"');
-  });
-});
-
 // ─── DeprecationPlugin with modes ────────────────────────────
 
 describe('DeprecationPlugin with modes', () => {
@@ -227,5 +210,62 @@ describe('NameConventionPlugin with modes', () => {
     const json = JSON.parse(output);
     expect(json.surface.modes['dark-mode']).toBe('#000');
     expect(json.surface.modes.darkMode).toBeUndefined();
+  });
+});
+
+// ─── Audits judge every mode ─────────────────────────────────
+
+describe('audits judge every mode as well as the default', () => {
+  const colors = group('color', { text: '#111', surface: '#fff', danger: '#d00', success: '#080' });
+  const all = merge(colors, group('font-size', { sm: '14px' }), group('size', { tap: '48px' }));
+  const dark = theme('dark', all, {
+    text: '#222',
+    surface: '#111',
+    danger: '#a11',
+    success: '#a21',
+    sm: '8px',
+    tap: '20px',
+  });
+  const audit = (plugins: Plugin[], themes = [dark]) =>
+    new Teikn({ generators: [], themes, plugins }).audit(all).map(({ message }) => message);
+
+  test('each audit reports a failure that only a theme mode has, labeled with the mode', () => {
+    expect(
+      audit([
+        new ContrastValidatorPlugin({ pairs: [{ foreground: 'text', background: 'surface' }] }),
+        new PerceptualDistancePlugin({ sets: [['danger', 'success']] }),
+        new MinFontSizePlugin(),
+        new TouchTargetPlugin(),
+      ]),
+    ).toEqual([
+      '[mode "dark"] Contrast ratio 1.19:1 between "text" and "surface" is below WCAG AA threshold of 4.5:1',
+      '[mode "dark"] Colors "danger" and "success" are very similar (ΔE = 2.14), minimum is 5',
+      '[mode "dark"] Font size 8px (8px) is below minimum of 12px',
+      '[mode "dark"] Touch target size 20px (20px) is below minimum of 44px',
+    ]);
+  });
+
+  test('a pair is compared within one mode, a token without the mode using its default', () => {
+    const pairs = [{ foreground: 'text', background: 'surface' }];
+    // Dark text on the dark surface fails; the default pair and the light text
+    // on the dark surface pass.
+    const onlySurface = theme('dark', all, { surface: '#111' });
+    const both = theme('dark', all, { surface: '#111', text: '#eee' });
+
+    expect(audit([new ContrastValidatorPlugin({ pairs })], [onlySurface])).toEqual([
+      expect.stringContaining('[mode "dark"] Contrast ratio 1'),
+    ]);
+    expect(audit([new ContrastValidatorPlugin({ pairs })], [both])).toEqual([]);
+  });
+
+  test('a finding the mode shares with the default is reported once, unlabeled', () => {
+    const small: Token[] = [
+      { name: 'sm', type: 'font-size', value: '8px' },
+      { name: 'other', type: 'color', value: '#fff', modes: { dark: '#000', dim: '#111' } },
+    ];
+
+    expect(new MinFontSizePlugin().audit(small).map(({ message }) => message)).toEqual([
+      'Font size 8px (8px) is below minimum of 12px',
+    ]);
   });
 });

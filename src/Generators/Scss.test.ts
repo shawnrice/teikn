@@ -4,7 +4,6 @@ import { testOpts } from '../fixtures/testOpts.js';
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
 import { ColorTransformPlugin } from '../Plugins/ColorTransformPlugin.js';
 import { PrefixTypePlugin } from '../Plugins/PrefixTypePlugin.js';
-import { ScssQuoteValuePlugin } from '../Plugins/ScssQuoteValuePlugin.js';
 import type { Token } from '../Token.js';
 import { Scss as Generator } from './Scss.js';
 
@@ -17,7 +16,6 @@ describe('Scss Generator tests', () => {
     expect(
       new Generator(testOpts).generate(tokenSet1, [
         new ColorTransformPlugin({ type: 'rgba' }),
-        new ScssQuoteValuePlugin(),
         new PrefixTypePlugin(),
       ]),
     ).toMatchSnapshot();
@@ -36,7 +34,6 @@ describe('Scss Generator tests', () => {
     expect(
       new Generator({ ...testOpts, groups: true }).generate(tokenSet1, [
         new ColorTransformPlugin({ type: 'rgba' }),
-        new ScssQuoteValuePlugin(),
         new PrefixTypePlugin(),
       ]),
     ).toMatchSnapshot();

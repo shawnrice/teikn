@@ -3,7 +3,6 @@ export type { AuditIssue } from './Plugin.js';
 export { ColorTransformPlugin } from './ColorTransformPlugin.js';
 export type { ColorTransformPluginOptions } from './ColorTransformPlugin.js';
 export { PrefixTypePlugin } from './PrefixTypePlugin.js';
-export { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
 export { StripTypePrefixPlugin } from './StripTypePrefixPlugin.js';
 export { RemUnitPlugin } from './RemUnitPlugin.js';
 export type { RemUnitPluginOptions } from './RemUnitPlugin.js';

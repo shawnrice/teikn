@@ -27,7 +27,6 @@ import {
   NameConventionPlugin,
   type Plugin,
   RemUnitPlugin,
-  ScssQuoteValuePlugin,
   StripTypePrefixPlugin,
 } from '../Plugins/index.js';
 import { Teikn } from '../Teikn.js';
@@ -257,10 +256,6 @@ const allPlugins = (rng: Rng): Plugin[] => {
         ] as const),
       }),
     );
-  }
-
-  if (chance(rng, 0.2)) {
-    stack.push(new ScssQuoteValuePlugin());
   }
 
   if (chance(rng, 0.2)) {

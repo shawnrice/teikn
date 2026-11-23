@@ -3,6 +3,7 @@ import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
+import { auditModes } from './token-modes.js';
 import { findTokens } from './token-names.js';
 
 export type ContrastValidatorPluginOptions = {
@@ -74,82 +75,87 @@ export class ContrastValidatorPlugin extends Plugin<ContrastValidatorPluginOptio
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const { pairs, minRatio } = this.options;
+    const auditView = (view: Token[]): AuditIssue[] => {
+      const { pairs, minRatio } = this.options;
 
-    return pairs.flatMap(({ foreground, background, level = 'AA' }) => {
-      const fgFound = findColorTokens(tokens, foreground);
-      const bgFound = findColorTokens(tokens, background);
-      const [fgToken] = fgFound;
-      const [bgToken] = bgFound;
+      return pairs.flatMap(({ foreground, background, level = 'AA' }) => {
+        const fgFound = findColorTokens(view, foreground);
+        const bgFound = findColorTokens(view, background);
+        const [fgToken] = fgFound;
+        const [bgToken] = bgFound;
 
-      if (!fgToken) {
-        return [
-          {
-            severity: 'warning' as const,
-            token: foreground,
-            message: `Foreground token "${foreground}" not found`,
-          },
-        ];
-      }
-
-      if (!bgToken) {
-        return [
-          {
-            severity: 'warning' as const,
-            token: background,
-            message: `Background token "${background}" not found`,
-          },
-        ];
-      }
-
-      if (fgFound.length > 1) {
-        return [ambiguous('Foreground', foreground, fgFound)];
-      }
-
-      if (bgFound.length > 1) {
-        return [ambiguous('Background', background, bgFound)];
-      }
-
-      const fgColor = Color.tryParse(fgToken.value);
-      const bgColor = Color.tryParse(bgToken.value);
-
-      if (!fgColor || !bgColor) {
-        return [
-          {
-            severity: 'warning' as const,
-            token: foreground,
-            message: `Could not compute contrast between "${foreground}" and "${background}" — invalid color value`,
-          },
-        ];
-      }
-
-      // What sits behind a translucent background is unknown, so there is no
-      // one color to measure against.
-      if (bgColor.alpha < 1) {
-        return [
-          {
-            severity: 'warning' as const,
-            token: foreground,
-            message: `Could not compute contrast between "${foreground}" and "${background}" — the background is translucent (alpha ${bgColor.alpha})`,
-          },
-        ];
-      }
-
-      // A translucent foreground is seen blended into the background.
-      const seen = fgColor.alpha < 1 ? bgColor.mix(fgColor.setAlpha(1), fgColor.alpha) : fgColor;
-      const ratio = seen.contrastRatio(bgColor);
-      const threshold = minRatio ?? WCAG_THRESHOLDS[level];
-      const rounded = Math.round(ratio * 100) / 100;
-
-      return ratio < threshold
-        ? [
+        if (!fgToken) {
+          return [
             {
               severity: 'warning' as const,
               token: foreground,
-              message: `Contrast ratio ${rounded}:1 between "${foreground}" and "${background}" is below WCAG ${level} threshold of ${threshold}:1`,
+              message: `Foreground token "${foreground}" not found`,
             },
-          ]
-        : [];
-    });
+          ];
+        }
+
+        if (!bgToken) {
+          return [
+            {
+              severity: 'warning' as const,
+              token: background,
+              message: `Background token "${background}" not found`,
+            },
+          ];
+        }
+
+        if (fgFound.length > 1) {
+          return [ambiguous('Foreground', foreground, fgFound)];
+        }
+
+        if (bgFound.length > 1) {
+          return [ambiguous('Background', background, bgFound)];
+        }
+
+        const fgColor = Color.tryParse(fgToken.value);
+        const bgColor = Color.tryParse(bgToken.value);
+
+        if (!fgColor || !bgColor) {
+          return [
+            {
+              severity: 'warning' as const,
+              token: foreground,
+              message: `Could not compute contrast between "${foreground}" and "${background}" — invalid color value`,
+            },
+          ];
+        }
+
+        // What sits behind a translucent background is unknown, so there is no
+        // one color to measure against.
+        if (bgColor.alpha < 1) {
+          return [
+            {
+              severity: 'warning' as const,
+              token: foreground,
+              message: `Could not compute contrast between "${foreground}" and "${background}" — the background is translucent (alpha ${bgColor.alpha})`,
+            },
+          ];
+        }
+
+        // A translucent foreground is seen blended into the background.
+        const seen = fgColor.alpha < 1 ? bgColor.mix(fgColor.setAlpha(1), fgColor.alpha) : fgColor;
+        const ratio = seen.contrastRatio(bgColor);
+        const threshold = minRatio ?? WCAG_THRESHOLDS[level];
+        const rounded = Math.round(ratio * 100) / 100;
+        const required = minRatio === undefined ? `WCAG ${level} threshold` : 'the required ratio';
+
+        return ratio < threshold
+          ? [
+              {
+                severity: 'warning' as const,
+                token: foreground,
+                message: `Contrast ratio ${rounded}:1 between "${foreground}" and "${background}" is below ${required} of ${threshold}:1`,
+              },
+            ]
+          : [];
+      });
+    };
+
+    return auditModes({ tokens, audit: auditView });
   }
 }

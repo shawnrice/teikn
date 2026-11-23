@@ -89,7 +89,6 @@ Plugins transform, expand, and validate tokens before generation.
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
 | **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`)   |
 | **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (keep `primary` instead of `color-primary`)                    |
-| **ScssQuoteValuePlugin**  | Wraps font and font-family values in `unquote()` for SCSS compatibility                               |
 | **RemUnitPlugin**         | Converts px Dimensions to rem (or a configurable unit)                                                |
 | **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending                              |
 | **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE` |

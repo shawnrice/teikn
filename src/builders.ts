@@ -488,7 +488,12 @@ export const theme = (
       );
     }
 
-    resolvedOverrides[resolved.key] = overrides[key]!;
+    // A `ref()` or `{ value }` input is unwrapped, as `group()` unwraps one.
+    const input: unknown = overrides[key];
+
+    resolvedOverrides[resolved.key] = isTokenInputObject(input)
+      ? (input.value as TokenValue)
+      : overrides[key]!;
   }
 
   const merged = isTokenArray ? resolvedOverrides : { ...source.overrides, ...resolvedOverrides };

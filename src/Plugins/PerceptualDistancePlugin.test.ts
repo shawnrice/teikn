@@ -222,6 +222,16 @@ describe('PerceptualDistancePlugin sets', () => {
     ).toThrow('PerceptualDistancePlugin: `sets` must be an array of arrays of token names');
   });
 
+  test.each([-1, Number.NaN, Infinity, '5'])('rejects minDeltaE %s', minDeltaE => {
+    expect(() => new PerceptualDistancePlugin({ minDeltaE: minDeltaE as number })).toThrow(
+      `PerceptualDistancePlugin: \`minDeltaE\` must be a non-negative number, got ${minDeltaE}`,
+    );
+  });
+
+  test('accepts a minDeltaE of 0', () => {
+    expect(() => new PerceptualDistancePlugin({ minDeltaE: 0 })).not.toThrow();
+  });
+
   test('a token named two ways in one set is not compared with itself', () => {
     const plugin = new PerceptualDistancePlugin({ sets: [['color.a', 'color-a']] });
 

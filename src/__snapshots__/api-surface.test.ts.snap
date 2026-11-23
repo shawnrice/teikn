@@ -33,7 +33,6 @@ exports[`runtime export names "." exports a stable set of names 1`] = `
   "ReducedMotionPlugin",
   "RemUnitPlugin",
   "Scss",
-  "ScssQuoteValuePlugin",
   "ScssVars",
   "Storybook",
   "StripTypePrefixPlugin",
@@ -184,7 +183,6 @@ src/Plugins/Plugin.d.ts
 src/Plugins/PrefixTypePlugin.d.ts
 src/Plugins/ReducedMotionPlugin.d.ts
 src/Plugins/RemUnitPlugin.d.ts
-src/Plugins/ScssQuoteValuePlugin.d.ts
 src/Plugins/StripTypePrefixPlugin.d.ts
 src/Plugins/TouchTargetPlugin.d.ts
 src/Plugins/index.d.ts
@@ -753,6 +751,8 @@ type ClampPair = {
 export type ClampPluginOptions = {
     viewportMin?: number;
     viewportMax?: number;
+    /** Root font size in px that \`rem\` is measured against. Default: 16 */
+    base?: number;
     pairs?: ClampPair[];
 };
 export declare class ClampPlugin extends Plugin<ClampPluginOptions> {
@@ -958,12 +958,6 @@ export declare abstract class Plugin<Options extends object = object> {
     options: Options;
     constructor(options?: Options);
     transform(token: Token): Token;
-    /**
-     * Set when \`audit()\` judges the value this plugin's \`transform()\` receives.
-     * The audit is then given each token's value as the plugins ordered before
-     * this one leave it, under the token's own name.
-     */
-    readonly auditsTransformedValues?: boolean;
     audit?(tokens: Token[]): AuditIssue[];
 }
 /**
@@ -1031,21 +1025,6 @@ export declare class RemUnitPlugin extends Plugin<RemUnitPluginOptions> {
     transform(token: Token): Token;
 }
 
-// src/Plugins/ScssQuoteValuePlugin.d.ts
-import type { Token } from '../Token.js';
-import { Plugin } from './Plugin.js';
-/**
- * Quotes some SCSS values
- *
- * This is needed for things like font-families to get the right values
- */
-export declare class ScssQuoteValuePlugin extends Plugin {
-    outputType: RegExp;
-    tokenType: RegExp;
-    readonly runAfter: string[];
-    transform(token: Token): Token;
-}
-
 // src/Plugins/StripTypePrefixPlugin.d.ts
 import type { Token } from '../Token.js';
 import { Plugin } from './Plugin.js';
@@ -1100,7 +1079,6 @@ export type { AuditIssue } from './Plugin.js';
 export { ColorTransformPlugin } from './ColorTransformPlugin.js';
 export type { ColorTransformPluginOptions } from './ColorTransformPlugin.js';
 export { PrefixTypePlugin } from './PrefixTypePlugin.js';
-export { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
 export { StripTypePrefixPlugin } from './StripTypePrefixPlugin.js';
 export { RemUnitPlugin } from './RemUnitPlugin.js';
 export type { RemUnitPluginOptions } from './RemUnitPlugin.js';
@@ -1130,7 +1108,7 @@ export type { ColorBlindnessPluginOptions } from './ColorBlindnessPlugin.js';
 // src/Teikn.d.ts
 import { CssVars, Dtcg, Generator, Html, JavaScript, Json, Scss, ScssVars, Storybook, TypeScript, TypeScriptDeclarations } from './Generators/index.js';
 import type { AuditIssue } from './Plugins/index.js';
-import { AlphaMultiplyPlugin, ClampPlugin, ColorBlindnessPlugin, ColorTransformPlugin, ContrastValidatorPlugin, DeprecationPlugin, MinFontSizePlugin, NameConventionPlugin, PalettePlugin, PerceptualDistancePlugin, Plugin, PrefixTypePlugin, ReducedMotionPlugin, RemUnitPlugin, ScssQuoteValuePlugin, StripTypePrefixPlugin, TouchTargetPlugin } from './Plugins/index.js';
+import { AlphaMultiplyPlugin, ClampPlugin, ColorBlindnessPlugin, ColorTransformPlugin, ContrastValidatorPlugin, DeprecationPlugin, MinFontSizePlugin, NameConventionPlugin, PalettePlugin, PerceptualDistancePlugin, Plugin, PrefixTypePlugin, ReducedMotionPlugin, RemUnitPlugin, StripTypePrefixPlugin, TouchTargetPlugin } from './Plugins/index.js';
 import { resolveReferences } from './resolve.js';
 import type { ThemeLayer, Token } from './Token.js';
 import type { ValidationResult } from './validate.js';
@@ -1150,7 +1128,6 @@ declare const BuiltInPlugins: {
     StripTypePrefixPlugin: typeof StripTypePrefixPlugin;
     ReducedMotionPlugin: typeof ReducedMotionPlugin;
     RemUnitPlugin: typeof RemUnitPlugin;
-    ScssQuoteValuePlugin: typeof ScssQuoteValuePlugin;
     TouchTargetPlugin: typeof TouchTargetPlugin;
 };
 declare const BuiltInGenerators: {
@@ -2993,6 +2970,7 @@ export type ValidationResult = {
  * - References point to existing tokens
  * - No circular references
  * - Composite token shapes match expected fields
+ * - A font stack quoted into a single family name (warning)
  * - Mode values pass the same checks as the main value
  *
  * @example
