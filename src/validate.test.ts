@@ -570,3 +570,43 @@ describe('a number that is not finite', () => {
     expect(validate([{ name: 'a', type: 'z', value: 1e21 }]).issues).toEqual([]);
   });
 });
+
+describe('a font-weight string nothing can read is reported', () => {
+  const warnings = (token: Token) => validate([token]).issues.filter(i => i.severity === 'warning');
+
+  test.each(['Semi-Bold', 'semibold', ' semi-bold', 'SEMI-BOLD', 'heavyish'])(
+    'low: %p is a warning naming the token',
+    value => {
+      expect(warnings({ name: 'w', type: 'font-weight', value })).toEqual([
+        {
+          severity: 'warning',
+          token: 'w',
+          message: `Font weight "${value}" is not a number or a keyword CSS or DTCG knows; it is emitted as written`,
+        },
+      ]);
+      expect(
+        warnings({ name: 'w', type: 'Font_Weight', value: 400, modes: { dark: value } }),
+      ).toEqual([
+        expect.objectContaining({ token: 'w', message: expect.stringContaining('[mode "dark"]') }),
+      ]);
+    },
+  );
+
+  test.each([
+    'semi-bold',
+    'bold',
+    'normal',
+    'bolder',
+    'lighter',
+    'inherit',
+    '600',
+    'var(--w)',
+    'calc(var(--w) + 100)',
+    '{other}',
+  ])('%p is not reported', value => {
+    const other: Token = { name: 'other', type: 'font-weight', value: 400 };
+
+    expect(validate([other, { name: 'w', type: 'font-weight', value }]).issues).toEqual([]);
+    expect(warnings({ name: 'w', type: 'label', value: 'semibold' })).toEqual([]);
+  });
+});
