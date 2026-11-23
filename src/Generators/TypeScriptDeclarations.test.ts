@@ -1,8 +1,17 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import nodePath from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import { composite, dp, tokens as tokenSet } from '../builders.js';
 import { testOpts } from '../fixtures/testOpts.js';
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
+import { Color } from '../TokenTypes/Color/index.js';
+import { TypeScript } from './TypeScript.js';
 import { TypeScriptDeclarations as Generator } from './TypeScriptDeclarations.js';
 
 const fixedDate = () => 'Mon Jan 01 2024 12:00:00';
@@ -232,4 +241,88 @@ describe('usage snippet', () => {
     expect(usage).toContain(`import { color } from '${path}';`);
     expect(usage).not.toContain('./tokens.js');
   });
+});
+
+describe('nested values in a plain composite (M14)', () => {
+  const set = tokenSet(
+    composite('typography', {
+      body: {
+        fontFamily: ['Inter', 'sans-serif'],
+        fontSize: dp(16),
+        color: new Color(0, 0, 0, 0.5),
+        lineHeight: 1.5,
+      },
+    }),
+  );
+  const emit = (opts: { module?: 'esm' | 'cjs'; loose?: boolean }): Map<string, string> =>
+    new Teikn({ generators: [new TypeScript({ ...testOpts, ...opts })] }).generateToStrings(set);
+
+  test('an array field is a readonly tuple and a first-class field its printed literal', () => {
+    const dts = emit({}).get('tokens.d.mts')!;
+
+    expect(dts).toContain("readonly fontFamily: readonly ['Inter', 'sans-serif'];");
+    expect(dts).toContain("readonly fontSize: '1rem';");
+    expect(dts).toContain("readonly color: 'rgb(0 0 0 / 0.5)';");
+    expect(dts).not.toContain('object');
+  });
+
+  test('loose widens them to readonly string[] and string', () => {
+    const dts = emit({ loose: true }).get('tokens.d.mts')!;
+
+    expect(dts).toContain('readonly fontFamily: readonly string[];');
+    expect(dts).toContain('readonly fontSize: string;');
+    expect(dts).not.toContain('object');
+  });
+
+  test.each(['esm', 'cjs'] as const)(
+    'the %s declarations type-check against the runtime module',
+    async module => {
+      const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'teikn-m14-'));
+      const jsFile = module === 'cjs' ? 'tokens.cjs' : 'tokens.mjs';
+      const checkFile = module === 'cjs' ? 'check.cts' : 'check.mts';
+
+      for (const [file, content] of emit({ module })) {
+        fs.writeFileSync(nodePath.join(dir, file), content);
+      }
+
+      // The literal the module holds, taken from the emitted source itself.
+      const literal = /typographyBody: (\{.*\}),/.exec(
+        fs.readFileSync(nodePath.join(dir, jsFile), 'utf8'),
+      )![1]!;
+      const importLine =
+        module === 'cjs'
+          ? `import mod = require('./${jsFile}');\nconst { tokens } = mod;`
+          : `import { tokens } from './${jsFile}';`;
+
+      fs.writeFileSync(
+        nodePath.join(dir, checkFile),
+        [
+          importLine,
+          `const rt = ${literal} as const;`,
+          `const a: (typeof tokens)['typographyBody'] = rt;`,
+          `const b: typeof rt = tokens.typographyBody;`,
+          'export { a, b };',
+        ].join('\n'),
+      );
+
+      const { stdout, status } = spawnSync(
+        fileURLToPath(new URL('../../node_modules/.bin/tsc', import.meta.url)),
+        ['--noEmit', '--strict', '--module', 'node16', '--moduleResolution', 'node16'].concat([
+          '--target',
+          'es2022',
+          '--types',
+          '',
+          '--pretty',
+          'false',
+          checkFile,
+        ]),
+        { cwd: dir },
+      );
+      fs.rmSync(dir, { recursive: true, force: true });
+
+      expect(String(stdout)).toBe('');
+      expect(status).toBe(0);
+    },
+    30_000,
+  );
 });
