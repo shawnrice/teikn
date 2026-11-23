@@ -313,10 +313,7 @@ describe('integration: multi-generator output', () => {
       new Teikn.generators.JavaScript(testOpts),
     ],
     themes: [dark],
-    plugins: [
-      new Teikn.plugins.NameConventionPlugin({ convention: 'kebab-case' }),
-      new Teikn.plugins.ScssQuoteValuePlugin(),
-    ],
+    plugins: [new Teikn.plugins.NameConventionPlugin({ convention: 'kebab-case' })],
   });
 
   const output = writer.generateToStrings(allTokens);

@@ -4,7 +4,6 @@ import { group, theme, tokens as merge } from '../builders.js';
 import { testOpts } from '../fixtures/testOpts.js';
 import { CssVars } from '../Generators/CssVars.js';
 import { Json } from '../Generators/Json.js';
-import { Scss } from '../Generators/Scss.js';
 import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
@@ -17,7 +16,6 @@ import { NameConventionPlugin } from './NameConventionPlugin.js';
 import { PerceptualDistancePlugin } from './PerceptualDistancePlugin.js';
 import type { Plugin } from './Plugin.js';
 import { RemUnitPlugin } from './RemUnitPlugin.js';
-import { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
 import { TouchTargetPlugin } from './TouchTargetPlugin.js';
 
 const opts = testOpts;
@@ -152,28 +150,6 @@ describe('AlphaMultiplyPlugin with modes', () => {
     const json = JSON.parse(output);
     // Opaque colors pass through unchanged
     expect(json.bg.modes.dark).toBe('#0000ff');
-  });
-});
-
-// ─── ScssQuoteValuePlugin with modes ─────────────────────────
-
-describe('ScssQuoteValuePlugin with modes', () => {
-  const plugin = new ScssQuoteValuePlugin();
-
-  test('quotes font-family values in modes', () => {
-    const tokens: Token[] = [
-      {
-        name: 'body',
-        type: 'font-family',
-        value: '"Roboto", sans-serif',
-        modes: { brand: '"Montserrat", sans-serif' },
-      },
-    ];
-    const output = new Scss(opts).generate(tokens, [plugin]);
-    // Both base and mode should be wrapped with unquote
-    expect(output).toContain('(#{');
-    // The mode value should also be quoted
-    expect(output).not.toContain('brand: "Montserrat"');
   });
 });
 

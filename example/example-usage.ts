@@ -31,10 +31,7 @@ const writer = new Teikn({
     // Interchange
     new Teikn.generators.Dtcg(),
   ],
-  plugins: [
-    new Teikn.plugins.ColorTransformPlugin({ type: 'rgba' }),
-    new Teikn.plugins.ScssQuoteValuePlugin(),
-  ],
+  plugins: [new Teikn.plugins.ColorTransformPlugin({ type: 'rgba' })],
   themes,
   outDir: path.resolve(import.meta.dirname!, 'dist'),
 });

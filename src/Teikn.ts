@@ -32,7 +32,6 @@ import {
   PrefixTypePlugin,
   ReducedMotionPlugin,
   RemUnitPlugin,
-  ScssQuoteValuePlugin,
   StripTypePrefixPlugin,
   TouchTargetPlugin,
 } from './Plugins/index.js';
@@ -182,7 +181,6 @@ const BuiltInPlugins: {
   StripTypePrefixPlugin: typeof StripTypePrefixPlugin;
   ReducedMotionPlugin: typeof ReducedMotionPlugin;
   RemUnitPlugin: typeof RemUnitPlugin;
-  ScssQuoteValuePlugin: typeof ScssQuoteValuePlugin;
   TouchTargetPlugin: typeof TouchTargetPlugin;
 } = {
   AlphaMultiplyPlugin,
@@ -199,7 +197,6 @@ const BuiltInPlugins: {
   StripTypePrefixPlugin,
   ReducedMotionPlugin,
   RemUnitPlugin,
-  ScssQuoteValuePlugin,
   TouchTargetPlugin,
 };
 

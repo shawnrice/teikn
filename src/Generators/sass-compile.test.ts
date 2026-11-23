@@ -8,7 +8,6 @@ import { testOpts } from '../fixtures/testOpts.js';
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
 import { ColorTransformPlugin } from '../Plugins/ColorTransformPlugin.js';
 import { PrefixTypePlugin } from '../Plugins/PrefixTypePlugin.js';
-import { ScssQuoteValuePlugin } from '../Plugins/ScssQuoteValuePlugin.js';
 import { StripTypePrefixPlugin } from '../Plugins/StripTypePrefixPlugin.js';
 import { kebabCase } from '../string-utils.js';
 import { Teikn } from '../Teikn.js';
@@ -68,17 +67,10 @@ describe('Scss output compiles with Sass', () => {
   test('the snapshot fixture compiles', () => {
     const scss = new Scss(testOpts).generate(tokenSet1, [
       new ColorTransformPlugin({ type: 'rgba' }),
-      new ScssQuoteValuePlugin(),
       new PrefixTypePlugin(),
     ]);
 
     expect(() => compiles(scss)).not.toThrow();
-  });
-
-  test('quoted values compile without Sass deprecation warnings', () => {
-    const scss = new Scss(testOpts).generate(tokenSet1, [new ScssQuoteValuePlugin()]);
-
-    expect(compile(scss).warnings).toEqual([]);
   });
 
   test('get-token returns a token value', () => {
@@ -221,17 +213,10 @@ describe('ScssVars output compiles with Sass', () => {
   test('the snapshot fixture compiles', () => {
     const scss = new ScssVars(testOpts).generate(tokenSet1, [
       new ColorTransformPlugin({ type: 'rgba' }),
-      new ScssQuoteValuePlugin(),
       new PrefixTypePlugin(),
     ]);
 
     expect(() => compiles(scss)).not.toThrow();
-  });
-
-  test('quoted values compile without Sass deprecation warnings', () => {
-    const scss = new ScssVars(testOpts).generate(tokenSet1, [new ScssQuoteValuePlugin()]);
-
-    expect(compile(scss).warnings).toEqual([]);
   });
 
   test('each token is a variable', () => {

@@ -16,7 +16,6 @@ Pass transform plugins to `Teikn`; they run in a defined order (topologically so
 const writer = new Teikn({
   plugins: [
     new Teikn.plugins.ColorTransformPlugin({ type: 'hsl' }),
-    new Teikn.plugins.ScssQuoteValuePlugin(),
     new Teikn.plugins.RemUnitPlugin({ base: 16, targetUnit: 'rem' }),
     new Teikn.plugins.AlphaMultiplyPlugin({ background: '#ffffff' }),
     // List DeprecationPlugin before NameConventionPlugin so it sees un-renamed names.
@@ -39,7 +38,6 @@ error naming the token.
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`), including colors nested in shadows/borders/gradients |
 | **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (e.g., keep `primary` as `primary` instead of `color-primary`)                                                     |
-| **ScssQuoteValuePlugin**  | Wraps font and font-family values in `unquote()` for SCSS compatibility                                                                                   |
 | **RemUnitPlugin**         | Converts px Dimensions to rem (or configurable unit). Options: `base` (default 16), `targetUnit` (default `'rem'`)                                        |
 | **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending. Options: `background` (default `'#ffffff'`)                                     |
 | **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE`                                                     |

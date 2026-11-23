@@ -4,7 +4,7 @@ import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from '.
 import type { CompositeValue, Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
-import { isFirstClassValue } from './type-classifiers.js';
+import { classifyTokenType, isFirstClassValue } from './type-classifiers.js';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -16,6 +16,10 @@ const REF_PATTERN = /^\{([^}]+)\}$/;
 
 // A `{name}` that is only part of a string (`#{…}` is Sass interpolation).
 const EMBEDDED_REF = /(?<!#)\{[^{}]+\}/;
+
+// A whole value in one pair of quotes with a comma inside: a font stack
+// quoted into a single family name.
+const QUOTED_FONT_STACK = /^(["'])([^"']*,[^"']*)\1$/;
 
 const isComposite = (v: unknown): v is CompositeValue =>
   typeof v === 'object' && v !== null && !isFirstClassValue(v) && !Array.isArray(v);
@@ -111,6 +115,20 @@ const validateValue = (
     !Color.tryParse(value)
   ) {
     issue('warning', token.name, `${label}Color value "${value}" could not be parsed`);
+  }
+
+  const stack =
+    typeof value === 'string' && classifyTokenType(token.type) === 'fontFamily'
+      ? value.trim().match(QUOTED_FONT_STACK)?.[2]
+      : undefined;
+
+  if (stack !== undefined) {
+    issue(
+      'warning',
+      token.name,
+      `${label}Token "${token.name}" quotes a whole font stack, which makes it one family named ` +
+        `"${stack}". Write it unquoted: ${stack}`,
+    );
   }
 
   if (COMPOSITE_TYPES.has(token.type) && isComposite(value)) {
@@ -245,6 +263,7 @@ const checkResolves = ({ tokens, modeNames, issue }: CheckResolvesArgs): void =>
  * - References point to existing tokens
  * - No circular references
  * - Composite token shapes match expected fields
+ * - A font stack quoted into a single family name (warning)
  * - Mode values pass the same checks as the main value
  *
  * @example
