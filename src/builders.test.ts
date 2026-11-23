@@ -13,6 +13,8 @@ import {
   theme,
   tokens,
 } from './builders.js';
+import { CssVars, Html, JavaScript, Json, Scss } from './Generators/index.js';
+import { Teikn } from './Teikn.js';
 import type { Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
 import { CubicBezier } from './TokenTypes/CubicBezier.js';
@@ -442,6 +444,28 @@ describe('builders', () => {
       expect(dark.name).toBe('dark');
       expect(dark.tokenNames).toEqual(['color.background', 'color.text', 'color.primary']);
       expect(dark.overrides).toEqual({ 'color.background': '#1a1a1a', 'color.text': '#eee' });
+    });
+
+    test('a ref() or { value } override is unwrapped, as group() unwraps one', () => {
+      const colors = group('color', { primary: '#00f', text: '#333', surface: '#fff' });
+      const overrides = { text: ref('primary'), surface: { value: '#111' } } as unknown as Record<
+        string,
+        string
+      >;
+      const dark = theme('dark', colors, overrides);
+
+      expect(dark.overrides).toEqual({ 'color.text': '{primary}', 'color.surface': '#111' });
+
+      const generators = [new CssVars(), new Scss(), new JavaScript(), new Json(), new Html()];
+      const files = new Teikn({ generators, themes: [dark] }).generateToStrings(colors);
+
+      expect(files.get('tokens.css')).toContain('--color-text: #00f;');
+      expect(files.get('tokens.mjs')).toContain("colorText: '#00f',\n    colorSurface: '#111',");
+      expect(JSON.parse(files.get('tokens.json')!).colorText.modes).toEqual({ dark: '#00f' });
+
+      for (const [file, output] of files) {
+        expect(`${file}: ${output}`).not.toMatch(/\[object Object\]|"value":\s*"\{primary\}"/);
+      }
     });
 
     test('throws on unknown token name', () => {
