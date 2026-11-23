@@ -15,7 +15,9 @@ import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { Transition, TransitionList } from '../TokenTypes/Transition.js';
 import { Typography } from '../TokenTypes/Typography.js';
+import type { Generator } from './Generator.js';
 import { JavaScript } from './JavaScript.js';
 import { Storybook } from './Storybook.js';
 import { TypeScript } from './TypeScript.js';
@@ -623,6 +625,7 @@ const tsconfig = JSON.stringify({
     target: 'es2023',
     jsx: 'react-jsx',
     types: [],
+    noUnusedLocals: true,
     skipLibCheck: true,
     paths: { 'teikn/storybook': [components] },
   },
@@ -630,13 +633,14 @@ const tsconfig = JSON.stringify({
 });
 
 /** Write what `TypeScript` + `Storybook` emit for `tokens` to a fresh directory. */
-const emitStories = (tokens: Token[]): string => {
+const emitStories = (
+  tokens: Token[],
+  generators: Generator[] = [new TypeScript(testOpts), new Storybook(testOpts)],
+): string => {
   fs.mkdirSync(scratch, { recursive: true });
   const dir = fs.mkdtempSync(path.join(scratch, 'stories-'));
   dirs.push(dir);
-  const files = new Teikn({
-    generators: [new TypeScript(testOpts), new Storybook(testOpts)],
-  }).generateToStrings(tokens);
+  const files = new Teikn({ generators }).generateToStrings(tokens);
 
   for (const [file, content] of files) {
     fs.writeFileSync(path.join(dir, file), content);
@@ -653,8 +657,12 @@ const emitStories = (tokens: Token[]): string => {
 };
 
 /** Server-render every story the emitted file exports; returns markup by story name. */
-const renderStories = async (tokens: Token[]): Promise<Map<string, string>> => {
-  const mod = await import(pathToFileURL(path.join(emitStories(tokens), 'render.tsx')).href);
+const renderStories = async (
+  tokens: Token[],
+  generators?: Generator[],
+): Promise<Map<string, string>> => {
+  const dir = emitStories(tokens, generators);
+  const mod = await import(pathToFileURL(path.join(dir, 'render.tsx')).href);
 
   return new Map(
     Object.entries(mod)
@@ -669,8 +677,8 @@ const renderStories = async (tokens: Token[]): Promise<Map<string, string>> => {
 };
 
 /** Type-check the emitted stories file; returns diagnostic lines. */
-const typecheckStories = (tokens: Token[]): string[] => {
-  const dir = emitStories(tokens);
+const typecheckStories = (tokens: Token[], generators?: Generator[]): string[] => {
+  const dir = emitStories(tokens, generators);
   const { stdout, stderr, status } = spawnSync(tscBin, ['-p', dir, '--pretty', 'false'], {
     cwd: dir,
   });
@@ -795,4 +803,119 @@ describe('Storybook: emitted stories render and type-check', () => {
 
     expect(stories.get('AspectRatio')!.match(/width:120px;height:68px/g)).toHaveLength(2);
   });
+
+  const constantCase = (name: string): string =>
+    name.replace(/[^\p{L}\p{N}]+/gu, '_').toUpperCase();
+
+  test("stories index tokens by the sibling runtime generator's keys (M9)", async () => {
+    const tokens = [
+      ...group('color', { primary: { value: '#0066cc', modes: { dark: '#66aaff' } } }),
+      ...group('border', { thin: new Border({ width: '1px', style: 'solid', color: '#123' }) }),
+      ...group('spacing', { small: '4px' }),
+    ];
+    const siblings: (() => Generator)[] = [
+      () => new TypeScript({ ...testOpts, nameTransformer: constantCase }),
+      () => new JavaScript({ ...testOpts, nameTransformer: constantCase }),
+    ];
+
+    for (const sibling of siblings) {
+      const generators = (): Generator[] => [sibling(), new Storybook(testOpts)];
+      const stories = await renderStories(tokens, generators());
+
+      expect(stories.get('Color')).toContain('COLOR_PRIMARY');
+      expect(stories.get('Color')).toContain('#0066cc');
+      expect(stories.get('Color')).toContain('#66aaff');
+      expect(stories.get('Border')).toContain('1px solid');
+      expect(stories.get('Spacing')).toContain('4px');
+      expect([...stories.values()].join('')).not.toContain('undefined');
+    }
+
+    expect(typecheckStories(tokens, [siblings[0]!(), new Storybook(testOpts)])).toEqual([]);
+    // The usage shown on the Html card follows the same keys.
+    const sb = new Storybook(testOpts);
+    sb.siblings = [siblings[1]!(), sb];
+    expect(sb.tokenUsage({ name: 'color-primary', type: 'color', value: '#000' })).toBe(
+      'tokens.COLOR_PRIMARY',
+    );
+  }, 120_000);
+
+  test('a Storybook nameTransformer that disagrees with the sibling runtime throws (M9)', () => {
+    const tokens = group('color', { primary: '#0066cc' });
+    const generate = (sb: Storybook, sibling: Generator): Map<string, string> =>
+      new Teikn({ generators: [sibling, sb] }).generateToStrings(tokens);
+
+    expect(() =>
+      generate(
+        new Storybook({ ...testOpts, nameTransformer: (name: string) => name }),
+        new TypeScript({ ...testOpts, nameTransformer: constantCase }),
+      ),
+    ).toThrow(/"color-primary".*"color-primary".*tokens\.mjs.*"COLOR_PRIMARY"/s);
+    // The same keys from both is not a disagreement, and an `importPath` module is the author's.
+    expect(
+      generate(
+        new Storybook({ ...testOpts, nameTransformer: constantCase }),
+        new JavaScript({ ...testOpts, nameTransformer: constantCase }),
+      ).get('tokens.stories.tsx'),
+    ).toContain("['COLOR_PRIMARY']");
+    expect(
+      generate(
+        new Storybook({ ...testOpts, importPath: './mine', nameTransformer: (n: string) => n }),
+        new TypeScript({ ...testOpts, nameTransformer: constantCase }),
+      ).get('tokens.stories.tsx'),
+    ).toContain("['color-primary']");
+  });
+
+  test('a first-class value under an unclassified type is pictured by its class', async () => {
+    const stops: [string, string][] = [
+      ['#f00', '0%'],
+      ['#00f', '100%'],
+    ];
+    const hero = new LinearGradient(90, stops);
+    const emit = (tokens: Token[]): string =>
+      new Storybook({ ...testOpts, importPath: './tokens' }).generate(tokens);
+
+    expect(emit(group('background', { hero }))).toContain('<GradientSwatch');
+    expect(emit(group({ type: 'background', preview: 'table' }, { hero }))).toContain(
+      '<TokenTable',
+    );
+    expect(emit(group({ type: 'gradient', preview: 'table' }, { hero }))).toContain('<TokenTable');
+    // Different classes share no picture.
+    expect(emit(group('background', { hero, plain: '#fff' }))).toContain('<TokenTable');
+
+    const stories = await renderStories(group('background', { hero }));
+
+    expect(stories.get('Background')).toContain(`background:${hero}`);
+    expect(typecheckStories(group('background', { hero }))).toEqual([]);
+  }, 120_000);
+
+  test('the transition demo animates with the timing of a single transition', async () => {
+    const stories = await renderStories(
+      group('transition', {
+        fade: new Transition('200ms', 'ease', '50ms', 'opacity'),
+        list: new TransitionList([
+          new Transition('200ms', 'ease', '0s', 'opacity'),
+          new Transition('300ms', 'linear', '0s', 'transform'),
+        ]),
+      }),
+    );
+
+    expect(stories.get('Transition')!.match(/transition:[^"]*/g)).toEqual([
+      'transition:opacity 200ms ease 50ms;transition-property:all',
+      'transition:opacity 200ms ease, transform 300ms linear',
+    ]);
+  });
+
+  test("a non-numeric aspect ratio ('auto') draws no box", async () => {
+    const stories = await renderStories(group('aspect-ratio', { auto: 'auto', wide: '16/9' }));
+
+    expect(stories.get('AspectRatio')).not.toContain('NaN');
+    expect(stories.get('AspectRatio')!.match(/width:120px;height:\d+px/g)).toEqual([
+      'width:120px;height:68px',
+    ]);
+    expect(stories.get('AspectRatio')).toContain('auto');
+  });
+
+  test('an empty token set emits a stories file with nothing unused', () => {
+    expect(typecheckStories([])).toEqual([]);
+  }, 120_000);
 });

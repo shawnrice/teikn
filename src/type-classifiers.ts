@@ -1,4 +1,12 @@
+import { kebabCase } from './string-utils.js';
 import type { PreviewKind, Token } from './Token.js';
+import { Border } from './TokenTypes/Border.js';
+import { BoxShadow, BoxShadowList } from './TokenTypes/BoxShadow.js';
+import { Color } from './TokenTypes/Color/index.js';
+import { CubicBezier } from './TokenTypes/CubicBezier.js';
+import { GradientList, LinearGradient, RadialGradient } from './TokenTypes/Gradient.js';
+import { Transition } from './TokenTypes/Transition.js';
+import { Typography } from './TokenTypes/Typography.js';
 
 // ─── First-class value brand ─────────────────────────────────────
 // Every first-class value type class carries a `__teikn_fcv__`
@@ -23,45 +31,109 @@ export const isColorType = (type: string): boolean => type === 'color';
 // precede BROAD ones (e.g. letter-spacing before spacing, the border-* trio
 // before bare border). Centralizing the priority here means the doc
 // generators no longer each re-encode (and drift on) the ordering.
+//
+// Rules are tested against the kebab-cased type name (`Font Size`,
+// `font_size` and `fontSize` are all `font-size`) and its singular forms, so
+// no rule spells out case, separators or plurals. `color` and `opacity` match
+// a trailing word and must stay ahead of `shadow`, so `shadow-color` is a
+// color and `shadow-opacity` an opacity.
 
 const previewRules: ReadonlyArray<readonly [PreviewKind, RegExp]> = [
-  ['color', /^color$/i],
-  ['typography', /^typography$/i],
-  ['fontSize', /font[-_]?size/i],
-  ['fontFamily', /font[-_]?family/i],
-  ['fontWeight', /font[-_]?weight/i],
-  ['letterSpacing', /letter[-_]?spacing/i],
-  ['lineHeight', /line[-_]?height/i],
-  ['borderWidth', /border[-_]?width/i],
-  ['borderStyle', /border[-_]?style/i],
-  ['borderRadius', /(?:border[-_]?)?radius/i],
-  ['border', /^border$/i],
-  ['shadow', /shadow/i],
-  ['duration', /duration/i],
-  ['timing', /timing|easing/i],
-  ['spacing', /spacing|gap/i],
-  ['gradient', /gradient/i],
-  ['opacity', /^opacity$/i],
-  ['breakpoint', /breakpoint/i],
-  ['size', /^size$/i],
-  ['aspectRatio', /aspect[-_]?ratio/i],
-  ['zLayer', /z[-_]?(layer|index)/i],
-  ['transition', /^transition$/i],
+  ['color', /(?:^|-)color$/],
+  ['opacity', /(?:^|-)opacity$/],
+  ['typography', /^typography$/],
+  ['fontSize', /font-?size/],
+  ['fontFamily', /font-?family/],
+  ['fontWeight', /font-?weight/],
+  ['letterSpacing', /letter-?spacing/],
+  ['lineHeight', /line-?height/],
+  ['borderWidth', /border-?width/],
+  ['borderStyle', /border-?style/],
+  ['borderRadius', /(?:border-?)?radi(?:us|i)/],
+  ['border', /^border$/],
+  ['shadow', /shadow/],
+  ['duration', /duration/],
+  ['timing', /timing|easing|^cubic-?bezier$/],
+  ['spacing', /spacing|gap/],
+  ['gradient', /gradient/],
+  ['breakpoint', /breakpoint/],
+  ['size', /^size$/],
+  ['aspectRatio', /aspect-?ratio/],
+  ['zLayer', /z-?(layer|index)/],
+  ['transition', /^transition$/],
+];
+
+// `sizes` → `size`, `opacities` → `opacity`, `boxes` → `box`.
+const singularForms = (name: string): string[] => [
+  name,
+  name.replace(/ies$/, 'y'),
+  name.replace(/es$/, ''),
+  name.replace(/s$/, ''),
 ];
 
 /**
  * Infer a {@link PreviewKind} from a token's `type` string. Falls back to
  * `"table"` (a generic name/value table) when nothing matches.
  */
-export const classifyTokenType = (type: string): PreviewKind =>
-  previewRules.find(([, re]) => re.test(type))?.[0] ?? 'table';
+export const classifyTokenType = (type: string): PreviewKind => {
+  const forms = singularForms(kebabCase(type));
+
+  return previewRules.find(([, re]) => forms.some(form => re.test(form)))?.[0] ?? 'table';
+};
+
+// The preview kind a first-class value's class stands for. Read off the
+// instance's declared class, never guessed from a value's shape.
+type AnyClass = abstract new (...args: never[]) => unknown;
+
+const classKinds: ReadonlyArray<readonly [PreviewKind, readonly AnyClass[]]> = [
+  ['gradient', [LinearGradient, RadialGradient, GradientList]],
+  ['shadow', [BoxShadow, BoxShadowList]],
+  ['color', [Color]],
+  ['timing', [CubicBezier]],
+  ['transition', [Transition]],
+  ['typography', [Typography]],
+  ['border', [Border]],
+];
+
+const classPreviewKind = (value: unknown): PreviewKind | null =>
+  classKinds.find(([, classes]) => classes.some(cls => value instanceof cls))?.[0] ?? null;
 
 /**
  * Resolve how a token should be pictured: an explicit `preview` hint wins,
  * otherwise infer from `type`. This is the entry point the doc generators use.
+ *
+ * A type name that says nothing (`table`) defers to the class of a
+ * first-class value: a `LinearGradient` under `background` is a gradient.
  */
-export const resolvePreviewKind = (token: Pick<Token, 'type' | 'preview'>): PreviewKind =>
-  token.preview ?? classifyTokenType(token.type);
+export const resolvePreviewKind = (
+  token: Pick<Token, 'type' | 'preview'> & Partial<Pick<Token, 'value'>>,
+): PreviewKind => {
+  if (token.preview) {
+    return token.preview;
+  }
+
+  const kind = classifyTokenType(token.type);
+
+  return kind === 'table' ? (classPreviewKind(token.value) ?? kind) : kind;
+};
+
+/**
+ * The one kind a whole group is pictured as, for generators that draw a group
+ * with a single component: the kind its tokens share, or, when they differ,
+ * what the first token's hint or type name says.
+ */
+export const resolveGroupPreviewKind = (tokens: Token[]): PreviewKind => {
+  const [first] = tokens;
+  const kinds = new Set(tokens.map(resolvePreviewKind));
+
+  if (!first) {
+    return 'table';
+  }
+
+  return kinds.size === 1
+    ? resolvePreviewKind(first)
+    : (first.preview ?? classifyTokenType(first.type));
+};
 
 // ─── Shared helpers ──────────────────────────────────────────
 

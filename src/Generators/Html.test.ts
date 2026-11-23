@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
 import type { Token } from '../Token.js';
+import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
@@ -702,12 +703,13 @@ describe('Html: previews for values that are not a single first-class instance',
       { name: 'plain', type: 'transition', value: { duration: '0.2s', timingFunction: 'ease' } },
     ]);
 
+    // A single transition drives the demo's own properties; a list is left as written.
     expect(all({ html, re: /class="transition-demo-box" style="([^"]*)"/g })).toEqual([
-      `transition: ${fade}`,
+      `transition: ${fade};transition-property:all`,
       `transition: ${list}`,
-      'transition: opacity 0.2s ease',
-      'transition: 0.2s ease',
-      'transition: 0.2s ease',
+      'transition: opacity 0.2s ease;transition-property:all',
+      'transition: 0.2s ease;transition-property:all',
+      'transition: 0.2s ease;transition-property:all',
     ]);
     expect(all({ html, re: /class="transition-value">([^<]*)</g }).at(-1)).toBe('0.2s ease');
     expect(html).not.toContain('__teikn_fcv__');
@@ -780,5 +782,139 @@ describe('Html: previews for values that are not a single first-class instance',
       'width:120px;height:68px',
       'width:120px;height:68px',
     ]);
+  });
+});
+
+describe('Html: survey-4 preview fixes', () => {
+  const generate = (tokens: Token[]): string =>
+    new Generator({ dateFn: fixedDate, version: 'test' }).generate(tokens);
+  const all = ({ html, re }: { html: string; re: RegExp }): string[] =>
+    [...html.matchAll(re)].map(m => m[1]!);
+  const stops: [string, string][] = [
+    ['#f00', '0%'],
+    ['#00f', '100%'],
+  ];
+
+  test('every token lists its mode values in its table row, card or not (M10)', () => {
+    const html = generate([
+      { name: 'grid', type: 'columns', value: 12, modes: { mobile: 4 } },
+      { name: 'thin', type: 'border-width', value: '1px', modes: { dense: '2px' } },
+      { name: 'link', type: 'color', value: 'var(--brand)', modes: { dark: '#fff' } },
+      { name: 'ok', type: 'color', value: '#000', modes: { dark: 'currentColor' } },
+      {
+        name: 'b',
+        type: 'border',
+        value: new Border('1px solid #000'),
+        modes: { dark: new Border('1px solid #fff') },
+      },
+      { name: 's', type: 'border', value: '1px solid red', modes: { dark: '1px solid blue' } },
+      { name: 'bad', type: 'easing', value: 'bounce', modes: { reduced: 'linear' } },
+      { name: 'x', type: 'thing', value: 'a', modes: { '<b>': '<i>&"' } },
+      { name: 'plain', type: 'spacing', value: '4px' },
+    ]);
+
+    expect(
+      all({ html, re: /<tr>(<td.*?)<\/tr>/g }).map(row =>
+        all({ html: row, re: /<div class="token-mode">(.*?)<\/div>/g }),
+      ),
+    ).toEqual([
+      ['mobile: <code>4</code>'],
+      ['dense: <code>2px</code>'],
+      ['dark: <code>#ffffff</code>'],
+      ['dark: <code>currentColor</code>'],
+      ['dark: <code>1px solid rgb(255 255 255)</code>'],
+      ['dark: <code>1px solid blue</code>'],
+      ['reduced: <code>linear</code>'],
+      ['&lt;b&gt;: <code>&lt;i&gt;&amp;&quot;</code>'],
+      [],
+    ]);
+  });
+
+  test('a plain composite mode value is written like the base value, not as JSON', () => {
+    const shadow = (color: string) => ({ offsetX: 0, offsetY: '2px', blur: '4px', color });
+    const html = generate([
+      { name: 'c', type: 'shadow', value: shadow('#000'), modes: { dark: shadow('#fff') } },
+    ]);
+
+    expect(all({ html, re: /class="shadow-value">([^<]*)</g })).toEqual(['0 2px 4px #000']);
+    expect(all({ html, re: /class="mode-badge">([^<]*)</g })).toEqual(['dark: 0 2px 4px #fff']);
+    expect(all({ html, re: /class="token-mode">(.*?)<\/div>/g })).toEqual([
+      'dark: <code>0 2px 4px #fff</code>',
+    ]);
+  });
+
+  test('a gradient under an unclassified type is a gradient unless a preview says otherwise', () => {
+    const value = new LinearGradient(90, stops);
+    const cards = (token: Token): number =>
+      generate([token]).split('class="gradient-card"').length - 1;
+
+    expect(cards({ name: 'hero', type: 'background', value })).toBe(1);
+    expect(generate([{ name: 'hero', type: 'background', value }])).toContain('gradient-grid');
+    expect(cards({ name: 'hero', type: 'background', value, preview: 'table' })).toBe(0);
+    expect(cards({ name: 'hero', type: 'gradient', value, preview: 'table' })).toBe(0);
+    expect(cards({ name: 'hero', type: 'elevation', value, preview: 'gradient' })).toBe(1);
+  });
+
+  test('a translucent gradient stop is labeled with its alpha', () => {
+    const html = generate([
+      {
+        name: 'fade',
+        type: 'gradient',
+        value: new LinearGradient(90, [
+          [new Color(255, 0, 0, 0.5), '0%'],
+          [new Color(0, 0, 255), '100%'],
+        ]),
+      },
+    ]);
+
+    expect(all({ html, re: /class="gradient-stop-hex">([^<]*)</g })).toEqual([
+      'rgb(255 0 0 / 0.5)',
+      '#0000ff',
+    ]);
+  });
+
+  test('a color only the browser can read gets a plain swatch', () => {
+    const html = generate([
+      { name: 'p3', type: 'color', value: 'color(display-p3 1 0 0)' },
+      { name: 'brand', type: 'color', value: 'var(--brand)' },
+      { name: 'nope', type: 'color', value: 'not-a-color' },
+      { name: 'num', type: 'color', value: 12 },
+    ]);
+
+    expect(all({ html, re: /class="color-swatch" style="([^"]*)"/g })).toEqual([
+      'background:color(display-p3 1 0 0)',
+      'background:var(--brand)',
+    ]);
+    expect(all({ html, re: /class="color-value">([^<]*)</g })).toEqual([
+      'color(display-p3 1 0 0)',
+      'var(--brand)',
+    ]);
+    expect(html).not.toContain('class="contrast-label"');
+    expect(html).not.toContain('NaN');
+  });
+
+  test('a border written as a CSS string gets a card', () => {
+    const html = generate([
+      { name: 'soft', type: 'border', value: '1px solid rgb(0 0 0 / 0.5)' },
+      { name: 'none', type: 'border', value: 0 },
+    ]);
+
+    expect(all({ html, re: /class="border-demo" style="([^"]*)"/g })).toEqual([
+      'border:1px solid rgb(0 0 0 / 0.5)',
+    ]);
+    expect(html).toContain('<dt>border</dt><dd>1px solid rgb(0 0 0 / 0.5)</dd>');
+  });
+
+  test("a non-numeric aspect ratio ('auto') draws no box", () => {
+    const html = generate([
+      { name: 'auto', type: 'aspect-ratio', value: 'auto' },
+      { name: 'wide', type: 'aspect-ratio', value: '16/9' },
+    ]);
+
+    expect(html).not.toContain('NaN');
+    expect(all({ html, re: /class="ratio-box" style="([^"]*)"/g })).toEqual([
+      'width:120px;height:68px',
+    ]);
+    expect(all({ html, re: /class="ratio-value">([^<]*)</g })).toEqual(['auto', '16/9']);
   });
 });

@@ -578,6 +578,7 @@ export declare class ScssVars extends Scss {
 }
 
 // src/Generators/Storybook.d.ts
+import type { Plugin } from '../Plugins/index.js';
 import type { Token } from '../Token.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
@@ -594,12 +595,17 @@ export type StorybookOpts = {
     darkMode?: boolean;
 } & GeneratorOptions;
 export declare class Storybook extends Generator<StorybookOpts> {
+    private readonly ownNameTransformer;
     constructor(options?: {});
     describe(): GeneratorInfo;
     tokenUsage(token: Token): string | null;
     header(): string;
     footer(): string | null;
     generateToken(_: Token): string;
+    prepareTokens(tokens: Token[], plugins: Plugin[]): Token[];
+    private runtimeSibling;
+    private keyTransformer;
+    private assertKeysAgree;
     private detectImportSource;
     private isTypeScript;
     protected typeIdentifiers(tokens: Token[]): {
@@ -2944,8 +2950,17 @@ export declare const classifyTokenType: (type: string) => PreviewKind;
 /**
  * Resolve how a token should be pictured: an explicit \`preview\` hint wins,
  * otherwise infer from \`type\`. This is the entry point the doc generators use.
+ *
+ * A type name that says nothing (\`table\`) defers to the class of a
+ * first-class value: a \`LinearGradient\` under \`background\` is a gradient.
  */
-export declare const resolvePreviewKind: (token: Pick<Token, 'type' | 'preview'>) => PreviewKind;
+export declare const resolvePreviewKind: (token: Pick<Token, 'type' | 'preview'> & Partial<Pick<Token, 'value'>>) => PreviewKind;
+/**
+ * The one kind a whole group is pictured as, for generators that draw a group
+ * with a single component: the kind its tokens share, or, when they differ,
+ * what the first token's hint or type name says.
+ */
+export declare const resolveGroupPreviewKind: (tokens: Token[]) => PreviewKind;
 export declare const groupTokens: (tokens: Token[]) => Map<string, Token[]>;
 
 // src/validate.d.ts
