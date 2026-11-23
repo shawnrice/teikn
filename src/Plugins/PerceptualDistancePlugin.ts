@@ -107,7 +107,16 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
   constructor(options: PerceptualDistancePluginOptions = {}) {
     super(options);
 
-    const { sets } = options;
+    const { sets, minDeltaE } = options;
+
+    if (
+      minDeltaE !== undefined &&
+      !(typeof minDeltaE === 'number' && Number.isFinite(minDeltaE) && minDeltaE >= 0)
+    ) {
+      throw new Error(
+        `PerceptualDistancePlugin: \`minDeltaE\` must be a non-negative number, got ${String(minDeltaE)}`,
+      );
+    }
 
     if (sets !== undefined && !(Array.isArray(sets) && sets.every(isNames))) {
       throw new Error(
