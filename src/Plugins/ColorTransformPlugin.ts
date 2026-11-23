@@ -10,6 +10,7 @@ import { isRefString } from '../TokenTypes/ref-guard.js';
 import { alphaFormat, alphaLossIssue, discardsAlpha } from './color-format.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
+import { auditModes } from './token-modes.js';
 
 export type ColorTransformPluginOptions = { type?: ColorFormat };
 
@@ -163,6 +164,10 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
   override readonly auditsTransformedValues = true;
 
   override audit(tokens: Token[]): AuditIssue[] {
+    return auditModes({ tokens, audit: view => this.#auditView(view) });
+  }
+
+  #auditView(tokens: Token[]): AuditIssue[] {
     const { type } = this.options;
 
     if (!discardsAlpha(type)) {

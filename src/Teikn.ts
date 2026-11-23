@@ -390,12 +390,23 @@ export class Teikn {
     const valuesBefore = (plugin: Plugin): Token[] => {
       const earlier = sorted.slice(0, sorted.indexOf(plugin));
 
-      return resolved.map(token => {
-        const { value } = earlier
+      const through = (token: Token): Token['value'] =>
+        earlier
           .filter(({ tokenType }) => matches(tokenType, token.type))
-          .reduce((acc, prior) => applyPlugin(prior, acc), token);
+          .reduce((acc, prior) => applyPlugin(prior, acc), token).value;
 
-        return { ...token, value };
+      return resolved.map(token => {
+        const { modes, ...rest } = token;
+
+        if (!modes) {
+          return { ...token, value: through(token) };
+        }
+
+        const entries = Object.entries(modes).map(
+          ([mode, value]) => [mode, through({ ...rest, value })] as const,
+        );
+
+        return { ...token, value: through(rest), modes: Object.fromEntries(entries) };
       });
     };
 
@@ -410,7 +421,9 @@ export class Teikn {
   }
 
   // The token set generators and audit plugins both work from: themed, expanded
-  // and reference-resolved, so audits cover generated tokens and theme modes.
+  // and reference-resolved, so audits are handed generated tokens and theme
+  // modes. An audit judges a mode only if it reads `token.modes`; the built-in
+  // ones do, through `auditModes`.
   #prepare({ tokens, check }: { tokens: Token[]; check: boolean }): Token[] {
     // Apply themes before expand so a theme override on a seed token is visible
     // to expand plugins as a mode — letting a ramp recompute per theme instead

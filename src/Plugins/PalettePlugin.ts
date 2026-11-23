@@ -6,6 +6,7 @@ import type { ColorFormat } from '../TokenTypes/Color/types.js';
 import { alphaFormat, alphaLossIssue, discardsAlpha } from './color-format.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
+import { auditModes } from './token-modes.js';
 
 /** Resolve a seed value (default or mode) to a concrete color, following references. */
 type SeedResolver = ReturnType<typeof createSeedResolver>;
@@ -262,14 +263,16 @@ export class PalettePlugin extends Plugin<PalettePluginOptions> {
       return [];
     }
 
-    return tokens
-      .filter(t => t.type === 'color')
-      .flatMap(t =>
-        [t.value, ...Object.values(t.modes ?? {})].flatMap(value => {
-          const color = Color.tryParse(value);
+    return auditModes({
+      tokens,
+      audit: view =>
+        view
+          .filter(t => t.type === 'color')
+          .flatMap(t => {
+            const color = Color.tryParse(t.value);
 
-          return color && color.alpha < 1 ? [alphaLossIssue(t.name, color, space)] : [];
-        }),
-      );
+            return color && color.alpha < 1 ? [alphaLossIssue(t.name, color, space)] : [];
+          }),
+    });
   }
 }

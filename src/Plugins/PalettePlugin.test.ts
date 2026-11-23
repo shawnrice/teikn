@@ -358,9 +358,10 @@ describe('PalettePlugin: every space holds the seed alpha on every step', () => 
     expect(plugin.audit([seed, ...steps]).map(i => i.message)).toEqual(
       keeps || alpha === 1
         ? []
-        : [alpha, darkAlpha].map(
-            a => `Color has alpha ${a} but output format "${space}" discards the alpha channel`,
-          ),
+        : [
+            `Color has alpha ${alpha} but output format "${space}" discards the alpha channel`,
+            `[mode "dark"] Color has alpha ${darkAlpha} but output format "${space}" discards the alpha channel`,
+          ],
     );
   });
 });

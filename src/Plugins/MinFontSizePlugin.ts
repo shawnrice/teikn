@@ -2,6 +2,7 @@ import type { Token } from '../Token.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
+import { auditModes } from './token-modes.js';
 
 export type MinFontSizePluginOptions = { minPx?: number; basePx?: number };
 
@@ -44,28 +45,32 @@ export class MinFontSizePlugin extends Plugin<MinFontSizePluginOptions> {
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const { minPx = 12, basePx = 16 } = this.options;
+    const auditView = (view: Token[]): AuditIssue[] => {
+      const { minPx = 12, basePx = 16 } = this.options;
 
-    return tokens
-      .filter(t => this.tokenType.test(t.type))
-      .flatMap(t => {
-        const px = toPx(t.value, basePx);
+      return view
+        .filter(t => this.tokenType.test(t.type))
+        .flatMap(t => {
+          const px = toPx(t.value, basePx);
 
-        if (px === null) {
+          if (px === null) {
+            return [];
+          }
+
+          if (px < minPx) {
+            return [
+              {
+                severity: 'warning' as const,
+                token: t.name,
+                message: `Font size ${t.value} (${round2(px)}px) is below minimum of ${minPx}px`,
+              },
+            ];
+          }
+
           return [];
-        }
+        });
+    };
 
-        if (px < minPx) {
-          return [
-            {
-              severity: 'warning' as const,
-              token: t.name,
-              message: `Font size ${t.value} (${round2(px)}px) is below minimum of ${minPx}px`,
-            },
-          ];
-        }
-
-        return [];
-      });
+    return auditModes({ tokens, audit: auditView });
   }
 }

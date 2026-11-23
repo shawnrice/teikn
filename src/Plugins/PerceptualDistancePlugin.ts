@@ -4,6 +4,7 @@ import { Color } from '../TokenTypes/Color/index.js';
 import { flatten } from './color-format.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
+import { auditModes } from './token-modes.js';
 import { findTokens } from './token-names.js';
 
 /**
@@ -117,83 +118,87 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const { minDeltaE = 5.0, sets, all, report } = this.options;
-    // No sets declared and an empty list are the same: nothing to measure within.
-    const peerSets = sets?.length ? sets : undefined;
+    const auditView = (view: Token[]): AuditIssue[] => {
+      const { minDeltaE = 5.0, sets, all, report } = this.options;
+      // No sets declared and an empty list are the same: nothing to measure within.
+      const peerSets = sets?.length ? sets : undefined;
 
-    const colorTokens = tokens.filter(t => t.type === 'color');
+      const colorTokens = view.filter(t => t.type === 'color');
 
-    // Each declared name must be exactly one color token; anything else is
-    // reported instead of silently dropping out of the comparison.
-    const lookups = (peerSets ?? []).map(names =>
-      names.map(name => ({ name, found: findTokens(colorTokens, name) })),
-    );
-    // A token named two ways in one set is still one peer.
-    const peerTokens = lookups.map(set => [
-      ...new Set(set.flatMap(({ found }) => (found.length === 1 ? found : []))),
-    ]);
-    const nameIssues: AuditIssue[] = lookups.flat().flatMap(lookup => {
-      const message = nameIssue(lookup);
+      // Each declared name must be exactly one color token; anything else is
+      // reported instead of silently dropping out of the comparison.
+      const lookups = (peerSets ?? []).map(names =>
+        names.map(name => ({ name, found: findTokens(colorTokens, name) })),
+      );
+      // A token named two ways in one set is still one peer.
+      const peerTokens = lookups.map(set => [
+        ...new Set(set.flatMap(({ found }) => (found.length === 1 ? found : []))),
+      ]);
+      const nameIssues: AuditIssue[] = lookups.flat().flatMap(lookup => {
+        const message = nameIssue(lookup);
 
-      return message === null
-        ? []
-        : [
-            {
-              severity: 'warning' as const,
-              token: lookup.name,
-              message: `PerceptualDistancePlugin: ${message}`,
-            },
-          ];
-    });
+        return message === null
+          ? []
+          : [
+              {
+                severity: 'warning' as const,
+                token: lookup.name,
+                message: `PerceptualDistancePlugin: ${message}`,
+              },
+            ];
+      });
 
-    // Report mode: pure measurement, no judgment. Emit every measured pair as a
-    // non-gating `info`, most-similar first, so the author (or a downstream
-    // tool) can decide what counts as "too close".
-    if (report) {
-      const scope = peerSets ? peerTokens : [colorTokens];
-      const measurements = scope
-        .flatMap(peers => measurePairs(peers))
-        .toSorted((x, y) => x.deltaE - y.deltaE);
+      // Report mode: pure measurement, no judgment. Emit every measured pair as a
+      // non-gating `info`, most-similar first, so the author (or a downstream
+      // tool) can decide what counts as "too close".
+      if (report) {
+        const scope = peerSets ? peerTokens : [colorTokens];
+        const measurements = scope
+          .flatMap(peers => measurePairs(peers))
+          .toSorted((x, y) => x.deltaE - y.deltaE);
 
+        return [
+          ...nameIssues,
+          ...measurements.map(({ a, b, deltaE }) => ({
+            severity: 'info' as const,
+            token: a.name,
+            message: `ΔE = ${round2(deltaE)} between "${a.name}" and "${b.name}"`,
+          })),
+        ];
+      }
+
+      const gate = (measurements: Measurement[]): AuditIssue[] =>
+        measurements
+          .filter(({ deltaE }) => deltaE < minDeltaE)
+          .map(({ a, b, deltaE }) => ({
+            severity: 'warning' as const,
+            token: a.name,
+            message: `Colors "${a.name}" and "${b.name}" are very similar (ΔE = ${round2(deltaE)}), minimum is ${minDeltaE}`,
+          }));
+
+      // Declared peer sets — the recommended, intent-explicit mode.
+      if (peerSets) {
+        return [...nameIssues, ...peerTokens.flatMap(peers => gate(measurePairs(peers)))];
+      }
+
+      // Explicit opt-in to all-pairs gating.
+      if (all) {
+        return gate(measurePairs(colorTokens));
+      }
+
+      // No intent declared → no judgment. Surface a single non-gating advisory so
+      // the plugin isn't silently inert.
       return [
-        ...nameIssues,
-        ...measurements.map(({ a, b, deltaE }) => ({
-          severity: 'info' as const,
-          token: a.name,
-          message: `ΔE = ${round2(deltaE)} between "${a.name}" and "${b.name}"`,
-        })),
+        {
+          severity: 'info',
+          token: '',
+          message:
+            'PerceptualDistancePlugin compared no colors: declare peer `sets` to gate, ' +
+            'pass `all: true` to compare every pair, or `report: true` for a non-gating ΔE report.',
+        },
       ];
-    }
+    };
 
-    const gate = (measurements: Measurement[]): AuditIssue[] =>
-      measurements
-        .filter(({ deltaE }) => deltaE < minDeltaE)
-        .map(({ a, b, deltaE }) => ({
-          severity: 'warning' as const,
-          token: a.name,
-          message: `Colors "${a.name}" and "${b.name}" are very similar (ΔE = ${round2(deltaE)}), minimum is ${minDeltaE}`,
-        }));
-
-    // Declared peer sets — the recommended, intent-explicit mode.
-    if (peerSets) {
-      return [...nameIssues, ...peerTokens.flatMap(peers => gate(measurePairs(peers)))];
-    }
-
-    // Explicit opt-in to all-pairs gating.
-    if (all) {
-      return gate(measurePairs(colorTokens));
-    }
-
-    // No intent declared → no judgment. Surface a single non-gating advisory so
-    // the plugin isn't silently inert.
-    return [
-      {
-        severity: 'info',
-        token: '',
-        message:
-          'PerceptualDistancePlugin compared no colors: declare peer `sets` to gate, ' +
-          'pass `all: true` to compare every pair, or `report: true` for a non-gating ΔE report.',
-      },
-    ];
+    return auditModes({ tokens, audit: auditView });
   }
 }
