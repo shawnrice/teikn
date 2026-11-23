@@ -1,3 +1,4 @@
+import { flatten } from './Plugins/color-format.js';
 import { buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type {
   CompositeInput,
@@ -334,7 +335,9 @@ export const onColor = (
     light = new Color(255, 255, 255),
   }: { dark?: Color | string; light?: Color | string } = {},
 ): Color => {
-  const c = color instanceof Color ? color : new Color(color);
+  const given = color instanceof Color ? color : new Color(color);
+  // A translucent background is judged as it renders over white.
+  const c = given.alpha < 1 ? flatten(given, new Color(255, 255, 255)) : given;
   const d = dark instanceof Color ? dark : new Color(dark);
   const l = light instanceof Color ? light : new Color(light);
 

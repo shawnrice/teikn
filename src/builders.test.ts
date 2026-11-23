@@ -665,4 +665,15 @@ describe('survey-4 builder input checks', () => {
     expect(() => ref('a\n')).toThrow('leading or trailing whitespace');
     expect(ref('color.primary').value).toBe('{color.primary}');
   });
+
+  test('onColor() composites a translucent color over white before choosing', () => {
+    const dark = new Color(40, 50, 56);
+
+    expect(String(onColor('rgb(0 0 0 / 0.05)'))).toBe(String(dark));
+    expect(String(onColor('transparent'))).toBe(String(dark));
+    expect(String(onColors('color', { faint: 'rgb(0 0 0 / 0.05)' })[0]!.value)).toBe(String(dark));
+    // Mostly opaque black is still a dark background.
+    expect(String(onColor('rgb(0 0 0 / 0.9)'))).toBe('rgb(255 255 255)');
+    expect(String(onColor('#000'))).toBe('rgb(255 255 255)');
+  });
 });
