@@ -403,3 +403,34 @@ describe('serializeDtcg', () => {
     expect(() => serializeDtcg([mode])).toThrow(/token "g\.m" \(mode "dark"\) .* JSON cannot hold/);
   });
 });
+
+describe('font types', () => {
+  test('H2: a font stack is a list of unquoted names, one family a string', () => {
+    const doc = serializeDtcg([
+      { name: 'css', value: '"Roboto Condensed", sans-serif', type: 'font-family' },
+      { name: 'list', value: ['"Roboto Condensed"', 'sans-serif'], type: 'font-family' },
+      { name: 'one', value: "'Font Awesome 5 Free'", type: 'font-family', modes: { alt: 'A, B' } },
+    ]) as any;
+
+    expect(doc.css.$value).toEqual(['Roboto Condensed', 'sans-serif']);
+    expect(doc.list.$value).toEqual(['Roboto Condensed', 'sans-serif']);
+    expect(doc.one.$value).toBe('Font Awesome 5 Free');
+    expect(doc.one.$extensions.mode.alt).toEqual(['A', 'B']);
+    expect([doc.css.$type, doc.list.$type, doc.one.$type]).toEqual(Array(3).fill('fontFamily'));
+  });
+
+  test.each(['font-weight', 'fontWeight', 'font_weight', 'Font-Weight', 'FONT_WEIGHT'])(
+    'low: type %p is a DTCG fontWeight',
+    type => {
+      const doc = serializeDtcg([{ name: 'w', value: 'semi-bold', type }]) as any;
+
+      expect(doc.w).toMatchObject({ $type: 'fontWeight', $value: 'semi-bold' });
+    },
+  );
+
+  test('low: font_family is a DTCG fontFamily', () => {
+    const doc = serializeDtcg([{ name: 'f', value: ['Exo 2', 'serif'], type: 'font_family' }]);
+
+    expect(doc.f).toMatchObject({ $type: 'fontFamily', $value: ['Exo 2', 'serif'] });
+  });
+});

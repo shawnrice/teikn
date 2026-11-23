@@ -3,6 +3,7 @@ import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
+import { isFontWeightString, isFontWeightType } from './TokenTypes/font-weight.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -111,6 +112,19 @@ const validateValue = (
     !Color.tryParse(value)
   ) {
     issue('warning', token.name, `${label}Color value "${value}" could not be parsed`);
+  }
+
+  if (
+    isFontWeightType(token.type) &&
+    typeof value === 'string' &&
+    !isRef(value) &&
+    !isFontWeightString(value)
+  ) {
+    issue(
+      'warning',
+      token.name,
+      `${label}Font weight "${value}" is not a number or a keyword CSS or DTCG knows; it is emitted as written`,
+    );
   }
 
   if (COMPOSITE_TYPES.has(token.type) && isComposite(value)) {

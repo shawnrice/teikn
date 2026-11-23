@@ -1,7 +1,8 @@
 import { splitTopLevel } from '../string-utils.js';
-import type { ModeValues, Token, TokenValue } from '../Token.js';
+import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
+import { cssFontValue, isFontType } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
@@ -69,6 +70,32 @@ export const cssValue = (value: unknown): string => {
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v);
+
+type MapValuesArgs = {
+  token: Token;
+  convert: (value: TokenValue | CompositeValue) => TokenValue | CompositeValue;
+};
+
+/** Apply `convert` to a token's value and each mode value, keeping the token when nothing changes. */
+export const mapTokenValues = ({ token, convert }: MapValuesArgs): Token => {
+  const { value, modes } = token;
+  const convertedValue = convert(value);
+
+  if (!modes) {
+    return convertedValue === value ? token : { ...token, value: convertedValue };
+  }
+
+  const convertedModes: ModeValues = Object.fromEntries(
+    Object.entries(modes).map(([mode, modeVal]) => [mode, convert(modeVal)]),
+  );
+  const modesChanged = Object.entries(modes).some(([mode, val]) => convertedModes[mode] !== val);
+
+  if (convertedValue === value && !modesChanged) {
+    return token;
+  }
+
+  return { ...token, value: convertedValue, modes: modesChanged ? convertedModes : modes };
+};
 
 const holdsObject = (v: unknown): boolean =>
   isPlainObject(v) || (Array.isArray(v) && v.some(holdsObject));
@@ -254,9 +281,15 @@ export const flattenLinkedModes = (tokens: Token[]): Token[] => {
     }
 
     const own = token.modes ?? {};
-    const inherited = Object.entries(modesOf(target, new Set([...seen, target])) ?? {}).filter(
-      ([mode]) => !Object.hasOwn(own, mode),
-    );
+    // A font value inherited by a token of another type is given as CSS reads it.
+    const inherited = Object.entries(modesOf(target, new Set([...seen, target])) ?? {})
+      .filter(([mode]) => !Object.hasOwn(own, mode))
+      .map(([mode, value]): [string, TokenValue | CompositeValue] => [
+        mode,
+        isFontType(token.type)
+          ? value
+          : (cssFontValue({ type: target.type, value }) as TokenValue | CompositeValue),
+      ]);
 
     return inherited.length > 0 ? { ...own, ...Object.fromEntries(inherited) } : token.modes;
   };

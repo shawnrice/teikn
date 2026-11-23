@@ -1,3 +1,5 @@
+import { CSS_NUMBER } from './parse-utils.js';
+
 // The DTCG `fontWeight` keywords and the weight each one names. A keyword is
 // kept as written, so it goes back to DTCG unchanged, and read as its number.
 export const WEIGHT_KEYWORDS: ReadonlyMap<string, number> = new Map([
@@ -22,6 +24,19 @@ export const WEIGHT_KEYWORDS: ReadonlyMap<string, number> = new Map([
 ]);
 
 const CSS_WEIGHT_KEYWORDS = new Set(['normal', 'bold']);
+
+export const isFontWeightType = (type: string): boolean => /^font[-_]?weight$/i.test(type);
+
+const CSS_ONLY_WEIGHTS = /^(?:bolder|lighter|inherit|initial|unset|revert|revert-layer)$/;
+const CSS_EXPRESSION = /^(?:var|calc|min|max|clamp|env)\(.*\)$/s;
+const NUMBER = new RegExp(`^${CSS_NUMBER}$`, 'i');
+
+/** Whether a string is a font weight CSS or DTCG can read: a number, a keyword, an expression. */
+export const isFontWeightString = (value: string): boolean =>
+  WEIGHT_KEYWORDS.has(value) ||
+  CSS_ONLY_WEIGHTS.test(value) ||
+  CSS_EXPRESSION.test(value) ||
+  NUMBER.test(value);
 
 /**
  * The number for a DTCG `fontWeight` keyword CSS has no word for (`semi-bold`

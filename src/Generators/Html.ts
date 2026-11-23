@@ -5,6 +5,7 @@ import type { CompositeValue, PreviewKind, Token, TokenValue } from '../Token.js
 import { Border } from '../TokenTypes/Border.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
+import { cssFontValue } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition } from '../TokenTypes/Transition.js';
@@ -17,7 +18,7 @@ import {
 } from '../type-classifiers.js';
 import type { GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
-import { cssValue as compositeCss } from './value-serializers.js';
+import { cssValue as compositeCss, mapTokenValues } from './value-serializers.js';
 
 const defaultOptions = { ext: 'html', nameTransformer: kebabCase };
 
@@ -527,8 +528,12 @@ export class Html extends Generator<HtmlOpts> {
     super(Object.assign({}, defaultOptions, options, { nameTransformer }));
   }
 
+  // Values stay live for the previews; only a font value is made the CSS it stands for.
   override stringifyValue(token: Token): Token {
-    return token;
+    return mapTokenValues({
+      token,
+      convert: value => cssFontValue({ type: token.type, value }) as TokenValue | CompositeValue,
+    });
   }
 
   override stringifyValues(token: Token): Token {

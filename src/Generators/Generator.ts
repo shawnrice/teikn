@@ -6,11 +6,11 @@ import { resolveReferences } from '../resolve.js';
 import { camelCase, deriveShortName } from '../string-utils.js';
 import { tokenKey } from '../token-keys.js';
 import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
-import { cssFontWeight } from '../TokenTypes/font-weight.js';
+import { cssFontValue } from '../TokenTypes/font-family.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { matches } from '../utils.js';
 import { version } from '../version.js';
-import { flattenLinkedModes } from './value-serializers.js';
+import { flattenLinkedModes, mapTokenValues } from './value-serializers.js';
 
 const runTransform = (plugin: Plugin, input: Token, contextTokenName: string): Token => {
   try {
@@ -121,32 +121,13 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
   }
 
   stringifyValues(token: Token): Token {
-    const { value, modes } = token;
-    // A standalone font-weight token may hold a DTCG keyword CSS cannot read.
-    const isWeight = /^font[-_]?weight$/i.test(token.type);
-    const convert = (val: TokenValue | CompositeValue): TokenValue | CompositeValue => {
-      if (isFirstClassValue(val)) {
-        return this.stringifyTokenValue(val as TokenValue);
-      }
-
-      return (isWeight ? cssFontWeight(val) : undefined) ?? val;
-    };
-    const convertedValue = convert(value);
-
-    if (!modes) {
-      return convertedValue === value ? token : { ...token, value: convertedValue };
-    }
-
-    const convertedModes: ModeValues = Object.fromEntries(
-      Object.entries(modes).map(([mode, modeVal]) => [mode, convert(modeVal)]),
-    );
-    const modesChanged = Object.entries(modes).some(([mode, val]) => convertedModes[mode] !== val);
-
-    if (convertedValue === value && !modesChanged) {
-      return token;
-    }
-
-    return { ...token, value: convertedValue, modes: modesChanged ? convertedModes : modes };
+    return mapTokenValues({
+      token,
+      convert: val =>
+        isFirstClassValue(val)
+          ? this.stringifyTokenValue(val as TokenValue)
+          : (cssFontValue({ type: token.type, value: val }) as TokenValue | CompositeValue),
+    });
   }
 
   stringifyValue(token: Token): Token {
