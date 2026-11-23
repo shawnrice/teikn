@@ -142,13 +142,14 @@ export class ContrastValidatorPlugin extends Plugin<ContrastValidatorPluginOptio
         const ratio = seen.contrastRatio(bgColor);
         const threshold = minRatio ?? WCAG_THRESHOLDS[level];
         const rounded = Math.round(ratio * 100) / 100;
+        const required = minRatio === undefined ? `WCAG ${level} threshold` : 'the required ratio';
 
         return ratio < threshold
           ? [
               {
                 severity: 'warning' as const,
                 token: foreground,
-                message: `Contrast ratio ${rounded}:1 between "${foreground}" and "${background}" is below WCAG ${level} threshold of ${threshold}:1`,
+                message: `Contrast ratio ${rounded}:1 between "${foreground}" and "${background}" is below ${required} of ${threshold}:1`,
               },
             ]
           : [];
