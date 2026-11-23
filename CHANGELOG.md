@@ -16,7 +16,21 @@
 - **`Typography` accepts the DTCG weight keywords** (`thin` … `ultra-black`). CSS gets the number;
   DTCG keeps the keyword and a `fontFamily` array.
 - **`Teikn#validate(tokens)`** validates with the instance's themes applied and its expand plugins
-  run. `teikn validate` uses it.
+  run. `teikn validate` uses it, and takes `--plugins` or a config file.
+- **Audits judge every mode.** Contrast, perceptual distance, minimum font size and touch target
+  findings in a theme or mode are reported with a `[mode "dark"]` prefix, comparing pairs within the
+  same mode.
+- **`ClampPlugin` `base` option** for a root font size other than 16px.
+- **`validate` warns** about a `font-weight` string that is not a number or a known keyword, and
+  about a font stack quoted into a single family name.
+- **Html lists each token's mode values** in its table row, and the `preview` hint and Storybook
+  options are documented.
+
+### Removed
+
+- **`ScssQuoteValuePlugin`.** Scss and ScssVars output is correct without it, and it stripped the
+  quotes font names need. It is no longer a CLI default.
+- **The hex alpha-loss audit** in `ColorTransformPlugin` and `PalettePlugin`: hex now carries alpha.
 
 ### Changed
 
@@ -40,10 +54,15 @@
 - **Audits run on reference-resolved tokens** and report warnings. `ClampPlugin` throws on a pair it
   cannot build, and the CLI exits 1 on an unknown `--generators` or `--plugins` name.
 - **DTCG `$type` is derived from the value**, with the teikn type name kept in
-  `$extensions.teikn.type`. Values DTCG cannot express throw.
+  `$extensions.teikn.type`. A value the type cannot hold (a gradient with a `px` stop, an array
+  under a scalar type, a plain composite with a missing or foreign field) is written without a
+  `$type`, not thrown.
 - **Colors print in CSS Color 4 syntax:** `rgb(70 130 180)`, `rgb(0 0 0 / 0.12)`,
-  `hsl(120 100% 50%)`, `lab(50 20 -30)`. `rgb` and `hsl` carry a translucent color's alpha; `rgba`
-  and `hsla` remain as the legacy comma spellings. Both spellings are read.
+  `hsl(120 100% 50%)`, `lab(50 20 -30)`. Every format carries a translucent color's alpha, hex as
+  `#rrggbbaa`; `rgba` and `hsla` remain as the legacy comma spellings. Both spellings are read.
+- **Font stacks are parsed into family names and printed per target.** DTCG gets an array of
+  unquoted names; CSS gets a comma-separated list that quotes a name only when it must
+  (`"Source Sans 3"`). A `font-family` token authored as an array is a CSS list in every generator.
 - **`LinearGradient.reverse()` mirrors the stops and keeps the direction**, so the colors swap ends.
   It used to flip both, which rendered the same gradient.
 - **`TypeScriptDeclarations` defaults to `tokens.d.mts`**, pairing with `JavaScript`'s `tokens.mjs`.
@@ -53,13 +72,21 @@
 - **`parseDtcg` throws on values teikn cannot hold**, naming the token: malformed dimensions and
   durations, empty lists, sRGB components outside 0–1, `$ref` in a mode.
 - **A shadow's unit is written to DTCG as it is** (`em` included), like a dimension or border width.
-- **A standalone `font-weight` keyword CSS cannot read is emitted as its number** (`semi-bold` →
-  `600`).
+- **A `font-weight` keyword CSS cannot read is emitted as its number** (`semi-bold` → `600`),
+  through references and in plain typography composites too. DTCG keeps the keyword.
+- **Storybook takes its token keys from the runtime generator beside it**, and throws when its own
+  `nameTransformer` disagrees.
+- **Type names classify by their singular, kebab-cased form** (`colors`, `Font Size`, `radii`), and
+  a first-class value under an unrecognized type is previewed by its class.
 - **The CLI rejects flags and arguments it would ignore**, including any flag on `validate` or
   `list`, and `--outDir`/`--generators`/`--plugins` beside a config file.
 - **Bad options and values throw up front** in `ClampPlugin`, `MinFontSizePlugin`,
-  `TouchTargetPlugin`, `AlphaMultiplyPlugin`, `Typography`, `BoxShadow` (unitless non-zero lengths)
-  and gradient stops.
+  `TouchTargetPlugin`, `AlphaMultiplyPlugin`, `PerceptualDistancePlugin`, `Typography`, `BoxShadow`
+  (unitless non-zero lengths), `Transition` (negative duration), gradient stops, `scale()`,
+  `composite()` and `ref()`.
+- **`JavaScript`, `TypeScript` and `TypeScriptDeclarations` reject a `filename` that already has an
+  extension**, and the declarations generators reject `ext`.
+- **`serializeDtcg` rejects `{`, `}` or a stray `.` in a token name** and a `NaN` or infinite value.
 
 ### Fixed
 
@@ -76,8 +103,15 @@
   silently matched nothing for names the docs use; `ColorTransformPlugin` threw on `currentColor`.
 - **DTCG:** shadows, gradient stops, aliases and custom separators now survive a round trip.
 - **Audits:** `PerceptualDistancePlugin` and `ContrastValidatorPlugin` measure translucent colors as
-  they render; `ColorTransformPlugin` no longer warns about alpha `AlphaMultiplyPlugin` already
-  flattened; color-blindness simulation no longer brightens red for protanopes.
+  they render; color-blindness simulation no longer brightens red for protanopes.
+- **`ColorTransformPlugin`** keeps a gradient's direction as authored (`to top right` became
+  `45deg`), reaches a `Color` in a plain composite, and gives nested and standalone colors the same
+  DTCG value.
+- **`ReducedMotionPlugin`** no longer makes reduced transitions alias a reduced timing token.
+- **`RemUnitPlugin`** converts lengths inside `Typography`, `Border` and `BoxShadow`.
+- **Declarations** type an array or first-class value inside a plain composite as its literal.
+- **`runAfter`** is honored for a subclass of the named plugin, and `theme()` unwraps a `ref()`
+  override.
 - **Storybook and Html:** stories with object, list or non-string values render and type-check, and
   Html previews plain composites and translucent colors correctly.
 - **`lab()` and `lch()` were printed with commas**, which CSS does not accept.
