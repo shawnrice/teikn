@@ -3,9 +3,10 @@ import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
+import { isFontFamilyType } from './TokenTypes/font-family.js';
 import { isFontWeightString, isFontWeightType } from './TokenTypes/font-weight.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
-import { classifyTokenType, isFirstClassValue } from './type-classifiers.js';
+import { isFirstClassValue } from './type-classifiers.js';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -132,7 +133,7 @@ const validateValue = (
   }
 
   const stack =
-    typeof value === 'string' && classifyTokenType(token.type) === 'fontFamily'
+    typeof value === 'string' && isFontFamilyType(token.type)
       ? value.trim().match(QUOTED_FONT_STACK)?.[2]
       : undefined;
 

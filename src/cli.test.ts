@@ -473,6 +473,26 @@ describe('cli: built, under node', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  // Value classes and `type-classifiers` import each other, so each must load
+  // when it is the first module in.
+  test.each([
+    'src/TokenTypes/Typography.js',
+    'src/TokenTypes/font-family.js',
+    'src/TokenTypes/Gradient.js',
+    'src/TokenTypes/Color/index.js',
+    'src/type-classifiers.js',
+    'src/validate.js',
+    'index.js',
+  ])('%s loads as the first module', entry => {
+    const { stderr, code } = spawnIn({
+      cwd: ROOT,
+      bin: 'node',
+      args: ['-e', `import(${JSON.stringify(path.join(lib, entry))})`],
+    });
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+  });
+
   test('validate loads a .json token file', () => {
     const file = path.join(tmpDir, 'tokens.json');
     fs.writeFileSync(file, JSON.stringify([{ name: 'primary', type: 'color', value: '#0066cc' }]));

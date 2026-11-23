@@ -85,7 +85,9 @@ export const classifyTokenType = (type: string): PreviewKind => {
 // instance's declared class, never guessed from a value's shape.
 type AnyClass = abstract new (...args: never[]) => unknown;
 
-const classKinds: ReadonlyArray<readonly [PreviewKind, readonly AnyClass[]]> = [
+// Built on first use: the value classes import this module in turn, so they
+// are not yet defined while it loads.
+const classKinds = (): ReadonlyArray<readonly [PreviewKind, readonly AnyClass[]]> => [
   ['gradient', [LinearGradient, RadialGradient, GradientList]],
   ['shadow', [BoxShadow, BoxShadowList]],
   ['color', [Color]],
@@ -96,7 +98,7 @@ const classKinds: ReadonlyArray<readonly [PreviewKind, readonly AnyClass[]]> = [
 ];
 
 const classPreviewKind = (value: unknown): PreviewKind | null =>
-  classKinds.find(([, classes]) => classes.some(cls => value instanceof cls))?.[0] ?? null;
+  classKinds().find(([, classes]) => classes.some(cls => value instanceof cls))?.[0] ?? null;
 
 /**
  * Resolve how a token should be pictured: an explicit `preview` hint wins,
