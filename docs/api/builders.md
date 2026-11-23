@@ -128,8 +128,8 @@ import { tokens } from 'teikn';
 const allTokens = tokens(colors, spacing, typography, shadows, transitions);
 ```
 
-This is simply `groups.flat()` --- no transformation. Pass the result to `validate()` or
-`Teikn.transform()`.
+This is simply `groups.flat()` --- no transformation. Pass the result to a `Teikn` instance's
+`validate()` or `transform()`.
 
 ## theme()
 
@@ -206,7 +206,7 @@ const colors = group('color', { neutral50: '#fafafa', surface: ref('neutral50', 
 
 This enables two patterns that flattening cannot:
 
-- **Runtime re-skinning** --- a consumer overriding `--color-neutral50` in a wrapper gets `surface`
+- **Runtime re-skinning** --- a consumer overriding `--color-neutral-50` in a wrapper gets `surface`
   updated live (the "styling hooks" pattern).
 - **Small theme layers over a shared ramp** --- a theme moves a ramp tier and every semantic token
   that links to it follows, instead of re-listing each one.

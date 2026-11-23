@@ -164,11 +164,28 @@ Themes stack --- derive a high-contrast variant from your dark theme:
 const highContrast = theme('high-contrast', dark, { textPrimary: new Color('#ffffff') });
 ```
 
-Generators emit theme overrides in the format that makes sense for each output:
+Pass themes to `Teikn` (`new Teikn({ themes: [dark], ... })`). Each generator emits the overrides in
+the form that suits its output. `CssVars` writes a `[data-theme="dark"]` block (or
+`@media (prefers-color-scheme: dark)` with `useMediaQuery: true`):
 
-- CSS: `[data-theme="dark"] { ... }` or `@media (prefers-color-scheme: dark) { ... }`
-- SCSS: `$token--dark: value;`
-- DTCG: `$extensions.mode`
+```css
+[data-theme='dark'] {
+  --color-surface: rgb(26 26 26);
+  --color-background: rgb(18 18 18);
+  --color-text-primary: rgb(224 224 224);
+}
+```
+
+`ScssVars` writes one variable per override, suffixed with the theme name:
+
+```scss
+$color-surface-dark: rgb(26 26 26);
+$color-background-dark: rgb(18 18 18);
+$color-textPrimary-dark: rgb(224 224 224);
+```
+
+`Scss` adds a `$modes` map, `JavaScript` a `modes` export, and `Dtcg` writes each override under the
+token's `$extensions.mode`.
 
 ## Generators produce output
 
@@ -207,8 +224,11 @@ const writer = new Teikn({
 });
 ```
 
-Plugins see tokens _after_ stringification, so they work with string values. The reference map is
-built _before_ plugins run, so references are unaffected by name transformations.
+A plugin's `transform(token)` runs once per generator, _before_ values are turned into strings: it
+receives the value the author wrote, so a `Color` arrives as a `Color` instance and a plain
+`'#0066cc'` as a string. References between tokens follow a renamed token, so name transformations
+do not break them. Expand plugins (`PalettePlugin`, `ClampPlugin`, ...) add tokens earlier, right
+after themes are applied; see [Plugins](./api/plugins.md).
 
 ## The pipeline
 
@@ -218,12 +238,18 @@ The full flow from definition to output:
 Values (Color, Duration, ...)
   ↓ group(), scale(), composite()
 Tokens (Token[])
-  ↓ validate()
-Validated tokens
-  ↓ Teikn.transform()
-    ↓ Build reference map (object identity → token name)
-    ↓ Stringify values (call .toString(), or emit references)
-    ↓ Run plugins (name transforms, unit conversions, audits)
-    ↓ Generate output (CSS, SCSS, JSON, etc.)
+  ↓ new Teikn({ generators, plugins, themes }).transform(tokens)
+    ↓ Apply themes (each override becomes a mode on its token)
+    ↓ Expand (plugins with expand() add tokens: ramps, clamp() values, ...)
+    ↓ Validate (errors stop here; `validate: false` skips the check)
+    ↓ Resolve references ('{color.primary}' → the value it points at)
+    ↓ Prefix names with their type (primary → color-primary)
+    ↓ For each generator:
+        ↓ Run plugins' transform() on each token (live values, modes included)
+        ↓ Stringify values (call .toString(), or emit var() / $variable / {alias})
+        ↓ Generate output (CSS, SCSS, JSON, etc.)
+    ↓ Audit (plugins with audit() report on the resolved tokens)
 Output files
 ```
+
+`writer.validate(tokens)` runs the first three steps and returns the issues instead of throwing.

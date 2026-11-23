@@ -67,8 +67,8 @@ generators: [
 ],
 ```
 
-The generated declarations use literal types by default — `tokens.primary` is typed as the literal
-`"#0066cc"`, not `string`. This enables exhaustive unions like
+The generated declarations use literal types by default — `tokens.colorPrimary` is typed as the
+literal `'rgb(0 102 204)'`, not `string`. This enables exhaustive unions like
 `type TokenColor = typeof tokens[keyof typeof tokens]`. Pass `loose: true` if you need widened
 primitive types.
 
