@@ -444,7 +444,17 @@ const gradientsToTeikn = (value: unknown): unknown => {
   return gradientToTeikn(value) ?? value;
 };
 
-const fontFamilyToTeikn = (value: string | string[]): string => cssFontFamily(value);
+// A DTCG list holds one family per element, so a comma inside an element is
+// part of the name; a string is a name, or a stack an older teikn wrote.
+const fontFamilyToTeikn = (value: unknown): unknown => {
+  if (typeof value === 'string') {
+    return cssFontFamily(value);
+  }
+
+  return isFontNameList(value)
+    ? cssFontFamily(value.map(name => (name.includes(',') ? JSON.stringify(name) : name)))
+    : value;
+};
 
 // ─── Composite field converter ───────────────────────────────
 
@@ -537,7 +547,7 @@ const typedValueToTeikn = (value: DtcgValue, type: string): any => {
     case DtcgTypes.number:
       return value;
     case DtcgTypes.fontFamily:
-      return fontFamilyToTeikn(value as string | string[]);
+      return fontFamilyToTeikn(value);
     case DtcgTypes.fontWeight:
       return value;
     case DtcgTypes.strokeStyle:
@@ -1054,18 +1064,23 @@ const convertComposite = (
   });
 
   const result = Object.fromEntries(fields) as DtcgValue;
+  // A font family or weight is never an object.
+  const scalarOnly = dtcgType === DtcgTypes.fontFamily || dtcgType === DtcgTypes.fontWeight;
 
-  return dtcgType !== undefined && expressible
+  return dtcgType !== undefined && expressible && !scalarOnly
     ? { value: result, type: dtcgType }
     : untyped(result);
 };
 
 // The types whose value can be an array: a font stack, a list of layers or
 // stops, and the four numbers of a curve.
-const arrayIsOfType = (value: unknown[], dtcgType: string): boolean =>
-  dtcgType === DtcgTypes.cubicBezier
-    ? isCubicBezierArray(value)
-    : dtcgType === DtcgTypes.fontFamily || listTypes.has(dtcgType);
+const arrayIsOfType = (value: unknown[], dtcgType: string): boolean => {
+  if (dtcgType === DtcgTypes.cubicBezier) {
+    return isCubicBezierArray(value);
+  }
+
+  return dtcgType === DtcgTypes.fontFamily ? isFontNameList(value) : listTypes.has(dtcgType);
+};
 
 /**
  * Convert a teikn value to DTCG. The `$type` is derived from the value first

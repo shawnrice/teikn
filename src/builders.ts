@@ -40,6 +40,8 @@ const withPreview = <T extends Token>(token: T, preview: TypeSpec['preview']): T
 // Skip the by-name shortcut for these; access the value via .find(...) instead.
 const isArrayIndex = (n: string): boolean => /^\d+$/.test(n) && Number(n) < 2 ** 32 - 1;
 
+const INPUT_KEYS: ReadonlySet<string> = new Set(['value', 'usage', 'modes', 'link']);
+
 const isTokenInputObject = (v: unknown): v is TokenInputObject =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v) && 'value' in v;
 
@@ -488,11 +490,14 @@ export const theme = (
       );
     }
 
-    // A `ref()` or `{ value }` input is unwrapped, as `group()` unwraps one.
+    // A `ref()` or `{ value }` input is unwrapped, as `group()` unwraps one. An
+    // object with any other key is a composite value that has a `value` field.
     const input: unknown = overrides[key];
+    const wraps =
+      isTokenInputObject(input) && Object.keys(input).every(field => INPUT_KEYS.has(field));
 
-    resolvedOverrides[resolved.key] = isTokenInputObject(input)
-      ? (input.value as TokenValue)
+    resolvedOverrides[resolved.key] = wraps
+      ? ((input as TokenInputObject).value as TokenValue)
       : overrides[key]!;
   }
 

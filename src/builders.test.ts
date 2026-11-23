@@ -701,3 +701,28 @@ describe('survey-4 builder input checks', () => {
     expect(String(onColor('#000'))).toBe('rgb(255 255 255)');
   });
 });
+
+describe('theme() overrides: what is unwrapped', () => {
+  const css = (base: Token[], overrides: Record<string, unknown>): string =>
+    new Teikn({
+      generators: [new CssVars({ version: 'test' })],
+      themes: [theme('dense', base, overrides as never)],
+    })
+      .generateToStrings(base)
+      .get('tokens.css')!;
+
+  test('a composite override with a field named `value` keeps its other fields', () => {
+    const base = composite('dimension', { gap: { value: 16, unit: 'px' } });
+
+    expect(css(base, { gap: { value: 8, unit: 'px' } })).toContain('--dimension-gap: 8 px;');
+  });
+
+  test('a { value } or ref() wrapper is still unwrapped', () => {
+    const base = group('color', { primary: '#00f', text: '#000' });
+
+    expect(css(base, { text: { value: '#111', usage: 'body text' } })).toContain(
+      '--color-text: #111;',
+    );
+    expect(css(base, { text: ref('primary') })).toMatch(/dense[^}]*--color-text: #00f;/s);
+  });
+});

@@ -537,3 +537,13 @@ describe('font families read from DTCG', () => {
     expect(serializeDtcg(parsed).icons).toMatchObject({ $value: 'Font Awesome 5 Free' });
   });
 });
+
+describe('parseDtcg: a family name holding a comma', () => {
+  test('is one quoted family, not split into two', () => {
+    const [token] = parseDtcg({
+      font: { $type: 'fontFamily', $value: ['Arial, Bold', 'Exo 2', 'serif'] },
+    });
+
+    expect(token!.value).toBe('"Arial, Bold", "Exo 2", serif');
+  });
+});

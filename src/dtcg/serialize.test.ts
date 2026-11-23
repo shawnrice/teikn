@@ -434,3 +434,15 @@ describe('font types', () => {
     expect(doc.f).toMatchObject({ $type: 'fontFamily', $value: ['Exo 2', 'serif'] });
   });
 });
+
+describe('a font-family value that is not a list of names', () => {
+  test.each([[[1, 2]], [['A', ['B']]], [{ a: 1 }]])(
+    '%j is written untyped, not thrown on',
+    value => {
+      const doc = serializeDtcg([{ name: 'a', type: 'font-family', value: value as never }]) as any;
+
+      expect(doc.a.$type).toBeUndefined();
+      expect(doc.a.$value).toEqual(value);
+    },
+  );
+});
