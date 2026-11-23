@@ -758,3 +758,20 @@ describe('lab() and lch() colors compile to what CssVars emits', () => {
     expect(evaluate(scss, '$border-b')).toBe(`${thin} solid lab(50 20 -30)`);
   });
 });
+
+describe('a plain shadow composite with a boolean `inset`', () => {
+  const shadow = { offsetX: 0, offsetY: '2px', blur: '4px', spread: 0, color: '#000' };
+  const set = composite('shadow', {
+    pressed: { ...shadow, inset: true },
+    raised: { ...shadow, inset: false },
+  });
+
+  test('CssVars prints the keyword or nothing, as BoxShadow does', () => {
+    const css = generate(new CssVars(testOpts), set);
+
+    expect(css).toContain('--shadow-pressed: inset 0 2px 4px 0 #000;');
+    expect(css).toContain('--shadow-raised: 0 2px 4px 0 #000;');
+  });
+
+  roundTrips('boolean inset', set);
+});

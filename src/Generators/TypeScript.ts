@@ -5,6 +5,7 @@ import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import type { JavaScriptModule } from './JavaScript.js';
 import { JavaScript } from './JavaScript.js';
+import { assertBaseFilename } from './js-emit.js';
 import { TypeScriptDeclarations } from './TypeScriptDeclarations.js';
 
 export type TypeScriptOpts = {
@@ -53,6 +54,8 @@ export class TypeScript extends Generator<TypeScriptOpts> {
           '`JavaScript` / `TypeScriptDeclarations` directly if you need per-file ext control.',
       );
     }
+
+    assertBaseFilename({ generator: 'TypeScript', filename: options.filename });
 
     super({ ...defaultOptions, ...options });
 

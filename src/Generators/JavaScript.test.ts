@@ -184,3 +184,18 @@ describe('group accessor names', () => {
     },
   );
 });
+
+describe('filename with an extension', () => {
+  test.each(['a.js', 'a.mjs', 'a.cjs', 'a.d.mts'])(
+    'rejects %s rather than doubling it',
+    filename => {
+      expect(() => new JavaScript({ filename })).toThrow(
+        `JavaScript: filename "${filename}" already has an extension. Pass the base name`,
+      );
+    },
+  );
+
+  test('a dotted base name is still accepted', () => {
+    expect(new JavaScript({ filename: 'design.tokens' }).file).toBe('design.tokens.mjs');
+  });
+});

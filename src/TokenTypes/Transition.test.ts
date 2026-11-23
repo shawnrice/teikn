@@ -583,3 +583,45 @@ describe('TransitionList layers', () => {
     expect(new TransitionList([Transition.fade]).length).toBe(1);
   });
 });
+
+describe('a negative duration is rejected', () => {
+  it('throws in every construction form, naming the value', () => {
+    expect(() => new Transition('opacity -200ms')).toThrow(
+      'Invalid transition: "opacity -200ms" — duration cannot be negative, got -200ms',
+    );
+    expect(() => new Transition('-0.2s', 'ease')).toThrow(
+      'Invalid transition: duration cannot be negative, got -0.2s',
+    );
+    expect(() => new Transition({ duration: '-1s', timingFunction: 'ease' })).toThrow(
+      'duration cannot be negative, got -1s',
+    );
+    expect(() => new Transition('opacity 200ms').setDuration('-1ms')).toThrow(
+      'duration cannot be negative, got -1ms',
+    );
+    expect(() => new Transition('opacity 200ms').scale(-1)).toThrow(
+      'duration cannot be negative, got -200ms',
+    );
+    expect(Transition.tryParse('opacity -200ms')).toBeNull();
+    expect(TransitionList.tryParse('opacity 1s, color -1s')).toBeNull();
+  });
+
+  it('keeps a negative delay, which CSS allows', () => {
+    expect(String(new Transition('opacity 200ms -100ms'))).toBe('opacity 200ms ease -100ms');
+    expect(String(new Transition('200ms', 'ease', '-1s'))).toBe('200ms ease -1s');
+    expect(String(new Transition('0s', 'ease'))).toBe('0s ease');
+  });
+});
+
+describe('a {ref} in the shorthand string', () => {
+  it.each([
+    new Transition({ duration: '{dur.fast}', timingFunction: 'ease' }),
+    new Transition({ duration: '200ms', timingFunction: '{ease.out}' }),
+    new Transition({ duration: '200ms', timingFunction: 'ease', delay: '{dur.fast}' }),
+    new Transition({ duration: '200ms', timingFunction: 'ease', property: '{prop}' }),
+  ])('%s is sent to the object form', transition => {
+    expect(() => new Transition(String(transition))).toThrow(
+      /a \{ref\} for the duration, timingFunction, delay or property must be given in the object form/,
+    );
+    expect(Transition.tryParse(String(transition))).toBeNull();
+  });
+});

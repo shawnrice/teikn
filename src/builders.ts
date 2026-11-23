@@ -1,3 +1,4 @@
+import { flatten } from './Plugins/color-format.js';
 import { buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type {
   CompositeInput,
@@ -69,7 +70,13 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
   return { name, value: input };
 };
 
+const COMPOSITE_ENTRY_KEYS = new Set(['value', 'usage', 'modes']);
+
 const resolveCompositeInput = (name: string, input: CompositeTokenInput): Omit<Token, 'type'> => {
+  if (input === null || input === undefined) {
+    throw new Error(`composite(): token "${name}" has no value (got ${input})`);
+  }
+
   if (Array.isArray(input)) {
     return { name, value: input[0], usage: input[1] };
   }
@@ -81,6 +88,15 @@ const resolveCompositeInput = (name: string, input: CompositeTokenInput): Omit<T
 
   if (typeof input === 'object' && 'value' in input && typeof input.value === 'object') {
     const obj = input as { value: CompositeInput; usage?: string; modes?: Record<string, any> };
+    const unknown = Object.keys(obj).find(key => !COMPOSITE_ENTRY_KEYS.has(key));
+
+    if (unknown !== undefined) {
+      throw new Error(
+        `composite(): token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
+          `An entry with \`value\` takes only \`usage\` and \`modes\`; put fields inside \`value\`.`,
+      );
+    }
+
     const token: Omit<Token, 'type'> = { name, value: obj.value };
 
     if (obj.usage) {
@@ -195,6 +211,10 @@ export const scale = (
     const { names, transform = (n: number) => n, usage } = options ?? {};
 
     return values.map((v, i) => {
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        throw new Error(`scale(): values[${i}] must be a finite number, got ${v}`);
+      }
+
       const name = names?.[i] ?? String(i);
       const token: Token = { name, value: transform(v), type, group: type };
 
@@ -315,7 +335,9 @@ export const onColor = (
     light = new Color(255, 255, 255),
   }: { dark?: Color | string; light?: Color | string } = {},
 ): Color => {
-  const c = color instanceof Color ? color : new Color(color);
+  const given = color instanceof Color ? color : new Color(color);
+  // A translucent background is judged as it renders over white.
+  const c = given.alpha < 1 ? flatten(given, new Color(255, 255, 255)) : given;
   const d = dark instanceof Color ? dark : new Color(dark);
   const l = light instanceof Color ? light : new Color(light);
 
@@ -515,6 +537,12 @@ export type RefOptions = {
 export const ref = (tokenName: string, usageOrOptions?: string | RefOptions): TokenInputObject => {
   if (!tokenName || typeof tokenName !== 'string') {
     throw new Error(`ref(): token name must be a non-empty string`);
+  }
+
+  if (tokenName !== tokenName.trim()) {
+    throw new Error(
+      `ref(): token name ${JSON.stringify(tokenName)} has leading or trailing whitespace`,
+    );
   }
 
   // `ref('{primary}')` would emit the literal `{{primary}}`.

@@ -628,3 +628,52 @@ describe('builders', () => {
     });
   });
 });
+
+describe('survey-4 builder input checks', () => {
+  test('scale() rejects a non-finite number in an array, naming the index', () => {
+    expect(() => scale('spacing', [NaN, 1])).toThrow(
+      'scale(): values[0] must be a finite number, got NaN',
+    );
+    expect(() => scale('spacing', [1, Infinity])).toThrow(
+      'scale(): values[1] must be a finite number, got Infinity',
+    );
+    expect(scale('spacing', [0, -1.5]).map(t => t.value)).toEqual([0, -1.5]);
+  });
+
+  test('composite() names the token whose entry is null or undefined', () => {
+    expect(() => composite('x', { h: null as never })).toThrow(
+      'composite(): token "h" has no value (got null)',
+    );
+    expect(() => composite('x', { h: undefined as never })).toThrow(
+      'composite(): token "h" has no value (got undefined)',
+    );
+  });
+
+  test('composite() rejects an unknown key beside `value`', () => {
+    const value = { width: '1px', style: 'solid', color: 'red' };
+
+    expect(() => composite('border', { h: { value, other: 2 } as never })).toThrow(
+      'composite(): token "h" has an unknown key "other" beside `value`',
+    );
+    expect(
+      composite('border', { h: { value, usage: 'u', modes: { dark: value } } })[0],
+    ).toMatchObject({ value, usage: 'u', modes: { dark: value } });
+  });
+
+  test('ref() rejects a name with surrounding whitespace', () => {
+    expect(() => ref(' a ')).toThrow('ref(): token name " a " has leading or trailing whitespace');
+    expect(() => ref('a\n')).toThrow('leading or trailing whitespace');
+    expect(ref('color.primary').value).toBe('{color.primary}');
+  });
+
+  test('onColor() composites a translucent color over white before choosing', () => {
+    const dark = new Color(40, 50, 56);
+
+    expect(String(onColor('rgb(0 0 0 / 0.05)'))).toBe(String(dark));
+    expect(String(onColor('transparent'))).toBe(String(dark));
+    expect(String(onColors('color', { faint: 'rgb(0 0 0 / 0.05)' })[0]!.value)).toBe(String(dark));
+    // Mostly opaque black is still a dark background.
+    expect(String(onColor('rgb(0 0 0 / 0.9)'))).toBe('rgb(255 255 255)');
+    expect(String(onColor('#000'))).toBe('rgb(255 255 255)');
+  });
+});

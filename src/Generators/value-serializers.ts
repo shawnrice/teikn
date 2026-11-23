@@ -58,6 +58,13 @@ export const cssValue = (value: unknown): string => {
     return [obj.width, obj.style, obj.color].filter(v => v != null && v !== '').join(' ');
   }
 
+  // A shadow's boolean `inset` is the keyword or nothing, placed as BoxShadow does.
+  if (typeof obj.inset === 'boolean') {
+    const { inset, ...rest } = obj;
+
+    return [...(inset ? ['inset'] : []), ...Object.values(rest)].join(' ');
+  }
+
   // Unknown composite shape: space-join the values. This matches CSS
   // shorthand order for typography (`font:` shorthand) when field order
   // is roughly family, size, weight, line-height — fragile but usable
