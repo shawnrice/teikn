@@ -139,6 +139,21 @@ const hoistGroupTypes = (obj: Node): boolean => {
   return allTyped;
 };
 
+// JSON has no NaN or Infinity; `JSON.stringify` would write them as `null`.
+const hasNonFinite = (value: unknown): boolean => {
+  if (typeof value === 'number') {
+    return !Number.isFinite(value);
+  }
+
+  return isObject(value) || Array.isArray(value) ? Object.values(value).some(hasNonFinite) : false;
+};
+
+const nonFiniteError = (token: Token, where: string): Error =>
+  new Error(
+    `DTCG serialization: token "${tokenKey(token)}"${where} has a NaN or infinite number in its ` +
+      `value, which JSON cannot hold; give it a finite number.`,
+  );
+
 const tokenToDtcg = (
   token: TokenWithExtensions,
   ownName: Pick<Token, 'name' | 'group'> | undefined,
@@ -158,6 +173,10 @@ const tokenToDtcg = (
     refMap,
   );
 
+  if (hasNonFinite(value)) {
+    throw nonFiniteError(token, '');
+  }
+
   // `$type` is only ever a real DTCG type; a teikn-only type name is omitted
   // (never invented) and recorded under `$extensions` so it round-trips.
   const result: DtcgToken = { $value: relink(value) as any, ...(type ? { $type: type } : {}) };
@@ -176,6 +195,12 @@ const tokenToDtcg = (
       : undefined;
   const previous = token.extensions?.[teiknExtension];
   const modes = Object.entries(token.modes ?? {});
+  const badMode = modes.find(([, val]) => hasNonFinite(teiknToDtcg(val, token.type, refMap).value));
+
+  if (badMode) {
+    throw nonFiniteError(token, ` (mode "${badMode[0]}")`);
+  }
+
   // ponytail: one record per token, so all its modes are read back plain too;
   // a per-mode record if a token ever mixes plain and first-class composites.
   const plain = [token.value, ...modes.map(([, val]) => val)].some(val =>
@@ -309,6 +334,20 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
         `DTCG serialization: token "${tokenKey(token)}" has the path segment "${reserved}". A ` +
           `DTCG token or group name must not start with "$" (reserved for \`$value\`, \`$type\` ` +
           `and the like); rename the token or its group.`,
+      );
+    }
+
+    // A flat key is the whole dotted name, and a parsed token keeps the key
+    // its document had, so only a segment split from a name is held to the dot.
+    const split = hierarchical && sourcePath(token) === undefined;
+    const forbidden = split ? ['{', '}', '.'] : ['{', '}'];
+    const char = forbidden.find(c => path.some(segment => segment.includes(c)));
+
+    if (char !== undefined) {
+      throw new Error(
+        `DTCG serialization: token "${tokenKey(token)}" has the path segment ` +
+          `"${path.find(segment => segment.includes(char))}". A DTCG token or group name must ` +
+          `not contain "${char}" (alias syntax is \`{group.token}\`); rename the token or its group.`,
       );
     }
 

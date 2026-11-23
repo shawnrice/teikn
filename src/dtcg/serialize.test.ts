@@ -369,4 +369,37 @@ describe('serializeDtcg', () => {
       .filter(([key, field]) => (typed as Record<string, unknown>)[key] === field)
       .forEach(([key]) => expect(doc.a.$value[key]).toEqual(withType.a.$value[key]));
   });
+
+  test.each([
+    ['{', 'a{b', '.'],
+    ['}', 'a}b', '.'],
+    ['.', 'a.b', '-'],
+    ['.', 'a.b', '/'],
+  ])('a name holding "%s" is refused, naming the token', (char, name, separator) => {
+    const tokens: Token[] = [{ name, group: 'color', value: 1, type: 'number' }];
+
+    expect(() => serializeDtcg(tokens, { separator })).toThrow(
+      `token "color.${name}" has the path segment`,
+    );
+    expect(() => serializeDtcg(tokens, { separator })).toThrow(`must not contain "${char}"`);
+  });
+
+  test('a dot in a flat key is still written', () => {
+    const tokens: Token[] = [{ name: 'a.b', group: 'color', value: 1, type: 'number' }];
+
+    expect(serializeDtcg(tokens, { hierarchical: false })).toHaveProperty(['color.a.b']);
+  });
+
+  test.each([
+    ['number', NaN],
+    ['number', Infinity],
+    ['font-weight', -Infinity],
+    ['custom', { x: [NaN] }],
+  ])('a %s of %p is refused, naming the token', (type, value) => {
+    const bad = { name: 'bad', group: 'g', type, value } as Token;
+    const mode = { name: 'm', group: 'g', type, value: 1, modes: { dark: value } } as Token;
+
+    expect(() => serializeDtcg([bad])).toThrow(/token "g\.bad" .* JSON cannot hold/);
+    expect(() => serializeDtcg([mode])).toThrow(/token "g\.m" \(mode "dark"\) .* JSON cannot hold/);
+  });
 });
