@@ -386,20 +386,26 @@ export class Teikn {
 
   #audit(resolved: Token[]): AuditIssue[] {
     const sorted = sortPlugins(this.plugins);
+    // Earlier plugins see the prefixed name, as they do in generation.
+    const named = prefixTokenNames(resolved);
     // Values as the plugins ordered before `plugin` leave them; names are kept.
+    // An audit is not for one output, so only an earlier plugin that runs for
+    // every output is replayed.
     const valuesBefore = (plugin: Plugin): Token[] => {
-      const earlier = sorted.slice(0, sorted.indexOf(plugin));
+      const earlier = sorted
+        .slice(0, sorted.indexOf(plugin))
+        .filter(({ outputType }) => outputType instanceof RegExp && outputType.source === '.*');
 
       const through = (token: Token): Token['value'] =>
         earlier
           .filter(({ tokenType }) => matches(tokenType, token.type))
           .reduce((acc, prior) => applyPlugin(prior, acc), token).value;
 
-      return resolved.map(token => {
-        const { modes, ...rest } = token;
+      return resolved.map((token, index) => {
+        const { modes, ...rest } = named[index]!;
 
         if (!modes) {
-          return { ...token, value: through(token) };
+          return { ...token, value: through(rest) };
         }
 
         const entries = Object.entries(modes).map(

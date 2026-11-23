@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { group, ref, theme, tokens } from './builders.js';
 import { Generator } from './Generators/Generator.js';
-import { Json } from './Generators/index.js';
+import { CssVars, Json } from './Generators/index.js';
 import type { AuditIssue } from './Plugins/index.js';
 import {
   AlphaMultiplyPlugin,
@@ -656,6 +656,40 @@ describe('audits that judge the emitted value see earlier transforms', () => {
     }).audit([{ ...fade, name: 'fadeOut' }]);
 
     expect(issues.map(({ token }) => token)).toEqual(['fadeOut']);
+  });
+
+  test('an earlier plugin that runs for some outputs only is not replayed', () => {
+    class ScssOnly extends Plugin {
+      tokenType = 'color';
+      outputType = /scss/;
+
+      // oxlint-disable-next-line class-methods-use-this
+      override transform(token: Token): Token {
+        return { ...token, value: '#000000' };
+      }
+    }
+
+    // CSS still gets the translucent color, so the alpha loss is real.
+    expect(audit([new ScssOnly(), hex()])).toEqual([
+      expect.stringContaining('discards the alpha channel'),
+    ]);
+  });
+
+  test('an earlier plugin is replayed on the prefixed name generation gives it', () => {
+    class FlattenByName extends Plugin {
+      tokenType = 'color';
+      outputType = /.*/;
+
+      // oxlint-disable-next-line class-methods-use-this
+      override transform(token: Token): Token {
+        return token.name === 'color-fade' ? { ...token, value: '#800000' } : token;
+      }
+    }
+
+    const teikn = new Teikn({ generators: [new CssVars()], plugins: [new FlattenByName(), hex()] });
+
+    expect([...teikn.generateToStrings([fade]).values()][0]).toContain('--color-fade: #800000;');
+    expect(teikn.audit([fade])).toEqual([]);
   });
 });
 
