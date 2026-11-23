@@ -1,5 +1,8 @@
 import type { Token } from '../Token.js';
+import { Border } from '../TokenTypes/Border.js';
+import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
+import { Typography } from '../TokenTypes/Typography.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { Plugin } from './Plugin.js';
 
@@ -12,7 +15,40 @@ const convertValue = (value: unknown, base: number, targetUnit: string): unknown
     return value.unit === 'px' ? new Dimension(value.value / base, targetUnit as 'rem') : value;
   }
 
-  // Preserve other first-class values (Color, CubicBezier, BoxShadow, etc.)
+  // The lengths inside a first-class composite. One with nothing in px is
+  // returned as it is.
+  if (value instanceof Typography) {
+    const fontSize = convertValue(value.fontSize, base, targetUnit) as Dimension | string;
+    const letterSpacing = convertValue(value.letterSpacing, base, targetUnit) as typeof fontSize;
+
+    return fontSize === value.fontSize && letterSpacing === value.letterSpacing
+      ? value
+      : value.with({ fontSize, ...(letterSpacing === null ? {} : { letterSpacing }) });
+  }
+
+  if (value instanceof Border) {
+    const width = convertValue(value.width, base, targetUnit) as Dimension | string;
+
+    return width === value.width ? value : value.with({ width });
+  }
+
+  if (value instanceof BoxShadow) {
+    return value.unit === 'px'
+      ? value.with({
+          offsetX: value.offsetX / base,
+          offsetY: value.offsetY / base,
+          blur: value.blur / base,
+          spread: value.spread / base,
+          unit: targetUnit,
+        })
+      : value;
+  }
+
+  if (value instanceof BoxShadowList) {
+    return value.map(layer => convertValue(layer, base, targetUnit) as BoxShadow);
+  }
+
+  // Preserve other first-class values (Color, CubicBezier, etc.)
   if (isFirstClassValue(value)) {
     return value;
   }
