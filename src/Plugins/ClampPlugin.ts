@@ -10,15 +10,18 @@ type ClampPair = { min: string; max: string; output: string };
 export type ClampPluginOptions = {
   viewportMin?: number;
   viewportMax?: number;
+  /** Root font size in px that `rem` is measured against. Default: 16 */
+  base?: number;
   pairs?: ClampPair[];
 };
 
 const DEFAULT_VIEWPORT_MIN = 320;
 const DEFAULT_VIEWPORT_MAX = 1280;
+const DEFAULT_BASE = 16;
 
 const round = (n: number, decimals = 4): number => Math.round(n * 10 ** decimals) / 10 ** decimals;
 
-const toRem = (value: number, unit: string, remBase = 16): number => {
+const toRem = (value: number, unit: string, remBase: number): number => {
   if (unit === 'rem') {
     return value;
   }
@@ -58,13 +61,14 @@ const buildClampValue = (
   maxVal: number,
   viewportMin: number,
   viewportMax: number,
+  remBase: number,
 ): string => {
   const minRem = round(minVal);
   const maxRem = round(maxVal);
 
   // Convert viewport breakpoints to rem
-  const vMin = viewportMin / 16;
-  const vMax = viewportMax / 16;
+  const vMin = viewportMin / remBase;
+  const vMax = viewportMax / remBase;
 
   // slope = (maxVal - minVal) / (vMax - vMin)
   // intercept = minVal - slope * vMin
@@ -88,7 +92,11 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
   constructor(options: ClampPluginOptions = {}) {
     super(options);
 
-    const { viewportMin = DEFAULT_VIEWPORT_MIN, viewportMax = DEFAULT_VIEWPORT_MAX } = options;
+    const {
+      viewportMin = DEFAULT_VIEWPORT_MIN,
+      viewportMax = DEFAULT_VIEWPORT_MAX,
+      base = DEFAULT_BASE,
+    } = options;
 
     if (!Number.isFinite(viewportMin) || !Number.isFinite(viewportMax)) {
       throw new Error(
@@ -101,12 +109,17 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
         `ClampPlugin: viewportMin (${viewportMin}) must be less than viewportMax (${viewportMax})`,
       );
     }
+
+    if (!(Number.isFinite(base) && base > 0)) {
+      throw new Error(`ClampPlugin: base must be a positive, finite number, got ${base}`);
+    }
   }
 
   expand(tokens: Token[]): Token[] {
     const pairs = this.options.pairs ?? [];
     const viewportMin = this.options.viewportMin ?? DEFAULT_VIEWPORT_MIN;
     const viewportMax = this.options.viewportMax ?? DEFAULT_VIEWPORT_MAX;
+    const base = this.options.base ?? DEFAULT_BASE;
 
     if (pairs.length === 0) {
       return tokens;
@@ -157,7 +170,7 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
         );
       }
 
-      return { token, rem: toRem(extracted.value, extracted.unit) };
+      return { token, rem: toRem(extracted.value, extracted.unit, base) };
     };
 
     const generated = pairs.map((pair): Token => {
@@ -174,7 +187,7 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
       return {
         name: pair.output,
         type: min.token.type,
-        value: buildClampValue(min.rem, max.rem, viewportMin, viewportMax),
+        value: buildClampValue(min.rem, max.rem, viewportMin, viewportMax, base),
       };
     });
 

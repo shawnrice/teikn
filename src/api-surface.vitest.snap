@@ -527,6 +527,8 @@ type ClampPair = {
 export type ClampPluginOptions = {
     viewportMin?: number;
     viewportMax?: number;
+    /** Root font size in px that \`rem\` is measured against. Default: 16 */
+    base?: number;
     pairs?: ClampPair[];
 };
 export declare class ClampPlugin extends Plugin<ClampPluginOptions> {

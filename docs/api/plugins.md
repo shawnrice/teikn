@@ -79,13 +79,16 @@ allTokens = cbSim.expand(allTokens);
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **PalettePlugin**        | Generates shade scales (50–950) from base color tokens. In a lightness space (`oklch`/`lch`/`hsl`) it holds hue+chroma and interpolates lightness; otherwise it tints/shades in RGB. Options: `space` (default `'auto'` — the base's authored space), `steps`, `lightEnd`, `darkEnd` |
 | **ReducedMotionPlugin**  | Generates `prefers-reduced-motion` companion tokens: zeroed durations, linear easing. Options: `prefix`                                                                                                                                                                              |
-| **ClampPlugin**          | Generates CSS `clamp()` fluid values from min/max token pairs. Options: `viewportMin`, `viewportMax` (must be greater than `viewportMin`), `pairs`                                                                                                                                   |
+| **ClampPlugin**          | Generates CSS `clamp()` fluid values from min/max token pairs. Options: `viewportMin`, `viewportMax` (must be greater than `viewportMin`), `base` (root font size in px, default `16`), `pairs`                                                                                      |
 | **ColorBlindnessPlugin** | Generates companion tokens simulating color vision deficiencies (protanopia, deuteranopia, tritanopia)                                                                                                                                                                               |
 
 `ClampPlugin` throws when a pair's `min` or `max` matches no token, matches more than one (a bare
 name shared by two groups — qualify it), is not a length, or uses a unit that cannot be converted to
 rem (`em`, `%`, viewport units). A `min`/`max` token that references another token is followed to
 its value.
+
+`ClampPlugin` writes `rem`, converting px at `base` (default `16`). It does not read
+`RemUnitPlugin`'s setting: with `new RemUnitPlugin({ base: 10 })`, pass `base: 10` here too.
 
 ## Audit Plugins (Accessibility)
 
