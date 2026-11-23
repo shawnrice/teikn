@@ -30,7 +30,14 @@ const block = ({ file, marker }: { file: string; marker: string }) => {
 // The page's own `teikn` imports are replaced by one import of `names` from the source tree.
 const runExample = ({ names, parts }: { names: string[]; parts: string[] }) => {
   const dir = fs.mkdtempSync(path.join(tmpDir, 'run-'));
-  const body = parts.join('\n').replace(/^import .* from 'teikn';\n/gm, '');
+  // `[^;]` lets an import that spans lines go too.
+  const body = parts.join('\n').replace(/^import [^;]* from 'teikn';\n/gm, '');
+
+  // A `teikn` import left in would run the sample against whatever package
+  // the runtime resolves that name to, not this source tree.
+  if (/from 'teikn/.test(body)) {
+    throw new Error(`runExample: a 'teikn' import was left in the example:\n${body}`);
+  }
 
   fs.writeFileSync(
     path.join(dir, 'example.ts'),
