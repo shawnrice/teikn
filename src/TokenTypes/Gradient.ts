@@ -310,9 +310,14 @@ export class LinearGradient implements RefFields {
     return this.#stops;
   }
 
-  /** Rotates by `degrees`. The result is a plain angle, so a corner keyword is dropped. */
+  /**
+   * Rotates by `degrees`. The result is a plain angle, so a corner keyword is
+   * dropped — unless the rotation is a whole turn, which changes nothing.
+   */
   rotate(degrees: number): LinearGradient {
-    return new LinearGradient(this.#angle + degrees, [...this.#stops]);
+    return normalizeAngle(degrees) === 0
+      ? this
+      : new LinearGradient(this.#angle + degrees, [...this.#stops]);
   }
 
   /**

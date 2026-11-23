@@ -266,4 +266,21 @@ describe('PerceptualDistancePlugin sets', () => {
     expect(report('rgb(255 0 0 / 0.99)', '#ff0000')[0]!.message).toMatch(/ΔE = 0\.\d+ /);
     expect(report('rgb(0 0 0 / 0)', 'rgb(255 255 255 / 0)')[0]!.message).toContain('ΔE = 0 ');
   });
+
+  test('translucent wide-gamut colors are not clamped to sRGB before measuring', () => {
+    const deltaE = (a: string, b: string): number =>
+      Number(
+        new PerceptualDistancePlugin({ report: true })
+          .audit([makeToken('a', a), makeToken('b', b)])[0]!
+          .message.match(/ΔE = ([\d.]+)/)![1],
+      );
+    const opaque = deltaE('oklch(0.7 0.35 150)', 'oklch(0.7 0.3 150)');
+
+    expect(opaque).toBeGreaterThan(3);
+    expect(deltaE('oklch(0.7 0.35 150 / 0.999)', 'oklch(0.7 0.3 150 / 0.999)')).toBeCloseTo(
+      opaque,
+      1,
+    );
+    expect(deltaE('oklch(0.7 0.35 150 / 0.5)', 'oklch(0.7 0.3 150 / 0.5)')).toBeGreaterThan(1);
+  });
 });

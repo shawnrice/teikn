@@ -11,7 +11,6 @@ import {
   AlphaMultiplyPlugin,
   ClampPlugin,
   ColorBlindnessPlugin,
-  ColorTransformPlugin,
   ContrastValidatorPlugin,
   NameConventionPlugin,
   PalettePlugin,
@@ -634,25 +633,40 @@ describe('Teikn#validate with themes', () => {
 });
 
 describe('audits that judge the emitted value see earlier transforms', () => {
+  // Reports every color that is still translucent when this plugin runs.
+  class TranslucentAudit extends Plugin {
+    tokenType = 'color';
+    outputType = /.*/;
+    override readonly runAfter: string[] = ['AlphaMultiplyPlugin'];
+    override readonly auditsTransformedValues = true;
+
+    // oxlint-disable-next-line class-methods-use-this
+    override audit(input: Token[]): AuditIssue[] {
+      return input
+        .filter(t => /\/ 0\.\d+\)$/.test(String(t.value)))
+        .map(t => ({ severity: 'warning', token: t.name, message: 'still translucent' }));
+    }
+  }
+
   const fade: Token = { name: 'fade', type: 'color', value: 'rgb(255 0 0 / 0.5)' };
-  const hex = () => new ColorTransformPlugin({ type: 'hex' });
+  const translucent = () => new TranslucentAudit({});
   const audit = (plugins: Plugin[], input: Token[] = [fade]) =>
     new Teikn({ generators: [], plugins }).audit(input).map(({ message }) => message);
 
-  test('no alpha-loss warning once AlphaMultiplyPlugin has flattened the color', () => {
-    expect(audit([new AlphaMultiplyPlugin(), hex()])).toEqual([]);
+  test('no warning once AlphaMultiplyPlugin has flattened the color', () => {
+    expect(audit([new AlphaMultiplyPlugin(), translucent()])).toEqual([]);
   });
 
   test('the warning stays when nothing flattens the color first', () => {
-    expect(audit([hex()])).toEqual([expect.stringContaining('discards the alpha channel')]);
-    // ColorTransformPlugin runs after AlphaMultiplyPlugin however they are listed.
-    expect(audit([hex(), new AlphaMultiplyPlugin()])).toEqual([]);
+    expect(audit([translucent()])).toEqual(['still translucent']);
+    // It runs after AlphaMultiplyPlugin however they are listed.
+    expect(audit([translucent(), new AlphaMultiplyPlugin()])).toEqual([]);
   });
 
-  test('a mode that is still translucent is still reported under its token name', () => {
+  test('a color that is still translucent is reported under its token name', () => {
     const issues = new Teikn({
       generators: [],
-      plugins: [new NameConventionPlugin({ convention: 'snake_case' }), hex()],
+      plugins: [new NameConventionPlugin({ convention: 'snake_case' }), translucent()],
     }).audit([{ ...fade, name: 'fadeOut' }]);
 
     expect(issues.map(({ token }) => token)).toEqual(['fadeOut']);

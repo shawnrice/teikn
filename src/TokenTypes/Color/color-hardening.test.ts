@@ -329,6 +329,11 @@ describe('docs/api/values.md Color examples', () => {
     ["c.toString('named')", c.toString('named')],
     ["c.toString('xkcd')", c.toString('xkcd')],
     ["c.toString('native')", c.toString('native')],
+    ["c.setAlpha(0.5).toString('rgb')", c.setAlpha(0.5).toString('rgb')],
+    ["c.setAlpha(0.5).toString('oklch')", c.setAlpha(0.5).toString('oklch')],
+    ["c.setAlpha(0.5).toString('hex')", c.setAlpha(0.5).toString('hex')],
+    ["new Color('#f006').toString('hex3')", new Color('#f006').toString('hex3')],
+    ['c.setAlpha(0.5).hex', c.setAlpha(0.5).hex],
     ["new Color('oklch(0.7 0.15 200)').toString()", new Color('oklch(0.7 0.15 200)').toString()],
     ["new Color('#4682b4').toString()", new Color('#4682b4').toString()],
   ] as [string, unknown][])('%s', (code, value) => {

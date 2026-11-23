@@ -127,6 +127,20 @@ export const XYZToRGB = (xyz: XYZ): RGB => {
   return linInGamut(lin) ? linearSRGBToByte(lin) : OklabToRGB(linearSRGBToOklab(lin));
 };
 
+// The transfer curve mirrored for negative values, so an out-of-gamut color
+// keeps its place instead of being clipped.
+const mirrored =
+  (curve: (v: number) => number) =>
+  (v: number): number =>
+    Math.sign(v) * curve(Math.abs(v));
+
+/** CIE-XYZ to gamma-encoded sRGB in 0-1 units, with no gamut mapping or rounding. */
+export const XYZToExtendedSRGB = (xyz: XYZ): Vec3 =>
+  transform(xyzToSRGBMatrix, xyz).map(mirrored(applyGamma)) as unknown as Vec3;
+
+export const extendedSRGBToXYZ = (rgb: Vec3): XYZ =>
+  transform(sRGBToXYZMatrix, rgb.map(mirrored(linearize)) as unknown as Vec3);
+
 // ─── XYZ ↔ LAB ──────────────────────────────────────────────
 
 // CSS Color 4 defines lab()/lch() relative to D50; teikn's `xyz` is D65, so
