@@ -1,6 +1,6 @@
 import { splitTopLevel } from '../string-utils.js';
 import { Color } from './Color/index.js';
-import { formatNumber } from './parse-utils.js';
+import { CSS_NUMBER, formatNumber } from './parse-utils.js';
 import type { RefFields } from './ref-guard.js';
 import { assertNotRef, isRefString } from './ref-guard.js';
 
@@ -26,7 +26,8 @@ const lengthUnitSrc =
   'r?em|r?ex|r?cap|r?ch|r?ic|r?lh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc|px';
 
 // A stop position: a length/percentage, or a unitless zero.
-const positionRe = new RegExp(`^(?:${numberSrc}(?:${lengthUnitSrc}|%)|[+-]?0*\\.?0+)$`, 'i');
+// `CSS_NUMBER`, not `numberSrc`: a trailing dot (`50.%`) is not a CSS number.
+const positionRe = new RegExp(`^(?:${CSS_NUMBER}(?:${lengthUnitSrc}|%)|[+-]?0*\\.?0+)$`, 'i');
 
 // One or two lengths/percentages, or a `{ref}` that resolves to one.
 const assertPosition = (position: unknown): void => {
@@ -474,10 +475,13 @@ const assertRadial = ({ shape, size, position }: RadialPrelude): void => {
   }
 
   const at = typeof position === 'string' ? splitWords(position) : [];
+  const named = (axis: RegExp): number => at.filter(w => axis.test(w)).length;
 
   if (
     at.length < 1 ||
     at.length > 4 ||
+    named(/^(?:top|bottom)$/i) > 1 ||
+    named(/^(?:left|right)$/i) > 1 ||
     !at.every(w => positionWordRe.test(w) || positionRe.test(w) || functionRe.test(w))
   ) {
     throw new Error(`Invalid radial-gradient position: "${position}"`);

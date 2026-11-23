@@ -867,4 +867,41 @@ describe('survey-4 gradient parsing', () => {
       'linear-gradient(to right, {a}, {b} 50%)',
     );
   });
+
+  it('rejects a radial position that names one axis twice', () => {
+    for (const position of ['top top', 'top bottom', 'left right', 'left 10px left 5px']) {
+      expect(() => new RadialGradient(`radial-gradient(circle at ${position}, red, blue)`)).toThrow(
+        `Invalid radial-gradient position: "${position}"`,
+      );
+      expect(() => new RadialGradient({ position }, ['red', 'blue'])).toThrow(
+        `Invalid radial-gradient position: "${position}"`,
+      );
+    }
+
+    expect(new RadialGradient({ position: 'top left' }, ['red', 'blue']).position).toBe('top left');
+    expect(new RadialGradient({ position: 'center center' }, ['red', 'blue']).position).toBe(
+      'center center',
+    );
+    expect(new RadialGradient({ position: 'left 10px top 5px' }, ['red', 'blue']).position).toBe(
+      'left 10px top 5px',
+    );
+  });
+
+  it('rejects a stop position with a trailing dot', () => {
+    expect(() => new LinearGradient('linear-gradient(to top, red 50.%, blue)')).toThrow();
+    expect(() => new LinearGradient(0, [['red', '50.%'], 'blue'])).toThrow(
+      'Invalid gradient stop position: "50.%"',
+    );
+    expect(() => new RadialGradient({ size: '10.px' }, ['red', 'blue'])).toThrow(
+      'Invalid radial-gradient size',
+    );
+    expect(
+      String(
+        new LinearGradient(0, [
+          ['red', '50.5%'],
+          ['blue', '.5%'],
+        ]),
+      ),
+    ).toBe('linear-gradient(to top, rgb(255 0 0) 50.5%, rgb(0 0 255) .5%)');
+  });
 });
