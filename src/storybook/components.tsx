@@ -7,6 +7,8 @@
  */
 import * as React from 'react';
 
+import { splitTopLevel } from '../string-utils.js';
+
 type El = React.JSX.Element;
 type ElOrNull = React.JSX.Element | null;
 
@@ -667,6 +669,9 @@ export const TransitionDemo = ({
           background: 'var(--tkn-accent)',
           borderRadius: 8,
           transition: cssText(value),
+          // The demo animates transform and background whatever property a
+          // single transition names, with its own duration, easing and delay.
+          ...(splitTopLevel(cssText(value)).length === 1 ? { transitionProperty: 'all' } : {}),
         }}
         onMouseEnter={e => {
           (e.target as HTMLElement).style.transform = 'scale(1.15)';
@@ -772,15 +777,18 @@ export const RatioBox = ({ name, value }: { name: string; value: string }): El =
 
   return (
     <div style={{ ...card, padding: '1rem', width: 180, textAlign: 'center' }}>
-      <div
-        style={{
-          width: boxW,
-          height: Math.min(boxH, 160),
-          background: `linear-gradient(135deg, var(--tkn-accent), var(--tkn-accent-light))`,
-          borderRadius: 4,
-          margin: '0.5rem auto',
-        }}
-      />
+      {/* `auto` and other keywords have no ratio to draw. */}
+      {Number.isFinite(boxH) && (
+        <div
+          style={{
+            width: boxW,
+            height: Math.min(boxH, 160),
+            background: `linear-gradient(135deg, var(--tkn-accent), var(--tkn-accent-light))`,
+            borderRadius: 4,
+            margin: '0.5rem auto',
+          }}
+        />
+      )}
       <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{name}</div>
       <div style={mono}>{value}</div>
     </div>

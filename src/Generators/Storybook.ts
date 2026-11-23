@@ -1,13 +1,19 @@
 import { EOL } from 'node:os';
 
+import type { Plugin } from '../Plugins/index.js';
 import { camelCase } from '../string-utils.js';
 import type { PreviewKind, Token } from '../Token.js';
-import { groupTokens, isFirstClassValue, resolvePreviewKind } from '../type-classifiers.js';
+import {
+  groupTokens,
+  isFirstClassValue,
+  resolveGroupPreviewKind,
+  resolvePreviewKind,
+} from '../type-classifiers.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import { JavaScript } from './JavaScript.js';
 import { TypeScript } from './TypeScript.js';
-import { quoteString } from './value-serializers.js';
+import { flattenLinkedModes, quoteString } from './value-serializers.js';
 
 // ─── Options ─────────────────────────────────────────────────
 
@@ -169,10 +175,14 @@ const buildRenderBody = (mapping: ComponentMapping, keysVarName: string, ts = tr
 // ─── Generator ───────────────────────────────────────────────
 
 export class Storybook extends Generator<StorybookOpts> {
+  // The `nameTransformer` the author passed, if any; the default is not a choice.
+  private readonly ownNameTransformer: ((name: string) => string) | undefined;
+
   constructor(options = {}) {
     // An explicit `nameTransformer: undefined` must not replace the default.
     const { nameTransformer = defaultOptions.nameTransformer } = options as StorybookOpts;
     super(Object.assign({}, defaultOptions, options, { nameTransformer }));
+    this.ownNameTransformer = (options as StorybookOpts).nameTransformer;
   }
 
   override describe(): GeneratorInfo {
@@ -180,9 +190,7 @@ export class Storybook extends Generator<StorybookOpts> {
   }
 
   override tokenUsage(token: Token): string | null {
-    const { nameTransformer } = this.options;
-
-    return `tokens.${nameTransformer!(token.name)}`;
+    return `tokens.${this.keyTransformer()(token.name)}`;
   }
 
   override header(): string {
@@ -210,29 +218,80 @@ export class Storybook extends Generator<StorybookOpts> {
     return '';
   }
 
-  private detectImportSource(): string {
-    if (this.options.importPath) {
-      return this.options.importPath;
-    }
+  // A group's kind is read off its live values and kept as each token's
+  // `preview`: once stringified, a `LinearGradient` is only a string.
+  override prepareTokens(tokens: Token[], plugins: Plugin[]): Token[] {
+    const live = this.applyPluginPipeline(flattenLinkedModes(tokens), plugins);
+    const kinds = new Map(
+      [...groupTokens(live)].map(([type, members]) => [type, resolveGroupPreviewKind(members)]),
+    );
 
+    return live.map(t => ({ ...this.stringifyValues(t), preview: kinds.get(t.type)! }));
+  }
+
+  // The sibling whose runtime file the stories import, and that file.
+  private runtimeSibling(): { generator: TypeScript | JavaScript; file: string } | null {
     // Prefer TypeScript meta siblings over plain JavaScript siblings: the
     // meta owns more of the consumer surface (.mjs + .d.mts pair) and a user
     // who constructed both almost certainly intends the meta to be the
     // canonical import target.
     const meta = this.siblings.find((g): g is TypeScript => g instanceof TypeScript);
+    const runtime = meta?.filenames().find(f => /\.(mjs|cjs)$/.test(f));
 
-    if (meta) {
-      const runtime = meta.filenames().find(f => /\.(mjs|cjs)$/.test(f));
-
-      if (runtime) {
-        return `./${runtime}`;
-      }
+    if (meta && runtime) {
+      return { generator: meta, file: runtime };
     }
 
     const js = this.siblings.find((g): g is JavaScript => g instanceof JavaScript);
 
-    if (js) {
-      return `./${js.file}`;
+    return js ? { generator: js, file: js.file } : null;
+  }
+
+  // The stories index `tokens` by the keys of the module they import, so those
+  // keys are the sibling runtime generator's to name. With an `importPath` the
+  // author points at a module of their own and names its keys here.
+  private keyTransformer(tokens: Token[] = []): (name: string) => string {
+    this.assertKeysAgree(tokens);
+
+    const own = this.options.nameTransformer!;
+    const sibling = this.options.importPath ? null : this.runtimeSibling();
+
+    return sibling?.generator.options.nameTransformer ?? own;
+  }
+
+  // A `nameTransformer` passed to Storybook that disagrees with the module
+  // the stories import: neither is the obvious winner, so say so.
+  private assertKeysAgree(tokens: Token[]): void {
+    const own = this.ownNameTransformer;
+    const sibling = this.options.importPath ? null : this.runtimeSibling();
+    const theirs = sibling?.generator.options.nameTransformer;
+
+    if (!own || !sibling || !theirs) {
+      return;
+    }
+
+    const clash = tokens.find(({ name }) => own(name) !== theirs(name));
+
+    if (clash) {
+      throw new Error(
+        `Storybook: the \`nameTransformer\` passed to Storybook names token "${clash.name}" ` +
+          `${JSON.stringify(own(clash.name))}, but ${sibling.file} (the module the stories ` +
+          `import) exports it as ${JSON.stringify(theirs(clash.name))}. Remove Storybook's ` +
+          `\`nameTransformer\` to use the keys of ${sibling.file}, or pass the same ` +
+          `\`nameTransformer\` to both generators.`,
+      );
+    }
+  }
+
+  private detectImportSource(): string {
+    if (this.options.importPath) {
+      return this.options.importPath;
+    }
+
+    const sibling = this.runtimeSibling();
+
+    if (sibling) {
+      return `./${sibling.file}`;
     }
 
     throw new Error(
@@ -256,7 +315,8 @@ export class Storybook extends Generator<StorybookOpts> {
   }
 
   combinator(tokens: Token[]): string {
-    const { nameTransformer, storyTitle, darkMode } = this.options;
+    const { storyTitle, darkMode } = this.options;
+    const nameTransformer = this.keyTransformer(tokens);
     const ts = this.isTypeScript();
     const groups = groupTokens(tokens);
     const hasModes = tokens.some(t => t.modes && Object.keys(t.modes).length > 0);
@@ -283,20 +343,30 @@ export class Storybook extends Generator<StorybookOpts> {
 
     const importSource = this.detectImportSource();
     const lines: string[] = [];
+    // With no tokens there are no stories, so nothing would use these.
+    const hasStories = groups.size > 0;
 
     // Imports
     if (ts) {
-      lines.push(`import type { Meta, StoryObj } from '@storybook/react';`);
+      lines.push(
+        `import type { ${hasStories ? 'Meta, StoryObj' : 'Meta'} } from '@storybook/react';`,
+      );
     }
 
-    lines.push(`import { tokens } from ${JSON.stringify(importSource)};`);
-    lines.push(`import { ${[...componentImports].toSorted().join(', ')} } from 'teikn/storybook';`);
-    lines.push('');
+    lines.push(
+      ...(hasStories
+        ? [
+            `import { tokens } from ${JSON.stringify(importSource)};`,
+            `import { ${[...componentImports].toSorted().join(', ')} } from 'teikn/storybook';`,
+          ]
+        : []),
+      '',
+    );
 
     // Key arrays per type
     for (const [type, typeTokens] of groups) {
       const varName = toKeysVarName(type);
-      const keys = typeTokens.map(t => quoteString(nameTransformer!(t.name))).join(', ');
+      const keys = typeTokens.map(t => quoteString(nameTransformer(t.name))).join(', ');
       lines.push(`const ${varName} = [${keys}]${ts ? ' as const' : ''};`);
     }
 
@@ -311,7 +381,7 @@ export class Storybook extends Generator<StorybookOpts> {
           continue;
         }
 
-        const key = nameTransformer!(token.name);
+        const key = nameTransformer(token.name);
         // Preserve composite mode values as JSON objects; `String(val)`
         // would collapse them to "[object Object]". Scalars round-trip
         // through JSON.stringify unchanged (strings get quoted).
@@ -335,7 +405,7 @@ export class Storybook extends Generator<StorybookOpts> {
     lines.push(`}${ts ? ' satisfies Meta' : ''};`);
     lines.push(`export default meta;`);
 
-    if (ts) {
+    if (ts && hasStories) {
       lines.push(`type Story = StoryObj<typeof meta>;`);
     }
 
