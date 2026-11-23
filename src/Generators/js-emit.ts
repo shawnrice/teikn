@@ -54,3 +54,19 @@ export const jsDocLines = (text: string): string[] =>
     .replace(/\*\//g, '*\\/')
     .split(/\r?\n/)
     .map(line => `   *  ${line}`);
+
+/** Throw when `filename` already ends in an extension this family emits (`a.mjs` → `a.mjs.d.mts`). */
+export const assertBaseFilename = ({
+  generator,
+  filename,
+}: {
+  generator: string;
+  filename: string | undefined;
+}): void => {
+  if (filename !== undefined && /\.[cm]?[jt]s$/i.test(filename)) {
+    throw new Error(
+      `${generator}: filename ${JSON.stringify(filename)} already has an extension. ` +
+        `Pass the base name (e.g. "tokens"); the extension follows the \`module\` option.`,
+    );
+  }
+};

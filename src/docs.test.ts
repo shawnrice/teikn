@@ -201,6 +201,23 @@ describe('docs: generator output filenames', () => {
     }
   });
 
+  test('generators.md names exactly the generators that reject `ext`', () => {
+    const sentence = read('docs/api/generators.md').match(/^(.+) reject `ext`/m)![1]!;
+    const documented = new Set([...sentence.matchAll(/`(\w+)`/g)].map(m => m[1]!));
+
+    expect(documented.size).toBeGreaterThan(0);
+
+    for (const [name, Generator] of Object.entries(generators)) {
+      const build = () => new Generator({ ext: 'x' });
+
+      if (documented.has(name)) {
+        expect(build).toThrow('does not accept an `ext` option');
+      } else {
+        expect(build).not.toThrow();
+      }
+    }
+  });
+
   test('prose pairs each runtime extension with its own declaration extension', () => {
     const mispaired = lines.filter(line => /\.[mc]js\b/.test(line) && /\.d\.ts\b/.test(line));
 

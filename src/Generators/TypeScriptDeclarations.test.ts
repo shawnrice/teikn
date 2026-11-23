@@ -326,3 +326,30 @@ describe('nested values in a plain composite (M14)', () => {
     30_000,
   );
 });
+
+describe('option validation', () => {
+  test('rejects `ext`, which the module format decides', () => {
+    expect(() => new Generator({ ext: 'd.ts' } as never)).toThrow(
+      'TypeScriptDeclarations does not accept an `ext` option',
+    );
+  });
+
+  test('an invalid `module` is named as such', () => {
+    expect(() => new Generator({ module: 'umd' } as never)).toThrow(
+      'TypeScriptDeclarations: invalid `module` value "umd". Expected "esm" or "cjs".',
+    );
+  });
+
+  test.each(['a.d.mts', 'a.d.ts', 'a.mjs', 'a.js'])(
+    'rejects the filename %s, which already has an extension',
+    filename => {
+      expect(() => new Generator({ filename })).toThrow(
+        `TypeScriptDeclarations: filename "${filename}" already has an extension. Pass the base name`,
+      );
+    },
+  );
+
+  test('a dotted base name is still accepted', () => {
+    expect(new Generator({ filename: 'design.tokens' }).file).toBe('design.tokens.d.mts');
+  });
+});

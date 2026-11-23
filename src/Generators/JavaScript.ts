@@ -4,7 +4,13 @@ import { camelCase, deriveShortName } from '../string-utils.js';
 import type { Token } from '../Token.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
-import { jsDocLines, objectKey, propertyAccess, unusableExportName } from './js-emit.js';
+import {
+  assertBaseFilename,
+  jsDocLines,
+  objectKey,
+  propertyAccess,
+  unusableExportName,
+} from './js-emit.js';
 import { maybeQuote } from './value-serializers.js';
 
 export type JavaScriptModule = 'esm' | 'cjs';
@@ -37,6 +43,8 @@ export class JavaScript extends Generator<JavaScriptOpts> {
           `Expected "esm" or "cjs".`,
       );
     }
+
+    assertBaseFilename({ generator: 'JavaScript', filename: options.filename });
 
     super({
       module: moduleKind,

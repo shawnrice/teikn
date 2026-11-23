@@ -45,6 +45,10 @@ All generators accept:
 | `filename` | `'tokens'` | Output filename (without extension)     |
 | `groups`   | `false`    | Generate typed group accessor functions |
 
+`TypeScript` and `TypeScriptDeclarations` reject `ext`: their extensions follow `module` (`.mjs` +
+`.d.mts`, or `.cjs` + `.d.cts`). `JavaScript`, `TypeScript` and `TypeScriptDeclarations` also reject
+a `filename` that already ends in a JS or TS extension (`tokens.mjs`); pass the base name.
+
 ## Generator-Specific Options
 
 **CssVars**: `useMediaQuery?: boolean`, `modeSelectors?: Record<string, string>`

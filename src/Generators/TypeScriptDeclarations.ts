@@ -5,7 +5,7 @@ import type { Token } from '../Token.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import type { JavaScriptModule } from './JavaScript.js';
-import { jsDocLines, unusableExportName } from './js-emit.js';
+import { assertBaseFilename, jsDocLines, unusableExportName } from './js-emit.js';
 import { quoteKey, quoteString } from './value-serializers.js';
 
 /**
@@ -101,6 +101,25 @@ export type TypeScriptDeclarationsOpts = {
  */
 export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts> {
   constructor(options: Partial<TypeScriptDeclarationsOpts> = {}) {
+    const moduleKind = options.module ?? 'esm';
+
+    if (moduleKind !== 'esm' && moduleKind !== 'cjs') {
+      throw new Error(
+        `TypeScriptDeclarations: invalid \`module\` value ${JSON.stringify(moduleKind)}. ` +
+          `Expected "esm" or "cjs".`,
+      );
+    }
+
+    // The extension follows `module`; reject rather than silently ignore.
+    if (options.ext !== undefined) {
+      throw new Error(
+        'TypeScriptDeclarations does not accept an `ext` option. ' +
+          'Use `module` to choose `.d.mts` (esm) or `.d.cts` (cjs).',
+      );
+    }
+
+    assertBaseFilename({ generator: 'TypeScriptDeclarations', filename: options.filename });
+
     const ext = { cjs: 'd.cts', esm: 'd.mts' }[options.module ?? 'esm'];
     // An explicit `nameTransformer: undefined` must not replace the default.
     const { nameTransformer = defaultOptions.nameTransformer } = options;

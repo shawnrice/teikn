@@ -476,21 +476,13 @@ describe('filename extension handling', () => {
     expect([...out.keys()]).toEqual(['tokens.css']);
   });
 
-  test('JavaScript filename containing .mjs is preserved (no double)', () => {
-    const out = new JavaScript({ filename: 'tokens.mjs', dateFn: fixedDate }).generateFiles(tokens);
-    expect([...out.keys()]).toEqual(['tokens.mjs']);
-  });
-
-  test("JavaScript({module:'cjs'}) with filename 'tokens.mjs' → tokens.mjs.cjs", () => {
-    const out = new JavaScript({
-      module: 'cjs',
-      filename: 'tokens.mjs',
-      dateFn: fixedDate,
-    }).generateFiles(tokens);
-    // BUG / DESIGN QUESTION: a user-provided `.mjs` filename when
-    // module is "cjs" yields the awkward "tokens.mjs.cjs". Suggests
-    // the generator should either warn or strip a known-incorrect ext.
-    expect([...out.keys()]).toEqual(['tokens.mjs.cjs']);
+  test('JavaScript rejects a filename that already carries a module extension', () => {
+    expect(() => new JavaScript({ filename: 'tokens.mjs', dateFn: fixedDate })).toThrow(
+      'already has an extension',
+    );
+    expect(
+      () => new JavaScript({ module: 'cjs', filename: 'tokens.mjs', dateFn: fixedDate }),
+    ).toThrow('already has an extension');
   });
 });
 
