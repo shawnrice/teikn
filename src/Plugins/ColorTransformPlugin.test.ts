@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
+import { group } from '../builders.js';
+import { testOpts } from '../fixtures/testOpts.js';
 import { applyPlugin } from '../Generators/Generator.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
-import { LinearGradient } from '../TokenTypes/Gradient.js';
+import type { ColorFormat } from '../TokenTypes/Color/types.js';
+import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { ColorTransformPlugin } from './ColorTransformPlugin.js';
 
 describe('ColorTransformPlugin', () => {
@@ -179,5 +183,61 @@ describe('ColorTransformPlugin keywords', () => {
   test('a value that is not a parseable color passes through untouched', () => {
     const token: Token = { name: 'color-bad', type: 'color', value: 'not-a-color' };
     expect(applyPlugin(plugin, token).value).toBe('not-a-color');
+  });
+});
+
+const outputs = ({ tokens, type }: { tokens: Token[]; type?: ColorFormat }): string[] => {
+  const { CssVars, Scss, ScssVars, JavaScript, Json, Dtcg } = Teikn.generators;
+  const generators = [
+    new CssVars(testOpts),
+    new Scss(testOpts),
+    new ScssVars({ ...testOpts, filename: 'vars' }),
+    new JavaScript(testOpts),
+    new Json(testOpts),
+    new Dtcg(testOpts),
+  ];
+  const plugins = [new ColorTransformPlugin({ type })];
+
+  return [...new Teikn({ generators, plugins }).generateToStrings(tokens).values()];
+};
+
+describe('ColorTransformPlugin keeps a gradient as authored', () => {
+  const GRADIENTS = [
+    'linear-gradient(to top right, rgb(255 0 0), rgb(0 0 255))',
+    'linear-gradient(to right, rgb(255 0 0), rgb(0 0 255))',
+    'linear-gradient(33deg, rgb(255 0 0), rgb(0 0 255))',
+    'radial-gradient(circle closest-side at 10% 20%, rgb(255 0 0), rgb(0 0 255))',
+  ];
+  const prelude = (css: string): string => css.slice(0, css.indexOf(', '));
+
+  test.each(GRADIENTS)('%s with no type', css => {
+    const value = css.startsWith('linear') ? new LinearGradient(css) : new RadialGradient(css);
+    const result = new ColorTransformPlugin({}).transform({ name: 'g', type: 'gradient', value });
+
+    expect(String(result.value)).toBe(css);
+  });
+
+  test.each(GRADIENTS)('%s keeps its direction when colors are converted', css => {
+    const value = css.startsWith('linear') ? new LinearGradient(css) : new RadialGradient(css);
+    const plugin = new ColorTransformPlugin({ type: 'hex' });
+    const result = plugin.transform({ name: 'g', type: 'gradient', value });
+    const list = plugin.transform({
+      name: 'g',
+      type: 'gradient',
+      value: new GradientList([value]),
+    });
+
+    expect(String(result.value)).toBe(`${prelude(css)}, #ff0000, #0000ff)`);
+    expect(String(list.value)).toBe(`${prelude(css)}, #ff0000, #0000ff)`);
+  });
+
+  test('a corner keyword reaches every generator that prints the direction', () => {
+    const tokens = group('gradient', { g: new LinearGradient(GRADIENTS[0]!) });
+    const [css, scss, scssVars, js, json] = outputs({ tokens });
+
+    for (const output of [css, scss, scssVars, js, json]) {
+      expect(output).toContain('linear-gradient(to top right, ');
+      expect(output).not.toContain('45deg');
+    }
   });
 });

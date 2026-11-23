@@ -119,6 +119,14 @@ describe('LinearGradient', () => {
     expect(g.angle).toBe(90); // original unchanged
   });
 
+  it('rotate(0) is the identity, corner keyword included', () => {
+    const g = new LinearGradient('linear-gradient(to top right, red, blue)');
+
+    expect(g.rotate(0).toString()).toBe(g.toString());
+    expect(g.rotate(360).toString()).toBe(g.toString());
+    expect(g.rotate(90).toString()).toBe('linear-gradient(135deg, rgb(255 0 0), rgb(0 0 255))');
+  });
+
   it('rotate() wraps around 360', () => {
     const g = new LinearGradient(350, ['red', 'blue']);
     expect(g.rotate(20).angle).toBe(10);

@@ -68,6 +68,14 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
     return { ...stop, color: this.#reColor(stop.color) as Color };
   }
 
+  // Rebuilt from the gradient's own fields, so the direction (corner keyword,
+  // side keyword or angle) and the radial shape stay exactly as authored.
+  #reStops<G extends LinearGradient | RadialGradient>(gradient: G): G {
+    const stops = gradient.stops.map(s => this.#reStop(s));
+
+    return gradient.__teikn_fromFields__({ ...gradient.__teikn_fields__(), stops }) as G;
+  }
+
   // Return `value` with every color it contains re-based to the target format.
   // Values that carry no color are returned unchanged (referential identity),
   // so the plugin is a no-op on dimensions, durations, etc.
@@ -89,18 +97,8 @@ export class ColorTransformPlugin extends Plugin<ColorTransformPluginOptions> {
       return value.with({ color: this.#reColor(value.color) });
     }
 
-    if (value instanceof LinearGradient) {
-      return new LinearGradient(
-        value.angle,
-        value.stops.map(s => this.#reStop(s)),
-      );
-    }
-
-    if (value instanceof RadialGradient) {
-      return new RadialGradient(
-        { shape: value.shape, size: value.size, position: value.position },
-        value.stops.map(s => this.#reStop(s)),
-      );
+    if (value instanceof LinearGradient || value instanceof RadialGradient) {
+      return this.#reStops(value);
     }
 
     if (value instanceof GradientList) {

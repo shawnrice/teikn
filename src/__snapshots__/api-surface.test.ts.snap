@@ -2205,7 +2205,10 @@ export declare class LinearGradient implements RefFields {
      */
     get angle(): number;
     get stops(): readonly GradientStop[];
-    /** Rotates by \`degrees\`. The result is a plain angle, so a corner keyword is dropped. */
+    /**
+     * Rotates by \`degrees\`. The result is a plain angle, so a corner keyword is
+     * dropped — unless the rotation is a whole turn, which changes nothing.
+     */
     rotate(degrees: number): LinearGradient;
     /**
      * Mirrors the stops and keeps the direction, so the colors swap ends. Throws
