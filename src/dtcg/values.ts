@@ -937,7 +937,10 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
 
   switch (dtcgType) {
     case DtcgTypes.fontFamily:
-      return { value: dtcgFontFamily(value), type: dtcgType };
+      // A font family is names: not nothing, a function or a CSS-wide keyword.
+      return value.trim() === '' || value.includes('(') || cssWide.test(value.trim())
+        ? { value }
+        : { value: dtcgFontFamily(value), type: dtcgType };
     case DtcgTypes.fontWeight:
     case DtcgTypes.fontStyle:
     case DtcgTypes.strokeStyle:
@@ -979,6 +982,8 @@ const convertScalar = (value: string | number, dtcgType: string | undefined): Dt
     }
   }
 };
+
+const cssWide = /^(?:inherit|initial|unset|revert|revert-layer)$/i;
 
 // Fields of the DTCG composite types that hold a typed sub-value.
 const compositeFieldTypes: Record<string, Record<string, string>> = {
@@ -1041,7 +1046,17 @@ const convertComposite = (
       : [];
   let expressible = required.every(key => Object.hasOwn(value, key) && value[key] !== undefined);
 
-  const fields = Object.entries(value).map(([key, val]): [string, unknown] => {
+  // A typography's weight and line height are numbers, also when quoted.
+  const unquoted = (key: string, raw: unknown): unknown =>
+    dtcgType === DtcgTypes.typography &&
+    (key === 'fontWeight' || key === 'lineHeight') &&
+    typeof raw === 'string' &&
+    bareNumberRe.test(raw.trim())
+      ? parseFloat(raw)
+      : raw;
+
+  const fields = Object.entries(value).map(([key, raw]): [string, unknown] => {
+    const val = unquoted(key, raw);
     const fieldType = fieldTypes && Object.hasOwn(fieldTypes, key) ? fieldTypes[key] : undefined;
 
     if (Object.hasOwn(checks, key) && !isAlias(val)) {

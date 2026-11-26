@@ -2,6 +2,7 @@ import type { Token } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
+import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { Typography } from '../TokenTypes/Typography.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { Plugin } from './Plugin.js';
@@ -10,9 +11,46 @@ export type RemUnitPluginOptions = { base?: number; targetUnit?: string };
 
 const PX_RE = /^(-?\d+(?:\.\d+)?)px$/;
 
+// Six decimals: exact for the usual bases, and no float tail for the others.
+const divide = (px: number, base: number): number => parseFloat((px / base).toFixed(6));
+
+// A gradient with its px stop positions converted, or the same gradient.
+const convertGradient = <G extends LinearGradient | RadialGradient>(
+  gradient: G,
+  base: number,
+  targetUnit: string,
+): G => {
+  const fields = gradient.__teikn_fields__();
+  const stops = fields.stops as { color: unknown; position?: string }[];
+  const moved = stops.map(stop => {
+    const position = convertValue(stop.position, base, targetUnit) as string | undefined;
+
+    return position === stop.position ? stop : { ...stop, position };
+  });
+
+  return moved.every((stop, i) => stop === stops[i])
+    ? gradient
+    : (gradient.__teikn_fromFields__({
+        ...fields,
+        stops: moved.map(({ color, position }) => [color, position]),
+      }) as G);
+};
+
 const convertValue = (value: unknown, base: number, targetUnit: string): unknown => {
   if (value instanceof Dimension) {
-    return value.unit === 'px' ? new Dimension(value.value / base, targetUnit as 'rem') : value;
+    return value.unit === 'px'
+      ? new Dimension(divide(value.value, base), targetUnit as 'rem')
+      : value;
+  }
+
+  if (value instanceof LinearGradient || value instanceof RadialGradient) {
+    return convertGradient(value, base, targetUnit);
+  }
+
+  if (value instanceof GradientList) {
+    const layers = value.layers.map(layer => convertGradient(layer, base, targetUnit));
+
+    return layers.every((layer, i) => layer === value.layers[i]) ? value : new GradientList(layers);
   }
 
   // The lengths inside a first-class composite. One with nothing in px is
@@ -35,10 +73,10 @@ const convertValue = (value: unknown, base: number, targetUnit: string): unknown
   if (value instanceof BoxShadow) {
     return value.unit === 'px'
       ? value.with({
-          offsetX: value.offsetX / base,
-          offsetY: value.offsetY / base,
-          blur: value.blur / base,
-          spread: value.spread / base,
+          offsetX: divide(value.offsetX, base),
+          offsetY: divide(value.offsetY, base),
+          blur: divide(value.blur, base),
+          spread: divide(value.spread, base),
           unit: targetUnit,
         })
       : value;
@@ -57,7 +95,7 @@ const convertValue = (value: unknown, base: number, targetUnit: string): unknown
     const match = value.match(PX_RE);
 
     if (match) {
-      return `${parseFloat(match[1]!) / base}${targetUnit}`;
+      return `${divide(parseFloat(match[1]!), base)}${targetUnit}`;
     }
 
     return value;

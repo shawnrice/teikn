@@ -183,6 +183,15 @@ const assertValid = (value: number, unit: string): void => {
 
 export type DimensionInput = { value: number; unit: DimensionUnit };
 
+const assertDimension = (value: unknown, method: string): void => {
+  if (!(value instanceof Dimension)) {
+    throw new TypeError(
+      `Dimension.${method}() takes a Dimension, got ${JSON.stringify(value)}. ` +
+        `Wrap it: new Dimension(${JSON.stringify(value)}).`,
+    );
+  }
+};
+
 export class Dimension {
   /** @internal brand — do not use directly; see `isFirstClassValue()` */
   readonly __teikn_fcv__: true = true;
@@ -294,6 +303,8 @@ export class Dimension {
   }
 
   add(other: Dimension): Dimension {
+    assertDimension(other, 'add');
+
     if (this.#unit !== other.#unit) {
       throw new Error(`Cannot add ${this.#unit} and ${other.#unit} — convert first`);
     }
@@ -302,6 +313,8 @@ export class Dimension {
   }
 
   subtract(other: Dimension): Dimension {
+    assertDimension(other, 'subtract');
+
     if (this.#unit !== other.#unit) {
       throw new Error(`Cannot subtract ${this.#unit} and ${other.#unit} — convert first`);
     }

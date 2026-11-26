@@ -165,8 +165,14 @@ export class ScssVars extends Scss {
       const hint =
         existing.variable === variable ? '' : ' (Sass reads `_` and `-` as the same character)';
 
+      // A mode variable is the token's name, the separator and the mode.
+      const viaMode = [source, existing.source].some(text => text.startsWith('mode '));
+      const way = viaMode
+        ? 'Rename one of them, or set the `separator` option so a mode cannot spell a token name.'
+        : 'Rename one of them.';
+
       throw new Error(
-        `ScssVars: ${source} and ${existing.source} both emit $${key}${hint}. Rename one of them.`,
+        `ScssVars: ${source} and ${existing.source} both emit $${key}${hint}. ${way}`,
       );
     }
 

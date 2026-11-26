@@ -4,7 +4,7 @@ import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
-import { isFontWeightString } from './TokenTypes/font-weight.js';
+import { inWeightRange, isFontWeightString } from './TokenTypes/font-weight.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -32,13 +32,9 @@ const isRef = (value: unknown): value is string =>
 const COLOR_TYPES = new Set(['color']);
 const COMPOSITE_TYPES = new Set(['typography', 'border', 'shadow', 'transition', 'gradient']);
 
-const TYPOGRAPHY_FIELDS = new Set([
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'lineHeight',
-  'letterSpacing',
-]);
+// What a typography cannot do without; weight, line height and letter spacing
+// are optional, as they are in `Typography` and in the `font` shorthand.
+const TYPOGRAPHY_FIELDS = new Set(['fontFamily', 'fontSize']);
 const BORDER_FIELDS = new Set(['width', 'style', 'color']);
 const SHADOW_FIELDS = new Set(['color', 'offsetX', 'offsetY', 'blur', 'spread']);
 const TRANSITION_FIELDS = new Set(['duration', 'timingFunction']);
@@ -119,17 +115,29 @@ const validateValue = (
     issue('warning', token.name, `${label}Color value "${value}" could not be parsed`);
   }
 
-  if (
-    kindOf(token) === 'fontWeight' &&
-    typeof value === 'string' &&
-    !isRef(value) &&
-    !isFontWeightString(value)
-  ) {
+  // A weight is the token's value, or the `fontWeight` of a plain typography.
+  const ownWeight = kindOf(token) === 'fontWeight' ? value : undefined;
+  const weight =
+    kindOf(token) === 'typography' && isComposite(value)
+      ? (value as Record<string, unknown>).fontWeight
+      : ownWeight;
+  const badWeight =
+    typeof weight === 'number'
+      ? !inWeightRange(weight)
+      : typeof weight === 'string' && !isRef(weight) && !isFontWeightString(weight);
+
+  if (badWeight) {
     issue(
       'warning',
       token.name,
-      `${label}Font weight "${value}" is not a number or a keyword CSS or DTCG knows; it is emitted as written`,
+      typeof weight === 'number'
+        ? `${label}Font weight ${weight} is outside 1 to 1000; it is emitted as written`
+        : `${label}Font weight "${weight}" is not a number or a keyword CSS or DTCG knows; it is emitted as written`,
     );
+  }
+
+  if (Array.isArray(value) && value.length === 0 && kindOf(token) === 'fontFamily') {
+    issue('warning', token.name, `${label}Empty font stack`);
   }
 
   const stack =

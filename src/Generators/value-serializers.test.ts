@@ -75,7 +75,7 @@ describe('quoteKey', () => {
 
 describe('cssValue number formatting', () => {
   test('never emits scientific notation', () => {
-    expect(cssValue(0.0000001)).toBe('0');
+    expect(cssValue(0.0000001)).toBe('0.0000001');
     expect(cssValue(1e21)).toBe('1000000000000000000000');
     expect(cssValue(0.0012)).toBe('0.0012');
   });

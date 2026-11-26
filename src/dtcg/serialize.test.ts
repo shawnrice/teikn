@@ -346,7 +346,6 @@ describe('serializeDtcg', () => {
 
   test.each([
     ['typography', { ...typography, lineHeight: '24px' }],
-    ['typography', { ...typography, fontWeight: '700' }],
     ['typography', { ...typography, fontSize: undefined }],
     ['shadow', { x: 0, y: 1, blur: '2px', color: 'red' }],
     ['border', { width: '1px', color: 'red' }],

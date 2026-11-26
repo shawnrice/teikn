@@ -314,6 +314,8 @@ const unspelled = (
   return group === undefined ? { name: token.name } : { group, name: token.name };
 };
 
+const label = (token: Token): string => `"${tokenKey(token)}" (type ${token.type})`;
+
 export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): DtcgDocument => {
   const separator = options?.separator ?? '.';
   const hierarchical = options?.hierarchical ?? true;
@@ -394,8 +396,21 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
 
   const doc = emptyNode();
 
+  const placed = new Map<string, string>();
+
   for (const token of tokens) {
     const path = pathOf(token);
+    const at = path.join('.');
+    const other = placed.get(at);
+
+    if (other !== undefined) {
+      throw new Error(
+        `DTCG serialization: tokens ${other} and ${label(token)} share the path "${at}". ` +
+          `Each DTCG token needs a unique path; rename one of them.`,
+      );
+    }
+
+    placed.set(at, label(token));
     setNestedValue(
       doc,
       path,

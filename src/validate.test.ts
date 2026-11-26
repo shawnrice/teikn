@@ -149,11 +149,18 @@ describe('validate', () => {
 
   test('validates composite token shapes', () => {
     const tokens: Token[] = [
-      { name: 'heading', type: 'typography', value: { fontFamily: 'Rubik', fontSize: '2rem' } },
+      { name: 'heading', type: 'typography', value: { fontFamily: 'Rubik' } },
+      { name: 'body', type: 'typography', value: { fontFamily: 'Rubik', fontSize: '2rem' } },
     ];
 
     const result = validate(tokens);
-    expect(result.issues.some(i => i.message.includes('missing fields'))).toBe(true);
+    expect(result.issues.filter(i => i.message.includes('missing fields'))).toEqual([
+      {
+        severity: 'warning',
+        token: 'heading',
+        message: 'Typography composite is missing fields: fontSize',
+      },
+    ]);
   });
 
   test('accepts valid composite tokens', () => {

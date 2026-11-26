@@ -63,7 +63,8 @@ const valueToString = (value: TokenValue | CompositeValue): string => {
     return compositeCss(value);
   }
 
-  return String(value);
+  // A number as CSS prints it, without float noise.
+  return typeof value === 'number' ? compositeCss(value) : String(value);
 };
 
 const isGradient = (value: unknown): boolean =>

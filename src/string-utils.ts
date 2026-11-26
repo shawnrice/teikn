@@ -109,6 +109,21 @@ export const deriveShortName = (tokenName: string, type: string): string => {
     return tokenName.slice(hyphenPrefix.length);
   }
 
+  // snake_case and SCREAMING_SNAKE prefixes ("color_primary", "COLOR_PRIMARY")
+  const snakePrefix = `${kebabCase(type).replaceAll('-', '_')}_`;
+  const snake = [snakePrefix, snakePrefix.toUpperCase()].find(p => tokenName.startsWith(p));
+
+  if (snake !== undefined && tokenName.length > snake.length) {
+    return tokenName.slice(snake.length);
+  }
+
+  // PascalCase prefix ("ColorPrimary"): the rest is already a Pascal name.
+  const pascal = camelCase(type).replace(/^./, first => first.toUpperCase());
+
+  if (tokenName.startsWith(pascal) && /^[A-Z]/.test(tokenName.slice(pascal.length))) {
+    return tokenName.slice(pascal.length);
+  }
+
   // camelCase prefix (e.g., "colorPrimary" with type "color")
   const prefix = camelCase(type);
   const next = tokenName[prefix.length];

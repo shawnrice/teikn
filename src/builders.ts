@@ -195,13 +195,9 @@ export const group = <E extends Record<string, TokenInput>>(
   );
 
   for (const token of result) {
-    if (arrayKeys.has(token.name)) {
-      throw new Error(
-        `group(): token name "${token.name}" conflicts with Array.prototype.${token.name}. Rename the token to avoid shadowing built-in array behavior.`,
-      );
-    }
-
-    if (isArrayIndex(token.name)) {
+    // A name an array already has (`flat`, `fill`, `length`) is a token like
+    // any other; it only gets no by-name shortcut, which would shadow the array's.
+    if (arrayKeys.has(token.name) || isArrayIndex(token.name)) {
       continue;
     }
 
@@ -369,8 +365,14 @@ export const onColor = (
   const given = color instanceof Color ? color : new Color(color);
   // A translucent background is judged as it renders over white.
   const c = given.alpha < 1 ? flatten(given, new Color(255, 255, 255)) : given;
-  const d = dark instanceof Color ? dark : new Color(dark);
-  const l = light instanceof Color ? light : new Color(light);
+  // A translucent candidate is judged as it renders over the background.
+  const over = (candidate: Color | string): Color => {
+    const text = candidate instanceof Color ? candidate : new Color(candidate);
+
+    return text.alpha < 1 ? flatten(text, c) : text;
+  };
+  const d = over(dark);
+  const l = over(light);
 
   // WCAG contrast ratio: (L1 + 0.05) / (L2 + 0.05) where L1 > L2
   const cLum = c.luminance();
@@ -382,7 +384,9 @@ export const onColor = (
   const contrastWithLight =
     cLum > lLum ? (cLum + 0.05) / (lLum + 0.05) : (lLum + 0.05) / (cLum + 0.05);
 
-  return contrastWithDark > contrastWithLight ? d : l;
+  const chosen = contrastWithDark > contrastWithLight ? dark : light;
+
+  return chosen instanceof Color ? chosen : new Color(chosen);
 };
 
 /**

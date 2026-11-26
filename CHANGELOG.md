@@ -97,8 +97,9 @@
   `nameTransformer` disagrees.
 - **Type names classify by their singular, kebab-cased form** (`colors`, `Font Size`, `radii`), and
   a first-class value under an unrecognized type is previewed by its class.
-- **The CLI rejects flags and arguments it would ignore**, including any flag on `validate` or
-  `list`, and `--outDir`/`--generators`/`--plugins` beside a config file.
+- **The CLI rejects flags and arguments it would ignore**, including any flag on `list`, any flag on
+  `validate` other than `--plugins` and `--config`, and `--outDir`/`--generators`/`--plugins` beside
+  a config file.
 - **Bad options and values throw up front** in `ClampPlugin`, `MinFontSizePlugin`,
   `TouchTargetPlugin`, `AlphaMultiplyPlugin`, `PerceptualDistancePlugin`, `Typography`, `BoxShadow`
   (unitless non-zero lengths), `Transition` (negative duration), gradient stops, `scale()`,
@@ -106,6 +107,24 @@
 - **`JavaScript`, `TypeScript` and `TypeScriptDeclarations` reject a `filename` that already has an
   extension**, and the declarations generators reject `ext`.
 - **`serializeDtcg` rejects `{`, `}` or a stray `.` in a token name** and a `NaN` or infinite value.
+- **`Typography` keeps CSS it does not read:** a function (`clamp()`, `calc()`, `var()`), a
+  font-size keyword, and a `normal`, length or percentage line height are kept as written.
+- **A plain typography needs only `fontFamily` and `fontSize`**; `validate` no longer reports the
+  optional fields as missing.
+- **More DTCG values are written without a `$type`:** a token with a mode its type cannot hold, a
+  composite holding a percentage, an alias to an untyped token, an object under a scalar type, a
+  font family that is a function or CSS-wide keyword, and several transition or gradient layers
+  (written as their CSS string).
+- **`group()` accepts a token named like an array member** (`flat`, `fill`, `length`); it only gets
+  no by-name shortcut on the returned array.
+- **`theme()` refuses an override carrying `link` or `modes`**, and a `[value, usage]` pair as a
+  mode value is a validation error.
+- **`addStop()` places a percentage stop in order** instead of always last.
+- **A number too small for four decimals keeps four significant digits** in CSS and Sass
+  (`0.00001234`), where it used to print `0`.
+- **`RemUnitPlugin` converts gradient stop positions** and rounds to six decimals.
+- **With `--watch`, a first build that fails keeps watching**, and a config file with an unknown key
+  is rejected.
 
 ### Fixed
 
@@ -122,6 +141,13 @@
   JavaScript, the declarations, CssVars, Scss, ScssVars and Storybook.
 - **Plugins:** `ContrastValidatorPlugin`, `MinFontSizePlugin`, `DeprecationPlugin` and `ClampPlugin`
   silently matched nothing for names the docs use; `ColorTransformPlugin` threw on `currentColor`.
+  Two plugins that each run after a base class they share were reported as a cycle.
+- **Html:** a gradient under a color type lost its card, and mode values in the table were
+  re-spelled. Usage snippets named a Sass namespace and variable that did not exist, and wrote
+  `tokens.spacing-2xl` for a key that needs brackets.
+- **Grouped accessors keep short names under `NameConventionPlugin`** in snake_case, SCREAMING_SNAKE
+  and PascalCase (`brand_primary`, not `color_brand_primary`).
+- **`onColor()` judges a translucent candidate as it renders over the background.**
 - **DTCG:** shadows, gradient stops, aliases and custom separators now survive a round trip.
 - **Audits:** `PerceptualDistancePlugin` and `ContrastValidatorPlugin` measure translucent colors as
   they render; color-blindness simulation no longer brightens red for protanopes.

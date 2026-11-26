@@ -27,8 +27,10 @@ const CSS_WEIGHT_KEYWORDS = new Set(['normal', 'bold']);
 
 export const isFontWeightType = (type: string): boolean => /^font[-_]?weight$/i.test(type);
 
-const CSS_ONLY_WEIGHTS = /^(?:bolder|lighter|inherit|initial|unset|revert|revert-layer)$/;
-const CSS_EXPRESSION = /^(?:var|calc|min|max|clamp|env)\(.*\)$/s;
+// CSS reads its own keywords in any case, and any function is its to compute.
+const CSS_ONLY_WEIGHTS =
+  /^(?:normal|bold|bolder|lighter|inherit|initial|unset|revert|revert-layer)$/i;
+const CSS_EXPRESSION = /^-?[a-z][a-z-]*\(.*\)$/is;
 const NUMBER = new RegExp(`^${CSS_NUMBER}$`, 'i');
 
 /** Whether a string is a font weight CSS or DTCG can read: a number, a keyword, an expression. */
@@ -36,7 +38,10 @@ export const isFontWeightString = (value: string): boolean =>
   WEIGHT_KEYWORDS.has(value) ||
   CSS_ONLY_WEIGHTS.test(value) ||
   CSS_EXPRESSION.test(value) ||
-  NUMBER.test(value);
+  (NUMBER.test(value) && inWeightRange(Number(value)));
+
+/** CSS font weights run from 1 to 1000. */
+export const inWeightRange = (weight: number): boolean => weight >= 1 && weight <= 1000;
 
 /**
  * The number for a DTCG `fontWeight` keyword CSS has no word for (`semi-bold`

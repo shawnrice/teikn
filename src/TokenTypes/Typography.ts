@@ -53,6 +53,10 @@ const toDimension = (value: Dimension | string, field: string): Dimension | stri
     return value;
   }
 
+  if (value === null || value === undefined) {
+    throw new Error(`Typography ${field} is required, got ${value}`);
+  }
+
   if (typeof value === 'number') {
     throw new Error(
       `Typography ${field} must carry a unit — pass a Dimension (e.g. \`dp(16)\` or ` +

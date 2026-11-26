@@ -370,6 +370,21 @@ export class Teikn {
 
   #expand(tokens: Token[]): { tokens: Token[]; failure?: { plugin: string; error: Error } } {
     let result = tokens;
+    const names = this.plugins
+      .filter(plugin => 'expand' in plugin && typeof plugin.expand === 'function')
+      .map(plugin => plugin.constructor.name);
+    const twice = names.find((name, i) => names.indexOf(name) !== i);
+
+    // Two instances would each add the same tokens, which reads as a naming
+    // clash between tokens the author never wrote.
+    if (twice !== undefined) {
+      const error = new Error(
+        `Duplicate plugin instance: two instances of \`${twice}\` were passed. ` +
+          `Merge their configuration into a single instance.`,
+      );
+
+      return { tokens, failure: { plugin: twice, error } };
+    }
 
     for (const plugin of this.plugins) {
       if ('expand' in plugin && typeof plugin.expand === 'function') {

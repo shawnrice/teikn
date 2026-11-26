@@ -698,7 +698,7 @@ describe('13. duplicate paths', () => {
       { name: 'a', value: 1, type: 'number' },
       { name: 'a', value: 2, type: 'number' },
     ];
-    expect(() => serializeDtcg(dup)).toThrow(/two tokens share the path "a"/);
+    expect(() => serializeDtcg(dup)).toThrow(/share the path "a"/);
     expect(() => serializeDtcg(dup, { hierarchical: false })).toThrow(/share the path/);
     expect(() =>
       serializeDtcg([...group('color', { a: '#111' }), ...group('color', { a: '#222' })]),

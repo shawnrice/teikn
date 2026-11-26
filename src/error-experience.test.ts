@@ -112,7 +112,8 @@ describe('validate() errors', () => {
     expect(shape).toBeDefined();
     expect(shape!.token).toBe('heading');
     expect(shape!.message).toContain('fontSize');
-    expect(shape!.message).toContain('fontWeight');
+    // Weight, line height and letter spacing are optional.
+    expect(shape!.message).not.toContain('fontWeight');
     // GOOD ERROR: lists exactly which fields are missing
   });
 

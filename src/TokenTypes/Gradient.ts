@@ -55,6 +55,18 @@ const makeStop = (color: Color | string, position?: string): GradientStop => {
   return Object.freeze({ color: toStopColor(color), position });
 };
 
+const percentOf = ({ position }: GradientStop): number | null =>
+  position !== undefined && /^-?[\d.]+%$/.test(position) ? parseFloat(position) : null;
+
+// A stop with a percentage goes before the first stop placed further along;
+// any other stop goes last.
+const insertStop = (stops: readonly GradientStop[], stop: GradientStop): GradientStop[] => {
+  const at = percentOf(stop);
+  const after = at === null ? -1 : stops.findIndex(other => (percentOf(other) ?? -Infinity) > at);
+
+  return after === -1 ? [...stops, stop] : [...stops.slice(0, after), stop, ...stops.slice(after)];
+};
+
 const normalizeStop = (input: StopInput): GradientStop => {
   if (typeof input === 'string' || input instanceof Color) {
     return makeStop(input);
@@ -356,7 +368,7 @@ export class LinearGradient implements RefFields {
   addStop(color: Color | string, position?: string): LinearGradient {
     return LinearGradient.#build(
       this.#angle,
-      [...this.#stops, makeStop(color, position)],
+      insertStop(this.#stops, makeStop(color, position)),
       this.#corner,
     );
   }
@@ -599,10 +611,10 @@ export class RadialGradient implements RefFields {
   }
 
   addStop(color: Color | string, position?: string): RadialGradient {
-    return new RadialGradient({ shape: this.#shape, size: this.#size, position: this.#position }, [
-      ...this.#stops,
-      makeStop(color, position),
-    ]);
+    return new RadialGradient(
+      { shape: this.#shape, size: this.#size, position: this.#position },
+      insertStop(this.#stops, makeStop(color, position)),
+    );
   }
 
   /**

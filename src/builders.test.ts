@@ -172,10 +172,12 @@ describe('builders', () => {
       expect((spread as any).fast).toBeUndefined();
     });
 
-    test('throws when token name conflicts with Array.prototype', () => {
-      expect(() => group('size', { length: '100px' })).toThrow('conflicts with Array.prototype');
-      expect(() => group('size', { push: '100px' })).toThrow('conflicts with Array.prototype');
-      expect(() => group('size', { map: '100px' })).toThrow('conflicts with Array.prototype');
+    test('a token named like an array member is a token, with no by-name shortcut', () => {
+      const result = group('size', { length: '100px', flat: '0', map: '2px' });
+
+      expect(result.map(token => token.name)).toEqual(['length', 'flat', 'map']);
+      expect(result).toHaveLength(3);
+      expect(typeof result.flat).toBe('function');
     });
 
     test('numeric-string token names do not corrupt the result array', () => {

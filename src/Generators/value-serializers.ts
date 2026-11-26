@@ -5,6 +5,7 @@ import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
 import { cssFontValue, isFontToken, isTypographyComposite } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
+import { formatNumber } from '../TokenTypes/parse-utils.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
 import { Typography } from '../TokenTypes/Typography.js';
@@ -15,6 +16,16 @@ import { isFirstClassValue } from '../type-classifiers.js';
 
 const MAX_PRECISION = 4;
 
+// Four decimals, except for a number that would round away to nothing: that
+// one keeps four significant digits.
+const rounded = (n: number): string => {
+  const fixed = parseFloat(n.toFixed(MAX_PRECISION));
+
+  return fixed === 0 && n !== 0
+    ? formatNumber(Number(n.toPrecision(MAX_PRECISION)))
+    : fixed.toString();
+};
+
 const roundNumber = (n: number): string => {
   const str = String(n);
 
@@ -24,7 +35,7 @@ const roundNumber = (n: number): string => {
   // to "0" when smaller than that), large integers expand to full digits.
   if (str.includes('e') || str.includes('E')) {
     if (Math.abs(n) < 1) {
-      return parseFloat(n.toFixed(MAX_PRECISION)).toString();
+      return rounded(n);
     }
 
     return Number.isInteger(n) ? BigInt(n).toString() : n.toFixed(MAX_PRECISION);
@@ -36,14 +47,16 @@ const roundNumber = (n: number): string => {
     return str;
   }
 
-  return parseFloat(n.toFixed(MAX_PRECISION)).toString();
+  return rounded(n);
 };
 
 const FONT_FIELDS: ReadonlySet<string> = new Set([
   'fontFamily',
   'fontSize',
   'fontStyle',
+  'fontVariant',
   'fontWeight',
+  'fontStretch',
   'lineHeight',
   'letterSpacing',
 ]);
@@ -78,10 +91,13 @@ export const cssValue = (value: unknown): string => {
     'fontSize' in obj &&
     Object.keys(obj).every(isFontField)
   ) {
-    const { fontStyle, fontWeight, fontSize, lineHeight, fontFamily } = obj;
+    const { fontStyle, fontVariant, fontWeight, fontStretch, fontSize, lineHeight, fontFamily } =
+      obj;
     const size = lineHeight == null ? fontSize : `${String(fontSize)}/${String(lineHeight)}`;
 
-    return [fontStyle, fontWeight, size, fontFamily].filter(v => v != null && v !== '').join(' ');
+    return [fontStyle, fontVariant, fontWeight, fontStretch, size, fontFamily]
+      .filter(v => v != null && v !== '')
+      .join(' ');
   }
 
   // A shadow's boolean `inset` is the keyword or nothing, placed as BoxShadow does.

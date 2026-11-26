@@ -85,6 +85,11 @@ const buildClampValue = (
   return `clamp(${minRem}rem, ${preferred}, ${maxRem}rem)`;
 };
 
+const isPair = (pair: unknown): boolean =>
+  typeof pair === 'object' &&
+  pair !== null &&
+  ['min', 'max', 'output'].every(key => typeof (pair as Record<string, unknown>)[key] === 'string');
+
 export class ClampPlugin extends Plugin<ClampPluginOptions> {
   tokenType: RegExp = /.*/;
   outputType: RegExp = /.*/;
@@ -112,6 +117,15 @@ export class ClampPlugin extends Plugin<ClampPluginOptions> {
 
     if (!(Number.isFinite(base) && base > 0)) {
       throw new Error(`ClampPlugin: base must be a positive, finite number, got ${base}`);
+    }
+
+    const { pairs = [] } = options;
+
+    if (!Array.isArray(pairs) || !pairs.every(isPair)) {
+      throw new Error(
+        `ClampPlugin: pairs must be a list of { min, max, output } token names, ` +
+          `got ${JSON.stringify(pairs)}`,
+      );
     }
   }
 

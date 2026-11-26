@@ -101,6 +101,9 @@ const help = () => {
   console.log();
 
   console.log('Flags:');
+  console.log('  --outDir=<path>      Directory to write to (default: ./dist)');
+  console.log('  --generators=<list>  Comma-separated generator names (see `list generators`)');
+  console.log('  --plugins=<list>     Comma-separated plugin names (see `list plugins`)');
   console.log('  --watch, -w      Watch input file for changes and regenerate');
   console.log('  --dry-run        Show what would be generated without writing files');
   console.log('  --config=<path>  Path to config file');
@@ -316,7 +319,9 @@ const pickByFlag = <T>(flag: string, registry: Record<string, T>, fallback: T[])
 
   if (unknown.length > 0) {
     console.error(`Unknown --${flag}: ${unknown.join(', ')}`);
-    console.error(`Valid ${flag}: ${Object.keys(registry).join(', ')}`);
+    // Teikn rejects PrefixTypePlugin: type prefixing is built in.
+    const valid = Object.keys(registry).filter(name => name !== 'PrefixTypePlugin');
+    console.error(`Valid ${flag}: ${valid.join(', ')}`);
     process.exit(1);
   }
 
@@ -419,9 +424,21 @@ const logTransformResult = (result: Awaited<ReturnType<Teikn['transform']>>) => 
   }
 };
 
+// With --watch, a build that fails is waited on: the next save may fix it.
+const failed = ({ error, watch }: { error: unknown; watch: string | null }): void => {
+  console.error('Error generating tokens:', error);
+
+  if (watch === null || !hasFlag('watch', 'w') || !fs.existsSync(watch)) {
+    process.exit(1);
+  }
+
+  startWatch(watch);
+};
+
 const generateTokens = async () => {
+  const tokenPath = getPathTo(command);
+
   try {
-    const tokenPath = getPathTo(command);
     const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
     const themes = extractThemes(mod);
@@ -455,8 +472,7 @@ const generateTokens = async () => {
       startWatch(tokenPath);
     }
   } catch (error) {
-    console.error('Error generating tokens:', error);
-    process.exit(1);
+    failed({ error, watch: tokenPath });
   }
 };
 
@@ -506,6 +522,16 @@ const loadConfig = async (configPath: string) => {
   try {
     const configModule = await import(configPath);
     const config = configModule.default ?? configModule;
+    const known = ['input', 'outDir', 'generators', 'plugins', 'themes'];
+    const typo = configModule.default
+      ? Object.keys(config).find(key => !known.includes(key))
+      : undefined;
+
+    if (typo !== undefined) {
+      console.error(`Config has an unknown key \`${typo}\`. Known keys: ${known.join(', ')}.`);
+      process.exit(1);
+    }
+
     const lists = ['generators', 'plugins', 'themes'].map(key => [key, config[key] ?? []]);
     const bad = lists.find(
       ([key, items]) =>
@@ -526,10 +552,10 @@ const loadConfig = async (configPath: string) => {
 };
 
 const runFromConfig = async (configPath: string) => {
-  try {
-    const config = await loadConfig(configPath);
+  const config = await loadConfig(configPath);
+  const inputPath = getPathTo(config.input ?? './tokens.ts');
 
-    const inputPath = getPathTo(config.input ?? './tokens.ts');
+  try {
     const outDir = getPathTo(config.outDir ?? './dist');
 
     if (!fs.existsSync(inputPath)) {
@@ -570,8 +596,7 @@ const runFromConfig = async (configPath: string) => {
       startWatch(inputPath);
     }
   } catch (error) {
-    console.error('Error generating tokens:', error);
-    process.exit(1);
+    failed({ error, watch: inputPath });
   }
 };
 
