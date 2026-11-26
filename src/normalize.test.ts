@@ -108,42 +108,21 @@ describe('value plugins reach values written as strings', () => {
   });
 });
 
-describe('a kind tells teikn what a custom type name holds', () => {
-  test('a group kind types every token in it', () => {
-    const set = tokens(
-      group({ type: 'colors', kind: 'color' }, { brand: 'hsl(210 20% 99%)' }),
-      group({ type: 'space', kind: 'dimension' }, { '2': '0.125rem' }),
-    );
-    const doc = dtcg(set);
-
-    expect(doc['colors-brand']!.$type).toBe('color');
-    expect(doc['space-2']).toMatchObject({
-      $type: 'dimension',
-      $value: { value: 0.125, unit: 'rem' },
-    });
-    expect(css({ set })).toContain('--colors-brand: hsl(210 20% 99%);');
-  });
-
-  test('a token kind overrides the group kind, for a group that mixes kinds', () => {
-    const set = group(
-      { type: 'transitions', kind: 'duration' },
-      { dur: '150ms', fn: { value: 'cubic-bezier(0.4, 0, 0.2, 1)', kind: 'easing' } },
-    );
-    const doc = dtcg(set);
-
-    expect(doc['transitions-dur']!.$type).toBe('duration');
-    expect(doc['transitions-fn']).toMatchObject({ $type: 'cubicBezier', $value: [0.4, 0, 0.2, 1] });
-  });
-
-  test('a value the kind cannot read is left exactly as written', () => {
-    const set = group(
-      { type: 'colors', kind: 'color' },
-      { v: 'var(--brand)', m: 'color-mix(in srgb, red 40%, blue)' },
-    );
+describe('a value teikn cannot read', () => {
+  test('is left exactly as written', () => {
+    const set = group('color', { v: 'var(--brand)', m: 'color-mix(in srgb, red 40%, blue)' });
     const out = css({ set });
 
-    expect(out).toContain('--colors-v: var(--brand);');
-    expect(out).toContain('--colors-m: color-mix(in srgb, red 40%, blue);');
+    expect(out).toContain('--color-v: var(--brand);');
+    expect(out).toContain('--color-m: color-mix(in srgb, red 40%, blue);');
+  });
+
+  test('is anything under a type name teikn does not know', () => {
+    const set = group('elevation', { card: '0 8px 16px #ff0000' });
+
+    expect(css({ set, plugins: [new ColorTransformPlugin({ type: 'hsl' })] })).toContain(
+      '--elevation-card: 0 8px 16px #ff0000;',
+    );
   });
 });
 
@@ -200,24 +179,9 @@ describe('the fields of a plain composite are values too', () => {
     expect(rem.get('tokens.css')).toContain('--border-line: 1rem solid #ff0000;');
     expect(rem.get('tokens.mjs')).toContain('"width":"1rem"');
   });
-
-  test('a kind gives a composite of any type name its fields', () => {
-    const outline = composite(
-      { type: 'outline', kind: 'border' },
-      { focus: { width: '2px', style: 'solid', color: '#0000ff' } },
-    );
-
-    expect(css({ set: outline, plugins: [new ColorTransformPlugin({ type: 'hsl' })] })).toContain(
-      '--outline-focus: 2px solid hsl(240 100% 50%);',
-    );
-    expect(dtcg(outline)['outline-focus']).toMatchObject({
-      $type: 'border',
-      $value: { width: { value: 2, unit: 'px' }, style: 'solid' },
-    });
-  });
 });
 
-describe('a plain typography prints as the font shorthand by its kind, not its shape', () => {
+describe('a plain typography prints as the font shorthand by its type, not its shape', () => {
   const fields = {
     fontSize: '2rem',
     fontFamily: ['Source Sans 3', 'sans-serif'],
@@ -225,25 +189,14 @@ describe('a plain typography prints as the font shorthand by its kind, not its s
     lineHeight: 1.1,
   };
 
-  test('a typography of any type name, given the kind, is a valid shorthand', () => {
-    const set = composite({ type: 'heading', kind: 'typography' }, { h1: fields });
-    const files = run({ set });
-
-    expect(files.get('tokens.css')).toContain(
-      '--heading-h-1: 600 2rem/1.1 "Source Sans 3", sans-serif;',
-    );
-    expect(files.get('vars.scss')).toContain('600 2rem/1.1 "Source Sans 3", sans-serif');
-    expect(files.get('tokens.mjs')).toContain('"fontWeight":600');
-  });
-
-  test('without the kind, a composite that only looks like one is left as its fields', () => {
+  test('a composite of another type that only looks like one is left as its fields', () => {
     const out = css({ set: composite('heading', { h1: fields }) });
 
     expect(out).not.toContain('2rem/1.1');
     expect(out).toContain('--heading-h-1: 2rem ');
   });
 
-  test('the typography type name still implies it', () => {
+  test('a typography is a valid shorthand, whatever order its fields are in', () => {
     expect(css({ set: composite('typography', { h1: fields }) })).toContain(
       '--typography-h-1: 600 2rem/1.1 "Source Sans 3", sans-serif;',
     );

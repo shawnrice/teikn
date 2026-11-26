@@ -7,12 +7,9 @@
 - **String values are parsed into real values before plugins and generators see them.** A token
   written as `'0 8px 16px #000'` is a `BoxShadow` inside the pipeline, so value plugins, audits and
   every generator treat it like one built with the class. It still prints exactly as written until
-  something changes it.
-- **`kind` says what a token holds when its type name does not.**
-  `group({ type: 'elevation', kind: 'shadow' }, …)` for a group, `{ value, kind }` for one entry.
-  Kinds: `color`, `dimension`, `duration`, `easing`, `border`, `shadow`, `gradient`, `transition`,
-  `typography`, `fontFamily`, `fontWeight`. The fields of a plain composite are parsed the same way,
-  by the composite's kind.
+  something changes it. This applies to the type names teikn knows (`color`, `spacing`, `shadow`,
+  `border`, `transition`, `typography` and the like), and to the fields of a plain composite of
+  those types; a value under any other type name is kept as written.
 - **`PalettePlugin` ramps follow theme overrides and token modes.** A themed or moded seed
   regenerates the whole ramp per mode, and a seed may be a `{reference}` to a color.
 - **Parsers accept more of CSS.** Color strings take the CSS Color 4 forms (space-separated, slash
@@ -89,9 +86,9 @@
   `$color-text-primary`, where it was `$color-textPrimary`. Pass `nameTransformer: s => s` to keep
   names as written, for instance under `NameConventionPlugin`.
 - **A plain typography composite prints as the `font` shorthand** in CSS and Sass
-  (`400 1rem/1.5 "Roboto Condensed", sans-serif`) whatever order its fields are written in. It is a
-  typography by its kind: the `typography` type name, or `kind: 'typography'` on any other.
-  `letterSpacing` is not part of the shorthand, as with `Typography`.
+  (`400 1rem/1.5 "Roboto Condensed", sans-serif`) whatever order its fields are written in. A
+  composite of another type that merely has those fields is left as its fields. `letterSpacing` is
+  not part of the shorthand, as with `Typography`.
 - **`letterSpacing: 'normal'` is written to DTCG as `0px`**, so the typography keeps its `$type`.
 - **A percentage is written to DTCG as a plain string** (`"50%"`) with no `$type`: it is neither a
   DTCG dimension nor a number.

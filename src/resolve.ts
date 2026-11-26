@@ -209,7 +209,7 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
     // that refers to it gets the value as CSS reads it.
     const value = isFontToken(tokenMap.get(from))
       ? resolved
-      : cssFontValue({ type: referenced.type, kind: referenced.kind, value: resolved });
+      : cssFontValue({ type: referenced.type, value: resolved });
 
     // Untouched by the mode, this is the token's default value.
     return modeHits === hits ? ownValue(key, value) : value;

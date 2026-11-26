@@ -85,14 +85,6 @@ export const classifyTokenType = (type: string): PreviewKind => {
 // instance's declared class, never guessed from a value's shape.
 type AnyClass = abstract new (...args: never[]) => unknown;
 
-// The preview a kind stands for, where the kind is not a class of its own.
-const kindPreviews: ReadonlyMap<string | undefined, PreviewKind> = new Map([
-  ['fontFamily', 'fontFamily'],
-  ['fontWeight', 'fontWeight'],
-  ['duration', 'duration'],
-  ['easing', 'timing'],
-]);
-
 // Built on first use: the value classes import this module in turn, so they
 // are not yet defined while it loads.
 const classKinds = (): ReadonlyArray<readonly [PreviewKind, readonly AnyClass[]]> => [
@@ -116,7 +108,7 @@ const classPreviewKind = (value: unknown): PreviewKind | null =>
  * first-class value: a `LinearGradient` under `background` is a gradient.
  */
 export const resolvePreviewKind = (
-  token: Pick<Token, 'type' | 'preview'> & Partial<Pick<Token, 'value' | 'kind'>>,
+  token: Pick<Token, 'type' | 'preview'> & Partial<Pick<Token, 'value'>>,
 ): PreviewKind => {
   if (token.preview) {
     return token.preview;
@@ -128,8 +120,7 @@ export const resolvePreviewKind = (
     return kind;
   }
 
-  // A type name that says nothing: the author's kind, then the value's class.
-  return kindPreviews.get(token.kind) ?? classPreviewKind(token.value) ?? kind;
+  return classPreviewKind(token.value) ?? kind;
 };
 
 /**

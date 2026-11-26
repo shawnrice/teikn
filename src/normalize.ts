@@ -1,6 +1,7 @@
 import { parseCssString } from './dtcg/values.js';
 import { fieldKinds, kindOf } from './kinds.js';
-import type { CompositeValue, ModeValues, Token, TokenValue, ValueKind } from './Token.js';
+import type { ValueKind } from './kinds.js';
+import type { CompositeValue, ModeValues, Token, TokenValue } from './Token.js';
 import { withAuthoredText } from './TokenTypes/authored.js';
 import { isRefString } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';

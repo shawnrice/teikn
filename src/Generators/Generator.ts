@@ -126,9 +126,7 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
       convert: val =>
         isFirstClassValue(val)
           ? this.stringifyTokenValue(val as TokenValue)
-          : (cssFontValue({ type: token.type, kind: token.kind, value: val }) as
-              | TokenValue
-              | CompositeValue),
+          : (cssFontValue({ type: token.type, value: val }) as TokenValue | CompositeValue),
     });
   }
 

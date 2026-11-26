@@ -1,8 +1,21 @@
 import { kebabCase } from './string-utils.js';
-import type { Token, ValueKind } from './Token.js';
 
-// What a token of a given type name holds. A type teikn does not know is given
-// a kind by its author (`group({ type: 'elevation', kind: 'shadow' }, …)`).
+/** What a value is: how teikn reads a string written under a type name it knows. */
+export type ValueKind =
+  | 'color'
+  | 'dimension'
+  | 'duration'
+  | 'easing'
+  | 'border'
+  | 'shadow'
+  | 'gradient'
+  | 'transition'
+  | 'typography'
+  | 'fontFamily'
+  | 'fontWeight';
+
+// What a token of a given type name holds. A value under any other type name is
+// kept as its author wrote it.
 const kindByType: ReadonlyMap<string, ValueKind> = new Map([
   ['color', 'color'],
   ['dimension', 'dimension'],
@@ -50,11 +63,6 @@ export const kindOfType = (type: string): ValueKind | undefined => {
   return FONT_WEIGHT_TYPE.test(type) ? 'fontWeight' : kindByType.get(kebabCase(type));
 };
 
-/** A token's kind: the one its author gave it, else the one its type implies. */
-export const kindOf = ({
-  kind,
-  type,
-}: {
-  type: string;
-  kind?: Token['kind'] | undefined;
-}): ValueKind | undefined => kind ?? (typeof type === 'string' ? kindOfType(type) : undefined);
+/** The kind of a token, from its type name. */
+export const kindOf = ({ type }: { type: string }): ValueKind | undefined =>
+  typeof type === 'string' ? kindOfType(type) : undefined;

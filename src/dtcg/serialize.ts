@@ -18,16 +18,6 @@ type Node = Record<string, any>;
 // Group and document nodes have no prototype, so a `__proto__` (or
 // `constructor`) path segment is just another key instead of a way to reach
 // `Object.prototype`. They still JSON-serialize like any object.
-// The type name a kind converts as, for the kinds whose values are not classes.
-const KIND_TYPE_NAMES: ReadonlyMap<string | undefined, string> = new Map([
-  ['fontFamily', 'font-family'],
-  ['fontWeight', 'font-weight'],
-  ['border', 'border'],
-  ['shadow', 'shadow'],
-  ['transition', 'transition'],
-  ['typography', 'typography'],
-]);
-
 const emptyNode = (): Node => Object.create(null) as Node;
 
 const isObject = (value: unknown): value is Node =>
@@ -177,9 +167,7 @@ const tokenToDtcg = (
   // the target token, mirroring CSS `var(--…)`. The alias must use the token's
   // *hierarchical* path (`{group.token}`), not the flat emitted name, or it
   // dangles when groups are reconstructed.
-  // A kind given to a type name of the author's own converts as the type it
-  // is; the name itself is still what gets recorded.
-  const valueType = KIND_TYPE_NAMES.get(token.kind) ?? token.type;
+  const valueType = token.type;
   const { value, type } = teiknToDtcg(
     token.link ? `{${token.link}}` : token.value,
     valueType,

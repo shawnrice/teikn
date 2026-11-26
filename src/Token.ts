@@ -65,32 +65,12 @@ export type PreviewKind =
   | 'table';
 
 /**
- * What a token's value is, whatever its type is called. teikn infers it from
- * the type names it knows (`color`, `spacing`, `shadow`, …); an author gives
- * it for any other name. A string value is parsed as its kind, so plugins and
- * generators work on the value and not on its spelling. A string the kind
- * cannot read (`var(--x)`, `calc(…)`) is kept as written.
- */
-export type ValueKind =
-  | 'color'
-  | 'dimension'
-  | 'duration'
-  | 'easing'
-  | 'border'
-  | 'shadow'
-  | 'gradient'
-  | 'transition'
-  | 'typography'
-  | 'fontFamily'
-  | 'fontWeight';
-
-/**
  * The first argument to the group builders (`group`, `scale`, `composite`).
  * A bare string is the common case; the object form lets an author attach a
  * documentation-only `preview` hint at declaration time without changing the
  * builder's arity.
  */
-export type TypeSpec = { type: string; preview?: PreviewKind; kind?: ValueKind };
+export type TypeSpec = { type: string; preview?: PreviewKind };
 
 export type Token = {
   name: string;
@@ -99,12 +79,6 @@ export type Token = {
   type: string;
   group?: string;
   modes?: ModeValues;
-  /**
-   * What the value is, when the type name does not say. Set via the object
-   * form of a builder's first argument (`group({ type, kind }, …)`) or on one
-   * entry (`{ value, kind }`).
-   */
-  kind?: ValueKind;
   /**
    * Documentation-only visualization hint. Set via the object form of a
    * builder's first argument (`group({ type, preview }, …)`). When absent,
@@ -139,8 +113,6 @@ export type TokenInputObject = {
   value: TokenValue | CompositeValue;
   usage?: string;
   modes?: ModeValues;
-  /** What the value is, for an entry whose kind differs from its group's. */
-  kind?: ValueKind;
   /** Set by `ref(name, { link: true })`; see {@link Token.link}. */
   link?: string;
 };

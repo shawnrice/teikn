@@ -321,9 +321,7 @@ export const flattenLinkedModes = (tokens: Token[]): Token[] => {
         mode,
         isFontToken(token)
           ? value
-          : (cssFontValue({ type: target.type, kind: target.kind, value }) as
-              | TokenValue
-              | CompositeValue),
+          : (cssFontValue({ type: target.type, value }) as TokenValue | CompositeValue),
       ]);
 
     return inherited.length > 0 ? { ...own, ...Object.fromEntries(inherited) } : token.modes;

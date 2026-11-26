@@ -5,7 +5,6 @@ import { CssVars, Dtcg, JavaScript, Json, Scss, ScssVars } from './Generators/in
 import { Teikn } from './Teikn.js';
 import type { ThemeLayer, Token } from './Token.js';
 import { Typography } from './TokenTypes/Typography.js';
-import { resolvePreviewKind } from './type-classifiers.js';
 
 const run = ({ set, themes = [] }: { set: Token[]; themes?: ThemeLayer[] }): Map<string, string> =>
   new Teikn({
@@ -121,70 +120,5 @@ describe('a font stack written as a list in group()', () => {
     const dark = theme('dark', set, { two: ['Georgia', 'serif'] });
 
     expect(css({ set, themes: [dark] })).toContain('--font-family-two: Georgia, serif;');
-  });
-});
-
-describe('font kinds for type names teikn does not know', () => {
-  const set = tokens(
-    group(
-      { type: 'fonts', kind: 'fontFamily' },
-      { sans: 'Exo 2, sans-serif', list: ['Source Sans 3', 'serif'] },
-    ),
-    group({ type: 'weights', kind: 'fontWeight' }, { strong: 'semi-bold', plain: 400 }),
-    group('button', {
-      weight: ref('weights.strong'),
-      face: ref('fonts.list'),
-      label: { value: 'extra-bold', kind: 'fontWeight' },
-    }),
-  );
-  const files = run({ set });
-  const doc = JSON.parse(files.get('tokens.tokens.json')!);
-
-  test('a stack prints as a stack and a weight keyword as its number, in every text generator', () => {
-    const out = files.get('tokens.css')!;
-
-    expect(out).toContain('--fonts-sans: "Exo 2", sans-serif;');
-    expect(out).toContain('--fonts-list: "Source Sans 3", serif;');
-    expect(out).toContain('--weights-strong: 600;');
-    expect(out).toContain('--button-label: 800;');
-    expect(files.get('vars.scss')).toContain('$fonts-list: "Source Sans 3", serif;');
-    expect(files.get('tokens.mjs')).toContain('weightsStrong: 600,');
-    expect(files.get('tokens.json')).not.toContain('semi-bold');
-  });
-
-  test('a reference from another type carries the CSS form', () => {
-    const out = files.get('tokens.css')!;
-
-    expect(out).toContain('--button-weight: 600;');
-    expect(out).toContain('--button-face: "Source Sans 3", serif;');
-  });
-
-  test('DTCG types them and keeps names and keywords', () => {
-    expect(doc['fonts-sans']).toMatchObject({
-      $type: 'fontFamily',
-      $value: ['Exo 2', 'sans-serif'],
-    });
-    expect(doc['fonts-list'].$value).toEqual(['Source Sans 3', 'serif']);
-    expect(doc['weights-strong']).toMatchObject({ $type: 'fontWeight', $value: 'semi-bold' });
-    expect(doc['weights-plain']).toMatchObject({ $type: 'fontWeight', $value: 400 });
-    expect(doc['fonts-sans'].$extensions.teikn.type).toBe('fonts');
-  });
-
-  test('validation warnings follow the kind', () => {
-    const odd = tokens(
-      group({ type: 'fonts', kind: 'fontFamily' }, { quoted: '"Inter, sans-serif"' }),
-      group({ type: 'weights', kind: 'fontWeight' }, { odd: 'Semi-Bold' }),
-    );
-    const warned = new Teikn({ generators: [] }).validate(odd).issues.map(({ token }) => token);
-
-    expect(warned).toEqual(expect.arrayContaining(['quoted', 'odd']));
-  });
-
-  test('the previews follow the kind', () => {
-    expect(set.filter(({ type }) => type === 'fonts').map(resolvePreviewKind)).toEqual([
-      'fontFamily',
-      'fontFamily',
-    ]);
-    expect(resolvePreviewKind(set.find(({ name }) => name === 'strong')!)).toBe('fontWeight');
   });
 });

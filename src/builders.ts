@@ -33,21 +33,17 @@ export type TypeArg = string | TypeSpec;
 const normalizeTypeArg = (arg: TypeArg): TypeSpec =>
   typeof arg === 'string' ? { type: arg } : arg;
 
-// Attach the optional `preview` and `kind` hints to a built token. Kept as a
-// helper so the three group builders stamp them identically and only when
-// present. An entry's own `kind` wins over its group's.
-const withPreview = <T extends Token>(token: T, { preview, kind }: Omit<TypeSpec, 'type'>): T => ({
-  ...token,
-  ...(preview ? { preview } : {}),
-  ...(kind && !token.kind ? { kind } : {}),
-});
+// Attach the optional `preview` hint to a built token. Kept as a helper so
+// the three group builders stamp it identically and only when present.
+const withPreview = <T extends Token>(token: T, { preview }: Omit<TypeSpec, 'type'>): T =>
+  preview ? { ...token, preview } : token;
 
 // Numeric-string keys (e.g. "0", "1") are valid array indices — defining a
 // property at that key overwrites the array slot, corrupting iteration.
 // Skip the by-name shortcut for these; access the value via .find(...) instead.
 const isArrayIndex = (n: string): boolean => /^\d+$/.test(n) && Number(n) < 2 ** 32 - 1;
 
-const INPUT_KEYS: ReadonlySet<string> = new Set(['value', 'usage', 'modes', 'link', 'kind']);
+const INPUT_KEYS: ReadonlySet<string> = new Set(['value', 'usage', 'modes', 'link']);
 
 const isTokenInputObject = (v: unknown): v is TokenInputObject =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v) && 'value' in v;
@@ -63,16 +59,12 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
     if (unknown !== undefined) {
       throw new Error(
         `token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
-          `An entry with \`value\` takes only \`usage\`, \`modes\`, \`kind\` and \`link\`.`,
+          `An entry with \`value\` takes only \`usage\`, \`modes\` and \`link\`.`,
       );
     }
 
-    const { value, usage, modes, link, kind } = input;
+    const { value, usage, modes, link } = input;
     const token: Omit<Token, 'type'> = { name, value };
-
-    if (kind) {
-      token.kind = kind;
-    }
 
     if (usage) {
       token.usage = usage;
@@ -181,7 +173,7 @@ export const group = <E extends Record<string, TokenInput>>(
   // Under a font-family type a list of names is a font stack, not a value and
   // its usage. A stack with a usage is `[[...names], usage]`.
   const stack = (input: TokenInput): FontStack | null =>
-    kindOf({ type, kind: hints.kind }) === 'fontFamily' && isFontNameList(input) ? input : null;
+    kindOf({ type }) === 'fontFamily' && isFontNameList(input) ? input : null;
 
   const result = Object.entries(entries).map(([name, input]) =>
     withPreview(

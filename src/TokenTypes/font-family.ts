@@ -1,5 +1,4 @@
 import { kindOf } from '../kinds.js';
-import type { Token } from '../Token.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { cssFontWeight } from './font-weight.js';
 import { isRefString } from './ref-guard.js';
@@ -94,7 +93,7 @@ export const dtcgFontFamily = (stack: string | readonly string[]): string | stri
   return names.length <= 1 ? (names[0] ?? '') : names;
 };
 
-type Kinded = { type: string; kind?: Token['kind'] | undefined };
+type Kinded = { type: string };
 
 const FONT_KINDS: ReadonlySet<string | undefined> = new Set([
   'fontFamily',
@@ -120,8 +119,8 @@ const isPlainComposite = (value: unknown): value is Record<string, unknown> =>
  * keyword CSS has no word for becomes its number, and a font stack written as
  * a list becomes a `font-family` value. Anything else is returned as it is.
  */
-export const cssFontValue = ({ type, kind, value }: Kinded & { value: unknown }): unknown => {
-  const fontKind = kindOf({ type, kind });
+export const cssFontValue = ({ type, value }: Kinded & { value: unknown }): unknown => {
+  const fontKind = kindOf({ type });
 
   if (fontKind === 'fontWeight') {
     return cssFontWeight(value) ?? value;
