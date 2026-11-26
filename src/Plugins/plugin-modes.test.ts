@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { group, theme, tokens as merge } from '../builders.js';
+import { group, ref, theme, tokens as merge } from '../builders.js';
 import { testOpts } from '../fixtures/testOpts.js';
 import { CssVars } from '../Generators/CssVars.js';
 import { Json } from '../Generators/Json.js';
@@ -266,6 +266,81 @@ describe('audits judge every mode as well as the default', () => {
 
     expect(new MinFontSizePlugin().audit(small).map(({ message }) => message)).toEqual([
       'Font size 8px (8px) is below minimum of 12px',
+    ]);
+  });
+});
+
+describe('mode audits measure what each mode shows', () => {
+  const messages = ({ set, plugins }: { set: Token[]; plugins: Plugin[] }): string[] =>
+    new Teikn({ generators: [], plugins }).audit(set).map(({ message }) => message);
+  const contrast = (foreground: string, background: string) =>
+    new ContrastValidatorPlugin({ pairs: [{ foreground, background }] });
+
+  test('a linked reference is judged by its target’s value in the mode', () => {
+    const follows = group('color', {
+      base: { value: '#000', modes: { dark: '#fff' } },
+      text: ref('base', { link: true }),
+      bg: { value: '#fff', modes: { dark: '#000' } },
+      paper: '#fff',
+    });
+
+    // Black on white, then white on black: 21:1 both ways.
+    expect(messages({ set: follows, plugins: [contrast('text', 'bg')] })).toEqual([]);
+    // The alias turns white in dark mode over a surface that stays white.
+    expect(messages({ set: follows, plugins: [contrast('text', 'paper')] })).toEqual([
+      expect.stringMatching(/^\[mode "dark"\] Contrast ratio 1:1 between "text" and "paper"/),
+    ]);
+  });
+
+  test('a mode that fails with the same ratio as the default is still reported', () => {
+    const inverted = group('color', {
+      text: { value: '#777', modes: { dark: '#fff' } },
+      bg: { value: '#fff', modes: { dark: '#777' } },
+    });
+
+    expect(messages({ set: inverted, plugins: [contrast('text', 'bg')] })).toEqual([
+      expect.stringMatching(/^Contrast ratio 4\.48:1/),
+      expect.stringMatching(/^\[mode "dark"\] Contrast ratio 4\.48:1/),
+    ]);
+  });
+
+  test('tokens of one name in two groups are judged separately', () => {
+    const sizes = merge(
+      group('size', { sm: '20px' }),
+      group('touch-target', { sm: { value: '48px', modes: { compact: '20px' } } }),
+    );
+
+    expect(messages({ set: sizes, plugins: [new TouchTargetPlugin()] })).toEqual([
+      'Touch target size 20px (20px) is below minimum of 44px',
+      '[mode "compact"] Touch target size 20px (20px) is below minimum of 44px',
+    ]);
+  });
+
+  test('a pair no mode changes is measured once, and a changed pair once per mode', () => {
+    const palette = group('color', {
+      a: { value: '#ff0000', modes: { dark: '#00ff00' } },
+      b: { value: '#fe0000', modes: { dark: '#00fe00' } },
+      c: '#0000ff',
+      d: '#0000fe',
+      same: { value: '#123456', modes: { dark: '#123456' } },
+    });
+    const report = messages({
+      set: palette,
+      plugins: [new PerceptualDistancePlugin({ report: true })],
+    });
+    const lines = (pair: string): string[] => report.filter(line => line.endsWith(pair));
+
+    expect(lines('between "a" and "b"')).toHaveLength(2);
+    expect(lines('between "c" and "d"')).toHaveLength(1);
+    expect(lines('between "c" and "same"')).toHaveLength(1);
+    expect(lines('between "a" and "c"')).toHaveLength(2);
+  });
+
+  test('a name the audit cannot find is reported once, not once per mode', () => {
+    const set = group('color', { a: { value: '#000', modes: { dark: '#fff' } } });
+
+    expect(messages({ set, plugins: [contrast('a', 'missing')] })).toEqual([
+      'Background token "missing" not found',
     ]);
   });
 });

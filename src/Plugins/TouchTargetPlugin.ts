@@ -3,6 +3,7 @@ import { Dimension } from '../TokenTypes/Dimension.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 import { auditModes } from './token-modes.js';
+import type { ModeFinding } from './token-modes.js';
 
 export type TouchTargetPluginOptions = { minPx?: number; basePx?: number; types?: string[] };
 
@@ -53,7 +54,7 @@ export class TouchTargetPlugin extends Plugin<TouchTargetPluginOptions> {
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const auditView = (view: Token[]): AuditIssue[] => {
+    const auditView = ({ view }: { view: Token[] }): ModeFinding[] => {
       const { minPx = 44, basePx = 16, types = DEFAULT_TYPES } = this.options;
       const typeSet = new Set(types);
 
@@ -71,6 +72,7 @@ export class TouchTargetPlugin extends Plugin<TouchTargetPluginOptions> {
               {
                 severity: 'warning' as const,
                 token: t.name,
+                reads: [t],
                 message: `Touch target size ${t.value} (${round2(px)}px) is below minimum of ${minPx}px`,
               },
             ];

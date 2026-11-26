@@ -3,6 +3,7 @@ import { Dimension } from '../TokenTypes/Dimension.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 import { auditModes } from './token-modes.js';
+import type { ModeFinding } from './token-modes.js';
 
 export type MinFontSizePluginOptions = { minPx?: number; basePx?: number };
 
@@ -45,7 +46,7 @@ export class MinFontSizePlugin extends Plugin<MinFontSizePluginOptions> {
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const auditView = (view: Token[]): AuditIssue[] => {
+    const auditView = ({ view }: { view: Token[] }): ModeFinding[] => {
       const { minPx = 12, basePx = 16 } = this.options;
 
       return view
@@ -62,6 +63,7 @@ export class MinFontSizePlugin extends Plugin<MinFontSizePluginOptions> {
               {
                 severity: 'warning' as const,
                 token: t.name,
+                reads: [t],
                 message: `Font size ${t.value} (${round2(px)}px) is below minimum of ${minPx}px`,
               },
             ];

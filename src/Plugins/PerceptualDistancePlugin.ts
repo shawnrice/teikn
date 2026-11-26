@@ -5,6 +5,7 @@ import { Color } from '../TokenTypes/Color/index.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 import { auditModes } from './token-modes.js';
+import type { ModeFinding } from './token-modes.js';
 import { findTokens } from './token-names.js';
 
 /**
@@ -72,17 +73,28 @@ type Measurement = { a: Token; b: Token; deltaE: number };
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-/** Measure ΔE00 for every pair of the given tokens, skipping invalid colors. */
-const measurePairs = (peers: Token[]): Measurement[] => {
+type Changed = (token: Token) => boolean;
+
+/**
+ * Measure ΔE00 for every pair of the given tokens that holds a changed token,
+ * skipping invalid colors. Each color is parsed once.
+ */
+const measurePairs = ({ peers, changed }: { peers: Token[]; changed: Changed }): Measurement[] => {
   const measurements: Measurement[] = [];
+  const colors = peers.map(toColor);
+  const moved = peers.map(changed);
 
   for (let i = 0; i < peers.length; i++) {
     for (let j = i + 1; j < peers.length; j++) {
+      if (!moved[i] && !moved[j]) {
+        continue;
+      }
+
       const tA = peers[i]!;
       const tB = peers[j]!;
 
-      const cA = toColor(tA);
-      const cB = toColor(tB);
+      const cA = colors[i];
+      const cB = colors[j];
 
       if (!cA || !cB) {
         continue;
@@ -138,7 +150,7 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
   }
 
   override audit(tokens: Token[]): AuditIssue[] {
-    const auditView = (view: Token[]): AuditIssue[] => {
+    const auditView = ({ view, changed }: { view: Token[]; changed: Changed }): ModeFinding[] => {
       const { minDeltaE = 5.0, sets, all, report } = this.options;
       // No sets declared and an empty list are the same: nothing to measure within.
       const peerSets = sets?.length ? sets : undefined;
@@ -154,7 +166,7 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
       const peerTokens = lookups.map(set => [
         ...new Set(set.flatMap(({ found }) => (found.length === 1 ? found : []))),
       ]);
-      const nameIssues: AuditIssue[] = lookups.flat().flatMap(lookup => {
+      const nameIssues: ModeFinding[] = lookups.flat().flatMap(lookup => {
         const message = nameIssue(lookup);
 
         return message === null
@@ -164,6 +176,7 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
                 severity: 'warning' as const,
                 token: lookup.name,
                 message: `PerceptualDistancePlugin: ${message}`,
+                reads: [],
               },
             ];
       });
@@ -174,7 +187,7 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
       if (report) {
         const scope = peerSets ? peerTokens : [colorTokens];
         const measurements = scope
-          .flatMap(peers => measurePairs(peers))
+          .flatMap(peers => measurePairs({ peers, changed }))
           .toSorted((x, y) => x.deltaE - y.deltaE);
 
         return [
@@ -183,27 +196,32 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
             severity: 'info' as const,
             token: a.name,
             message: `ΔE = ${round2(deltaE)} between "${a.name}" and "${b.name}"`,
+            reads: [a, b],
           })),
         ];
       }
 
-      const gate = (measurements: Measurement[]): AuditIssue[] =>
+      const gate = (measurements: Measurement[]): ModeFinding[] =>
         measurements
           .filter(({ deltaE }) => deltaE < minDeltaE)
           .map(({ a, b, deltaE }) => ({
             severity: 'warning' as const,
             token: a.name,
             message: `Colors "${a.name}" and "${b.name}" are very similar (ΔE = ${round2(deltaE)}), minimum is ${minDeltaE}`,
+            reads: [a, b],
           }));
 
       // Declared peer sets — the recommended, intent-explicit mode.
       if (peerSets) {
-        return [...nameIssues, ...peerTokens.flatMap(peers => gate(measurePairs(peers)))];
+        return [
+          ...nameIssues,
+          ...peerTokens.flatMap(peers => gate(measurePairs({ peers, changed }))),
+        ];
       }
 
       // Explicit opt-in to all-pairs gating.
       if (all) {
-        return gate(measurePairs(colorTokens));
+        return gate(measurePairs({ peers: colorTokens, changed }));
       }
 
       // No intent declared → no judgment. Surface a single non-gating advisory so
@@ -212,6 +230,7 @@ export class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOpt
         {
           severity: 'info',
           token: '',
+          reads: [],
           message:
             'PerceptualDistancePlugin compared no colors: declare peer `sets` to gate, ' +
             'pass `all: true` to compare every pair, or `report: true` for a non-gating ΔE report.',
