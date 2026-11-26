@@ -80,7 +80,9 @@ const NATIVE_SPACES = new Set<string>(['rgb', 'hsl', 'xyz', 'lab', 'lch', 'oklab
 
 const toOutputValue = (color: Color, format: ColorFormat): Color | string => {
   if (NATIVE_SPACES.has(format)) {
-    return color.space === format ? color : new Color(color.toString(format));
+    // A step is a color of its own, even where it equals the seed: a copy, so
+    // it prints like the other steps and not in the seed's spelling.
+    return color.space === format ? new Color(color) : new Color(color.toString(format));
   }
 
   // Pure notation (hex, hex3, named, xkcd, rgba, …): store the serialized string.

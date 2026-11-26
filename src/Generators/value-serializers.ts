@@ -1,5 +1,6 @@
 import { splitTopLevel } from '../string-utils.js';
 import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
+import { authoredText } from '../TokenTypes/authored.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
 import { cssFontValue, isFontType } from '../TokenTypes/font-family.js';
@@ -417,6 +418,12 @@ export const stringifyGradientWithRefs = (
 ): string => g.toCSSWith(color => ref(color) ?? String(color));
 
 export const stringifyWithRefs = (value: TokenValue, ref: RefResolver): string => {
+  // A value still standing for the string it was parsed from holds no
+  // reference, and prints as that string.
+  if (typeof value === 'object' && authoredText(value) !== undefined) {
+    return String(value);
+  }
+
   if (value instanceof Transition) {
     return stringifyTransitionWithRefs(value, ref);
   }

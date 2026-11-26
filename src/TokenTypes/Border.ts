@@ -1,4 +1,5 @@
 import { splitTopLevelWhitespace } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { Color } from './Color/index.js';
 import { Dimension } from './Dimension.js';
 import type { RefFields } from './ref-guard.js';
@@ -251,6 +252,12 @@ export class Border implements RefFields {
 
   /** CSS `border` shorthand: `width style color`. */
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return [String(this.#width), this.#style, String(this.#color)].join(' ');
   }
 

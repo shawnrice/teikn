@@ -1,3 +1,4 @@
+import { authoredText } from './authored.js';
 import { Dimension } from './Dimension.js';
 import { cssFontFamily } from './font-family.js';
 import { WEIGHT_KEYWORDS } from './font-weight.js';
@@ -292,6 +293,12 @@ export class Typography implements RefFields {
    * is intentionally excluded — it has no place in the `font` shorthand.
    */
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     const size = String(this.#fontSize);
     const sizeLine = this.#lineHeight !== null ? `${size}/${fmt(this.#lineHeight)}` : size;
 

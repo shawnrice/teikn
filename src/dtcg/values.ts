@@ -195,7 +195,7 @@ const stringParsers: Record<string, (str: string) => unknown> = {
   },
 };
 
-const parseCssString = (str: string, dtcgType: string | undefined): unknown => {
+export const parseCssString = (str: string, dtcgType: string | undefined): unknown => {
   const parser =
     dtcgType !== undefined && Object.hasOwn(stringParsers, dtcgType)
       ? stringParsers[dtcgType]

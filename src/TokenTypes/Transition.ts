@@ -1,4 +1,5 @@
 import { splitTopLevel, splitTopLevelWhitespace } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { CubicBezier } from './CubicBezier.js';
 import { Duration } from './Duration.js';
 import { CSS_NUMBER, assertNotPaddedRef } from './parse-utils.js';
@@ -344,6 +345,12 @@ export class Transition implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     const parts: string[] = [];
 
     if (this.#property !== 'all') {
@@ -467,6 +474,12 @@ export class TransitionList implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.#layers.map(t => t.toString()).join(', ');
   }
 

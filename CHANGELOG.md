@@ -4,6 +4,13 @@
 
 ### Added
 
+- **String values are parsed into real values before plugins and generators see them.** A token
+  written as `'0 8px 16px #000'` is a `BoxShadow` inside the pipeline, so value plugins, audits and
+  every generator treat it like one built with the class. It still prints exactly as written until
+  something changes it.
+- **`kind` says what a token holds when its type name does not.**
+  `group({ type: 'elevation', kind: 'shadow' }, …)` for a group, `{ value, kind }` for one entry.
+  Kinds: `color`, `dimension`, `duration`, `easing`, `border`, `shadow`, `gradient`, `transition`.
 - **`PalettePlugin` ramps follow theme overrides and token modes.** A themed or moded seed
   regenerates the whole ramp per mode, and a seed may be a `{reference}` to a color.
 - **Parsers accept more of CSS.** Color strings take the CSS Color 4 forms (space-separated, slash

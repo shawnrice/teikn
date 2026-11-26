@@ -527,7 +527,7 @@ describe('Teikn: audit and transform see the generation token set', () => {
 
     expect(issues).toHaveLength(1);
     expect(issues[0]!.token).toContain('brand-900');
-    expect(spy.seen[0]!.find(t => t.name === 'bg')!.modes).toEqual({ dark: '#000' });
+    expect(String(spy.seen[0]!.find(t => t.name === 'bg')!.modes!.dark)).toBe('#000');
   });
 
   test('transform() expands once and audits the tokens it generated from', async () => {

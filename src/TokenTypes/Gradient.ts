@@ -1,4 +1,5 @@
 import { splitTopLevel } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { Color } from './Color/index.js';
 import { CSS_NUMBER, formatNumber } from './parse-utils.js';
 import type { RefFields } from './ref-guard.js';
@@ -384,6 +385,12 @@ export class LinearGradient implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.toCSSWith(String);
   }
 
@@ -639,6 +646,12 @@ export class RadialGradient implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.toCSSWith(String);
   }
 
@@ -765,6 +778,12 @@ export class GradientList implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.#layers.map(g => g.toString()).join(', ');
   }
 

@@ -1,4 +1,5 @@
 import { clamp } from '../utils.js';
+import { authoredText } from './authored.js';
 import { CSS_NUMBER, formatNumber, tidy, tidySum } from './parse-utils.js';
 import { assertNotRef } from './ref-guard.js';
 
@@ -255,6 +256,12 @@ export class CubicBezier {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return `cubic-bezier(${this.controlPoints.map(formatNumber).join(', ')})`;
   }
 

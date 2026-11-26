@@ -1,6 +1,7 @@
 import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, ModeValues, Token, TokenValue } from './Token.js';
+import { carryAuthoredText } from './TokenTypes/authored.js';
 import { cssFontValue, isFontType } from './TokenTypes/font-family.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
@@ -25,7 +26,10 @@ const isLeafValue = (value: unknown): value is object =>
 
 // Every leaf value class takes an instance of itself and returns an equal one.
 const copyLeaf = (value: object): unknown =>
-  new (value.constructor as new (source: unknown) => unknown)(value);
+  carryAuthoredText({
+    from: value,
+    to: new (value.constructor as new (source: unknown) => unknown)(value),
+  });
 
 type ResolveArgs = {
   value: unknown;
@@ -131,7 +135,7 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
       }
 
       try {
-        return value.__teikn_fromFields__(resolved);
+        return carryAuthoredText({ from: value, to: value.__teikn_fromFields__(resolved) });
       } catch (cause) {
         const refs = Object.entries(fields)
           .filter(([, v]) => isRef(v))

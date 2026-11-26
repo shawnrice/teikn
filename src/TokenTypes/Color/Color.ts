@@ -1,3 +1,4 @@
+import { authoredText } from '../authored.js';
 import { assertNotRef } from '../ref-guard.js';
 import type { Space, SpaceData } from './ColorSpace.js';
 import { convertWithIntermediates } from './ColorSpace.js';
@@ -1080,6 +1081,11 @@ export class Color {
 
   /** Convert to a string in the specified format */
   toString(type?: ColorFormat): string {
+    // With no format asked for, a color parsed from a token's string prints as written.
+    return (type === undefined ? authoredText(this) : undefined) ?? this.#print(type);
+  }
+
+  #print(type?: ColorFormat): string {
     // Alpha as it will be printed: one that rounds to 1 serializes as opaque,
     // so the string picks the same variant when it is parsed and printed again.
     const alpha = round(PRECISION_ALPHA, this.#alpha);

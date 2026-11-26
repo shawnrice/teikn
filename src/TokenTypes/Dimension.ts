@@ -1,3 +1,4 @@
+import { authoredText } from './authored.js';
 import { CSS_NUMBER, formatNumber, tidy, tidySum } from './parse-utils.js';
 import { assertNotRef } from './ref-guard.js';
 
@@ -325,6 +326,12 @@ export class Dimension {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return `${formatNumber(this.#value)}${this.#unit}`;
   }
 

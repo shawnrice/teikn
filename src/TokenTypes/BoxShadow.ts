@@ -1,4 +1,5 @@
 import { splitTopLevel, splitTopLevelWhitespace } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { Color } from './Color/index.js';
 import { Dimension, isDimensionUnit } from './Dimension.js';
 import { CSS_NUMBER, formatNumber, tidy } from './parse-utils.js';
@@ -337,6 +338,12 @@ export class BoxShadow implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     const parts: string[] = [];
 
     if (this.#inset) {
@@ -444,6 +451,12 @@ export class BoxShadowList implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.#layers.map(s => s.toString()).join(', ');
   }
 

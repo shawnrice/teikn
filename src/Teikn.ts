@@ -15,6 +15,7 @@ import {
   TypeScript,
   TypeScriptDeclarations,
 } from './Generators/index.js';
+import { normalizeTokens } from './normalize.js';
 import type { AuditIssue } from './Plugins/index.js';
 import {
   AlphaMultiplyPlugin,
@@ -420,8 +421,10 @@ export class Teikn {
     // to expand plugins as a mode — letting a ramp recompute per theme instead
     // of freezing at the default value. `theme()` already authors override keys
     // against the pre-expand token set, so this is the consistent apply point.
-    const withThemes = applyThemes(this.themes, tokens);
-    const expanded = this.expand(withThemes);
+    // Strings become the values their kind says they are before any plugin
+    // sees them, and again for the tokens an expand plugin adds.
+    const withThemes = normalizeTokens(applyThemes(this.themes, tokens));
+    const expanded = normalizeTokens(this.expand(withThemes));
 
     // Validate after expand so plugin-added tokens (and themed modes) are also
     // covered. If expand plugins are disabled or add no tokens, `expanded`

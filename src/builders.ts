@@ -30,17 +30,21 @@ export type TypeArg = string | TypeSpec;
 const normalizeTypeArg = (arg: TypeArg): TypeSpec =>
   typeof arg === 'string' ? { type: arg } : arg;
 
-// Attach the optional `preview` hint to a built token. Kept as a helper so
-// the three group builders stamp it identically and only when present.
-const withPreview = <T extends Token>(token: T, preview: TypeSpec['preview']): T =>
-  preview ? { ...token, preview } : token;
+// Attach the optional `preview` and `kind` hints to a built token. Kept as a
+// helper so the three group builders stamp them identically and only when
+// present. An entry's own `kind` wins over its group's.
+const withPreview = <T extends Token>(token: T, { preview, kind }: Omit<TypeSpec, 'type'>): T => ({
+  ...token,
+  ...(preview ? { preview } : {}),
+  ...(kind && !token.kind ? { kind } : {}),
+});
 
 // Numeric-string keys (e.g. "0", "1") are valid array indices — defining a
 // property at that key overwrites the array slot, corrupting iteration.
 // Skip the by-name shortcut for these; access the value via .find(...) instead.
 const isArrayIndex = (n: string): boolean => /^\d+$/.test(n) && Number(n) < 2 ** 32 - 1;
 
-const INPUT_KEYS: ReadonlySet<string> = new Set(['value', 'usage', 'modes', 'link']);
+const INPUT_KEYS: ReadonlySet<string> = new Set(['value', 'usage', 'modes', 'link', 'kind']);
 
 const isTokenInputObject = (v: unknown): v is TokenInputObject =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v) && 'value' in v;
@@ -56,12 +60,16 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
     if (unknown !== undefined) {
       throw new Error(
         `token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
-          `An entry with \`value\` takes only \`usage\`, \`modes\` and \`link\`.`,
+          `An entry with \`value\` takes only \`usage\`, \`modes\`, \`kind\` and \`link\`.`,
       );
     }
 
-    const { value, usage, modes, link } = input;
+    const { value, usage, modes, link, kind } = input;
     const token: Omit<Token, 'type'> = { name, value };
+
+    if (kind) {
+      token.kind = kind;
+    }
 
     if (usage) {
       token.usage = usage;
@@ -165,10 +173,10 @@ export const group = <E extends Record<string, TokenInput>>(
     throw new TypeError(`group(): entries must be a plain object, got ${typeof entries}`);
   }
 
-  const { type, preview } = normalizeTypeArg(typeArg);
+  const { type, ...hints } = normalizeTypeArg(typeArg);
 
   const result = Object.entries(entries).map(([name, input]) =>
-    withPreview({ ...resolveTokenInput(name, input), type, group: type }, preview),
+    withPreview({ ...resolveTokenInput(name, input), type, group: type }, hints),
   );
 
   for (const token of result) {
@@ -216,7 +224,7 @@ export const scale = (
     throw new TypeError(`scale(): values must be a plain object or array, got ${typeof values}`);
   }
 
-  const { type, preview } = normalizeTypeArg(typeArg);
+  const { type, ...hints } = normalizeTypeArg(typeArg);
 
   if (Array.isArray(values)) {
     const { names, transform = (n: number) => n, usage } = options ?? {};
@@ -233,7 +241,7 @@ export const scale = (
         token.usage = usage;
       }
 
-      return withPreview(token, preview);
+      return withPreview(token, hints);
     });
   }
 
@@ -293,13 +301,10 @@ export const composite = (
   typeArg: TypeArg,
   entries: Record<string, CompositeTokenInput>,
 ): Token[] => {
-  const { type, preview } = normalizeTypeArg(typeArg);
+  const { type, ...hints } = normalizeTypeArg(typeArg);
 
   return Object.entries(entries).map(([name, input]) => {
-    const token = withPreview(
-      { ...resolveCompositeInput(name, input), type, group: type },
-      preview,
-    );
+    const token = withPreview({ ...resolveCompositeInput(name, input), type, group: type }, hints);
     const compositeValue = token.value;
 
     if (
