@@ -8,9 +8,50 @@ export const isFontFamilyType = (type: string): boolean => /^font[-_]?family$/i.
 export const isFontNameList = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every(name => typeof name === 'string');
 
-// One family of a comma-separated stack: a comma inside quotes or parentheses
-// does not end it.
-const STACK_NAME = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\([^()]*\)|[^,])+/g;
+const PAREN_STEP: ReadonlyMap<string, number> = new Map([
+  ['(', 1],
+  [')', -1],
+]);
+
+type Scan = { names: string[]; name: string; depth: number; quote: string; escaped: boolean };
+
+// A stack split on its top-level commas: a comma inside quotes, or inside
+// parentheses at any depth (`var(--a, var(--b, Arial))`), is part of a name.
+const splitStack = (stack: string): string[] => {
+  const end = [...stack].reduce<Scan>(
+    ({ names, name, depth, quote, escaped }, char) => {
+      if (quote !== '') {
+        const closes = !escaped && char === quote;
+
+        return {
+          names,
+          name: name + char,
+          depth,
+          quote: closes ? '' : quote,
+          escaped: !escaped && char === '\\',
+        };
+      }
+
+      if (char === ',' && depth === 0) {
+        return { names: [...names, name], name: '', depth, quote, escaped: false };
+      }
+
+      const opens = char === '"' || char === "'";
+      const step = PAREN_STEP.get(char) ?? 0;
+
+      return {
+        names,
+        name: name + char,
+        depth: Math.max(0, depth + step),
+        quote: opens ? char : '',
+        escaped: false,
+      };
+    },
+    { names: [], name: '', depth: 0, quote: '', escaped: false },
+  );
+
+  return [...end.names, end.name];
+};
 
 /**
  * The family names of a font stack, each as its author wrote it (quotes
@@ -19,7 +60,7 @@ const STACK_NAME = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\([^()]*\)|[^,])+/g;
 export const fontFamilyNames = (stack: string | readonly string[]): string[] =>
   [stack]
     .flat()
-    .flatMap(part => part.match(STACK_NAME) ?? [])
+    .flatMap(splitStack)
     .map(name => name.trim())
     .filter(name => name !== '');
 
@@ -68,8 +109,12 @@ export const cssFontValue = ({ type, value }: { type: string; value: unknown }):
     return cssFontWeight(value) ?? value;
   }
 
+  // A stack prints in one spelling however it was written: a list, or a string
+  // whose names may need the quotes CSS asks for.
   if (isFontFamilyType(type)) {
-    return isFontNameList(value) ? cssFontFamily(value) : value;
+    const stack = isFontNameList(value) || (typeof value === 'string' && !isRefString(value));
+
+    return stack ? cssFontFamily(value as string | readonly string[]) : value;
   }
 
   if (type !== 'typography' || !isPlainComposite(value)) {

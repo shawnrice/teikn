@@ -384,9 +384,9 @@ describe('a font stack is printed from its list of family names', () => {
     expect(file('tokens.html')).not.toContain('Exo 2,sans-serif');
   });
 
-  test('a font-family string is emitted exactly as written, and other lists are untouched', () => {
+  test('a font-family string prints in the same spelling, and other lists are untouched', () => {
     expect(file('tokens.css')).toContain('--font-family-written: "Roboto Condensed", sans-serif;');
-    expect(file('tokens.css')).toContain('--font-family-bare: Source Sans 3;');
+    expect(file('tokens.css')).toContain('--font-family-bare: "Source Sans 3";');
     expect(file('tokens.css')).toContain('--other-list: a b c;');
     expect(file('tokens.mjs')).toContain('otherList: ["a b","c"],');
   });

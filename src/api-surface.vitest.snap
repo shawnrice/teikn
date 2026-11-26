@@ -981,7 +981,9 @@ import type { Duration } from './TokenTypes/Duration.js';
 import type { GradientList, LinearGradient, RadialGradient } from './TokenTypes/Gradient.js';
 import type { Transition, TransitionList } from './TokenTypes/Transition.js';
 import type { Typography } from './TokenTypes/Typography.js';
-export type TokenValue = string | number | Color | CubicBezier | BoxShadow | BoxShadowList | LinearGradient | RadialGradient | GradientList | Transition | TransitionList | Typography | Border | Dimension | Duration;
+export type TokenValue = string | number | Color | CubicBezier | BoxShadow | BoxShadowList | LinearGradient | RadialGradient | GradientList | Transition | TransitionList | Typography | Border | Dimension | Duration | FontStack;
+/** A font stack as a list of family names, most preferred first. */
+export type FontStack = readonly string[];
 export type CompositeValue = Record<string, TokenValue>;
 export type ModeValues = Record<string, TokenValue | CompositeValue>;
 /**

@@ -69,7 +69,9 @@
   `#rrggbbaa`; `rgba` and `hsla` remain as the legacy comma spellings. Both spellings are read.
 - **Font stacks are parsed into family names and printed per target.** DTCG gets an array of
   unquoted names; CSS gets a comma-separated list that quotes a name only when it must
-  (`"Source Sans 3"`). A `font-family` token authored as an array is a CSS list in every generator.
+  (`"Source Sans 3"`), whether the stack was written as a string or a list. In `group()`, a list
+  under a font-family type is the stack (`body: ['Inter', 'sans-serif']`), not a value and its
+  usage.
 - **`LinearGradient.reverse()` mirrors the stops and keeps the direction**, so the colors swap ends.
   It used to flip both, which rendered the same gradient.
 - **`TypeScriptDeclarations` defaults to `tokens.d.mts`**, pairing with `JavaScript`'s `tokens.mjs`.
