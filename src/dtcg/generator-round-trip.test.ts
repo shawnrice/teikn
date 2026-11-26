@@ -282,19 +282,17 @@ describe('H7: a transition always carries its delay', () => {
     expect(outputs(reparse(back))).toEqual(outputs(tokens));
   });
 
-  test('every layer of a list is written with its delay', () => {
+  // DTCG `transition` is one transition; a list has no form there.
+  test('a list of transitions is written as its CSS string, untyped', () => {
     const list = new TransitionList([
       new Transition('100ms', 'ease'),
       new Transition('1s', 'linear', '2s'),
     ]);
-    const tokens = [one('transition', list, { dark: list })];
-    const doc = serializeDtcg(tokens) as any;
+    const doc = serializeDtcg([one('transition', list, { dark: list })]) as any;
 
-    expect(doc.transition.a.$value.map((layer: any) => layer.delay)).toEqual([
-      { value: 0, unit: 's' },
-      { value: 2, unit: 's' },
-    ]);
-    expect(outputs(reparse(doc))).toEqual(outputs(tokens));
+    expect(doc.transition.a.$value).toBe(String(list));
+    expect(doc.transition.a).not.toHaveProperty('$type');
+    expect(doc.transition).not.toHaveProperty('$type');
   });
 });
 

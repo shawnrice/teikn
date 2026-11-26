@@ -159,6 +159,7 @@ const tokenToDtcg = (
   ownName: Pick<Token, 'name' | 'group'> | undefined,
   refMap: DtcgRefMap,
   toAliasPath: (name: string) => string,
+  isTyped: (name: string) => boolean,
 ): DtcgToken => {
   const relink = (value: unknown): unknown =>
     mapAliases(value, alias => `{${toAliasPath(alias.slice(1, -1))}}`);
@@ -168,11 +169,16 @@ const tokenToDtcg = (
   // *hierarchical* path (`{group.token}`), not the flat emitted name, or it
   // dangles when groups are reconstructed.
   const valueType = token.type;
-  const { value, type } = teiknToDtcg(
-    token.link ? `{${token.link}}` : token.value,
-    valueType,
-    refMap,
-  );
+  const converted = teiknToDtcg(token.link ? `{${token.link}}` : token.value, valueType, refMap);
+  const { value } = converted;
+  const modes = Object.entries(token.modes ?? {});
+  const modeValues = modes.map(([, val]) => teiknToDtcg(val, valueType, refMap));
+  // The `$type` holds for the token only when every mode is a value of it, and
+  // an alias has one only when its target does.
+  const type =
+    modeValues.every(mode => mode.type === converted.type) && (!token.link || isTyped(token.link))
+      ? converted.type
+      : undefined;
 
   if (hasNonFinite(value)) {
     throw nonFiniteError(token, '');
@@ -195,8 +201,7 @@ const tokenToDtcg = (
       ? token.type
       : undefined;
   const previous = token.extensions?.[teiknExtension];
-  const modes = Object.entries(token.modes ?? {});
-  const badMode = modes.find(([, val]) => hasNonFinite(teiknToDtcg(val, valueType, refMap).value));
+  const badMode = modes.find((_, i) => hasNonFinite(modeValues[i]!.value));
 
   if (badMode) {
     throw nonFiniteError(token, ` (mode "${badMode[0]}")`);
@@ -221,11 +226,7 @@ const tokenToDtcg = (
         }
       : {}),
     ...(modes.length > 0
-      ? {
-          mode: Object.fromEntries(
-            modes.map(([mode, val]) => [mode, relink(teiknToDtcg(val, valueType, refMap).value)]),
-          ),
-        }
+      ? { mode: Object.fromEntries(modes.map(([mode], i) => [mode, relink(modeValues[i]!.value)])) }
       : {}),
   };
 
@@ -240,7 +241,11 @@ const buildRefMap = (tokens: Token[], aliasOf: (token: Token) => string): DtcgRe
   const map: DtcgRefMap = new Map();
 
   for (const token of tokens) {
-    if (typeof token.value === 'object' && token.value !== null && !map.has(token.value)) {
+    // A token written untyped is not aliased: a typed value that pointed at it
+    // would claim a type its target does not have.
+    const typed = teiknToDtcg(token.value, token.type).type !== undefined;
+
+    if (typed && typeof token.value === 'object' && token.value !== null && !map.has(token.value)) {
       // Store the hierarchical alias path so identity/composite refs also emit
       // `{group.token}` rather than the flat emitted name.
       map.set(token.value, aliasOf(token));
@@ -371,12 +376,31 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
   const toAliasPath = (name: string): string =>
     aliasPaths.get(name) ?? (hierarchical ? name.split(separator).join('.') : name);
   const refMap = buildRefMap(tokens, aliasOf);
+  const byName = new Map<string, Token>([
+    ...tokens.toReversed().map(token => [token.name, token] as const),
+    ...tokens.map(token => [tokenKey(token), token] as const),
+  ]);
+  const isTyped = (name: string): boolean => {
+    const target = byName.get(name);
+
+    if (!target) {
+      return true;
+    }
+
+    return target.link
+      ? isTyped(target.link)
+      : teiknToDtcg(target.value, target.type).type !== undefined;
+  };
 
   const doc = emptyNode();
 
   for (const token of tokens) {
     const path = pathOf(token);
-    setNestedValue(doc, path, tokenToDtcg(token, unspelled(token, path), refMap, toAliasPath));
+    setNestedValue(
+      doc,
+      path,
+      tokenToDtcg(token, unspelled(token, path), refMap, toAliasPath, isTyped),
+    );
   }
 
   if (hierarchical) {

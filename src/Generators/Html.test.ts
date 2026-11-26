@@ -820,7 +820,7 @@ describe('Html: survey-4 preview fixes', () => {
     ).toEqual([
       ['mobile: <code>4</code>'],
       ['dense: <code>2px</code>'],
-      ['dark: <code>#ffffff</code>'],
+      ['dark: <code>#fff</code>'],
       ['dark: <code>currentColor</code>'],
       ['dark: <code>1px solid rgb(255 255 255)</code>'],
       ['dark: <code>1px solid blue</code>'],

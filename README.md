@@ -86,14 +86,14 @@ Plugins transform, expand, and validate tokens before generation. Pass every kin
 
 **Transform** (change each token via `transform(token)`):
 
-| Plugin                    | Description                                                                                           |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`)   |
-| **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (keep `primary` instead of `color-primary`)                    |
-| **RemUnitPlugin**         | Converts px Dimensions to rem (or a configurable unit)                                                |
-| **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending                              |
-| **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE` |
-| **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                       |
+| Plugin                    | Description                                                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`)                                                                                                                                                                |
+| **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (keep `primary` instead of `color-primary`)                                                                                                                                                                                 |
+| **RemUnitPlugin**         | Converts px Dimensions to rem (or a configurable unit)                                                                                                                                                                                                             |
+| **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending                                                                                                                                                                                           |
+| **NameConventionPlugin**  | Renames tokens (`camelCase`, `kebab-case`, `snake_case`, `PascalCase`, `SCREAMING_SNAKE`) before the generators run. Each generator then applies its own spelling, so the convention shows in the output only of a generator given `nameTransformer: name => name` |
+| **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                                                                                                                                                                                    |
 
 **Expand** (generate new tokens via `expand(tokens)`, run by `Teikn` after themes are applied):
 

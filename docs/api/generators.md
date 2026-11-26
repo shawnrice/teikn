@@ -39,11 +39,26 @@ one of them needs a `filename`; `TypeScript` already emits what `JavaScript` doe
 
 All generators accept:
 
-| Option     | Default    | Description                             |
-| ---------- | ---------- | --------------------------------------- |
-| `ext`      | varies     | Output file extension                   |
-| `filename` | `'tokens'` | Output filename (without extension)     |
-| `groups`   | `false`    | Generate typed group accessor functions |
+| Option     | Default    | Description                                                                                                    |
+| ---------- | ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `ext`      | varies     | Output file extension                                                                                          |
+| `filename` | `'tokens'` | Output filename (without extension)                                                                            |
+| `groups`   | `false`    | Generate typed group accessor functions (`Scss`, `ScssVars`, `JavaScript`, `TypeScript`; `CssVars` rejects it) |
+
+Each generator spells names its own way: `CssVars`, `Scss`, `ScssVars` and `Html` in kebab-case
+(`color-brand-primary`), `JavaScript`, `TypeScript`, `Json` and `Storybook` in camelCase
+(`colorBrandPrimary`). To spell them differently, pass the generator a `nameTransformer`:
+
+```typescript
+// "color_brand_primary"
+new Teikn.generators.Json({ nameTransformer: name => name.replaceAll('-', '_') });
+// Names as the tokens carry them, so a NameConventionPlugin's convention shows:
+new Teikn.generators.CssVars({ nameTransformer: name => name });
+```
+
+`CssVars`, `Scss` and `ScssVars` also take a `prefix` (a string or a list of segments) that
+namespaces every name they write, joined with `separator` (default `'-'`):
+`new CssVars({ prefix: 'acme' })` writes `--acme-color-primary`.
 
 `TypeScript` and `TypeScriptDeclarations` reject `ext`: their extensions follow `module` (`.mjs` +
 `.d.mts`, or `.cjs` + `.d.cts`). `JavaScript`, `TypeScript` and `TypeScriptDeclarations` also reject
@@ -51,7 +66,9 @@ a `filename` that already ends in a JS or TS extension (`tokens.mjs`); pass the 
 
 ## Generator-Specific Options
 
-**CssVars**: `useMediaQuery?: boolean`, `modeSelectors?: Record<string, string>`
+**CssVars**: `useMediaQuery?: boolean`, `modeSelectors?: Record<string, string>`,
+`layer?: string | { name: string; statement?: boolean }` (wraps the properties in
+`@layer <name> { … }`; `statement: true` also writes a leading `@layer <name>;`)
 
 **Storybook**:
 

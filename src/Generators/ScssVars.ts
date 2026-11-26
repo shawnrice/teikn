@@ -116,9 +116,12 @@ export class ScssVars extends Scss {
   }
 
   override describe(): GeneratorInfo | null {
-    const base = `@use '${this.options.filename ?? 'tokens'}';\n\n// Access variables with namespace\ntokens.$tokenName`;
+    const file = this.options.filename ?? 'tokens';
+    // Sass names the namespace after the last part of the path.
+    const namespace = file.split('/').pop()!.replace(/^_/, '');
+    const base = `@use '${file}';\n\n// Access variables with namespace\n${namespace}.$token-name`;
     const groupUsage = this.options.groups
-      ? `\n\n// Or use typed group accessors\ntokens.color('primary')`
+      ? `\n\n// Or use typed group accessors\n${namespace}.color('primary')`
       : '';
 
     return { format: 'SCSS Variables', usage: base + groupUsage };

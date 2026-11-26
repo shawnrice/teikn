@@ -6,7 +6,7 @@ import { Border } from '../TokenTypes/Border.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { cssFontValue } from '../TokenTypes/font-family.js';
-import { LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
+import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition } from '../TokenTypes/Transition.js';
 import { Typography } from '../TokenTypes/Typography.js';
@@ -65,6 +65,11 @@ const valueToString = (value: TokenValue | CompositeValue): string => {
 
   return String(value);
 };
+
+const isGradient = (value: unknown): boolean =>
+  value instanceof LinearGradient ||
+  value instanceof RadialGradient ||
+  value instanceof GradientList;
 
 // A mode value as text, written the way the token's base value is.
 const modeValueText = (token: Token, value: TokenValue | CompositeValue): string => {
@@ -562,7 +567,7 @@ export class Html extends Generator<HtmlOpts> {
     const modes = Object.entries(token.modes ?? {})
       .map(
         ([mode, val]) =>
-          `<div class="token-mode">${escapeHtml(mode)}: <code>${escapeHtml(modeValueText(token, val))}</code></div>`,
+          `<div class="token-mode">${escapeHtml(mode)}: <code>${escapeHtml(valueToString(val))}</code></div>`,
       )
       .join('');
 
@@ -597,6 +602,10 @@ export class Html extends Generator<HtmlOpts> {
   private renderColorToken(token: Token): string {
     const name = this.options.nameTransformer!(token.name);
     const color = toColor(token.value);
+
+    if (!color && isGradient(token.value)) {
+      return this.renderGradientToken(token);
+    }
 
     if (!color) {
       // A CSS function the browser can paint but `Color` cannot read

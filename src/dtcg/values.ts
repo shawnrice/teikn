@@ -642,7 +642,13 @@ const dimFieldToDtcg = (value: Dimension | string, refMap?: DtcgRefMap): unknown
     return dtcgAlias(refName);
   }
 
-  return value instanceof Dimension ? { value: value.value, unit: value.unit } : value;
+  if (!(value instanceof Dimension)) {
+    return value;
+  }
+
+  // DTCG `dimension` has no percentages: written as the string, which leaves
+  // the composite holding it untyped.
+  return value.unit === '%' ? value.toString() : { value: value.value, unit: value.unit };
 };
 
 const colorFieldToDtcg = (value: Color | string, refMap?: DtcgRefMap): unknown => {
@@ -834,9 +840,9 @@ const convertInstance = (value: unknown, refMap?: DtcgRefMap): DtcgConverted | n
   }
 
   if (value instanceof GradientList) {
-    const layers = value.layers.map(g => gradientToDtcg(g, refMap));
+    const [only, ...more] = value.layers.map(g => gradientToDtcg(g, refMap));
 
-    return layers.includes(null) ? untyped(value.toString()) : as(DtcgTypes.gradient, layers);
+    return only && more.length === 0 ? as(DtcgTypes.gradient, only) : untyped(value.toString());
   }
 
   if (value instanceof Dimension) {
@@ -849,11 +855,10 @@ const convertInstance = (value: unknown, refMap?: DtcgRefMap): DtcgConverted | n
     return as(DtcgTypes.duration, durationToDtcg(value));
   }
 
+  // DTCG `transition` is one transition and `gradient` one list of stops:
+  // neither has a form for several layers.
   if (value instanceof TransitionList) {
-    return as(
-      DtcgTypes.transition,
-      value.layers.map(t => transitionToDtcg(t, refMap)),
-    );
+    return untyped(value.toString());
   }
 
   if (value instanceof Transition) {
@@ -861,17 +866,32 @@ const convertInstance = (value: unknown, refMap?: DtcgRefMap): DtcgConverted | n
   }
 
   if (value instanceof Typography) {
-    return as(DtcgTypes.typography, typographyToDtcg(value, refMap));
+    return structured(DtcgTypes.typography, typographyToDtcg(value, refMap));
   }
 
   if (value instanceof Border) {
-    return as(DtcgTypes.border, borderToDtcg(value, refMap));
+    return structured(DtcgTypes.border, borderToDtcg(value, refMap));
   }
 
   return null;
 };
 
 const untyped = (value: unknown): DtcgConverted => ({ value: value as DtcgValue });
+
+// A wrapper's fields as its type, unless one holds what the type cannot: a
+// string where a dimension or color belongs, a keyword for a number.
+const structured = (type: string, fields: Record<string, unknown>): DtcgConverted => {
+  const typedFields = compositeFieldTypes[type] ?? {};
+  const checks = fieldChecks[type] ?? {};
+  const fits = Object.entries(fields).every(
+    ([key, val]) =>
+      isAlias(val) ||
+      ((!Object.hasOwn(typedFields, key) || typeof val !== 'string') &&
+        (!Object.hasOwn(checks, key) || checks[key]!(val))),
+  );
+
+  return fits ? as(type, fields) : untyped(fields);
+};
 
 // First-class values nested in arrays and objects (a list of dimensions, a
 // border's `style.dashArray`), which have no DTCG type of their own.
@@ -1039,6 +1059,8 @@ const convertComposite = (
     const converted = convertInstance(val);
 
     if (converted !== null) {
+      expressible &&= fieldType === undefined || converted.type === fieldType;
+
       return [key, converted.value];
     }
 
@@ -1078,10 +1100,12 @@ const convertComposite = (
   });
 
   const result = Object.fromEntries(fields) as DtcgValue;
-  // A font family or weight is never an object.
-  const scalarOnly = dtcgType === DtcgTypes.fontFamily || dtcgType === DtcgTypes.fontWeight;
+  // Only a composite type, or a stroke style, is ever an object.
+  const holdsObject =
+    dtcgType !== undefined &&
+    (Object.hasOwn(requiredFields, dtcgType) || dtcgType === DtcgTypes.strokeStyle);
 
-  return dtcgType !== undefined && expressible && !scalarOnly
+  return dtcgType !== undefined && expressible && holdsObject
     ? { value: result, type: dtcgType }
     : untyped(result);
 };
@@ -1093,7 +1117,15 @@ const arrayIsOfType = (value: unknown[], dtcgType: string): boolean => {
     return isCubicBezierArray(value);
   }
 
-  return dtcgType === DtcgTypes.fontFamily ? isFontNameList(value) : listTypes.has(dtcgType);
+  if (dtcgType === DtcgTypes.fontFamily) {
+    return isFontNameList(value);
+  }
+
+  // A shadow may be a list of layers and a gradient is a list of stops; a
+  // transition has no list form.
+  return (
+    dtcgType === DtcgTypes.shadow || (dtcgType === DtcgTypes.gradient && value.every(isPlainObject))
+  );
 };
 
 /**

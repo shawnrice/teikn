@@ -285,10 +285,12 @@ describe('whitespace-padded {ref} strings', () => {
     expect(() => new Typography({ ...base, fontFamily: ' {font.body} ' })).toThrow(
       /surrounding whitespace/,
     );
-    expect(() => new Typography({ ...base, fontSize: ' {size} ' })).toThrow('Invalid dimension');
+    expect(() => new Typography({ ...base, fontSize: ' {size} ' })).toThrow('must be a CSS length');
     expect(() => new Typography({ ...base, fontWeight: ' {w} ' })).toThrow(/finite number/);
     expect(() => new Typography({ ...base, lineHeight: ' {lh} ' })).toThrow(/finite number/);
-    expect(() => new Typography({ ...base, letterSpacing: ' {ls} ' })).toThrow('Invalid dimension');
+    expect(() => new Typography({ ...base, letterSpacing: ' {ls} ' })).toThrow(
+      'must be a CSS length',
+    );
   });
 
   test('exact refs still pass through', () => {

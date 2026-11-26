@@ -34,13 +34,22 @@ const toFamily = (value: string | readonly string[]): string | readonly string[]
 // A unitless field is a number, or a `{ref}` string emitted verbatim.
 const fmt = (n: number | string): string => (typeof n === 'number' ? formatNumber(n) : n);
 
+// A function (`clamp(...)`, `calc(...)`, `var(...)`) or one of a field's own
+// keywords is CSS teikn does not read: it is kept as written.
+const isCssFunction = (value: unknown): value is string =>
+  typeof value === 'string' && /^-?[a-z][a-z-]*\(.*\)$/is.test(value);
+
+const SIZE_KEYWORDS = new Set(
+  'xx-small x-small small medium large x-large xx-large xxx-large smaller larger math'.split(' '),
+);
+
 // fontSize / letterSpacing are lengths. We accept a `Dimension` or a CSS
 // string and coerce to `Dimension`, mirroring how `Transition` coerces its
 // `Duration` fields. A bare `number` is rejected: a length without a unit is
 // ambiguous (px? rem?), and forcing the author to say `dim(16, "px")` / `dp(16)`
 // keeps the unit explicit.
 const toDimension = (value: Dimension | string, field: string): Dimension | string => {
-  if (value instanceof Dimension) {
+  if (value instanceof Dimension || (field === 'fontSize' && SIZE_KEYWORDS.has(value))) {
     return value;
   }
 
@@ -51,11 +60,18 @@ const toDimension = (value: Dimension | string, field: string): Dimension | stri
     );
   }
 
-  if (isRefString(value)) {
+  if (isRefString(value) || isCssFunction(value)) {
     return value;
   }
 
-  return new Dimension(value);
+  // An object (`{ value, unit }`) is the constructor's to read or refuse.
+  const parsed = typeof value === 'string' ? Dimension.tryParse(value) : new Dimension(value);
+
+  if (parsed === null) {
+    throw new Error(`Typography ${field} must be a CSS length, got ${JSON.stringify(value)}`);
+  }
+
+  return parsed;
 };
 
 const numberRe = new RegExp(`^${CSS_NUMBER}$`, 'i');
@@ -63,7 +79,11 @@ const numberRe = new RegExp(`^${CSS_NUMBER}$`, 'i');
 // fontWeight / lineHeight are unitless numbers (see the DTCG `number` type).
 // A numeric string is tolerated so authors can paste values from a spec.
 const toNumber = (value: number | string, field: string): number | string => {
-  if (isRefString(value)) {
+  if (
+    (field === 'lineHeight' && value === 'normal') ||
+    isRefString(value) ||
+    isCssFunction(value)
+  ) {
     return value;
   }
 
@@ -108,6 +128,11 @@ const toFontWeight = (value: number | string): number | string => {
 };
 
 const toLineHeight = (value: number | string): number | string => {
+  // A line height may also be a length or a percentage (`24px`, `150%`).
+  if (typeof value === 'string' && !numberRe.test(value.trim()) && Dimension.tryParse(value)) {
+    return value;
+  }
+
   const lineHeight = toNumber(value, 'lineHeight');
 
   if (typeof lineHeight === 'number' && lineHeight < 0) {

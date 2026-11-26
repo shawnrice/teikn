@@ -315,7 +315,8 @@ describe('serializeDtcg', () => {
     expect(doc.g).not.toHaveProperty('$type');
     expect(doc.g.$extensions.teikn.type).toBe('gradient');
     expect(doc.g.$extensions.mode.dark).toBe(String(value));
-    expect(doc.ok.$type).toBe('gradient');
+    // A mode the type cannot hold leaves the whole token untyped.
+    expect(doc.ok).not.toHaveProperty('$type');
     expect(doc.ok.$extensions.mode.dark).toBe(String(value));
   });
 

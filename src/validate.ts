@@ -235,6 +235,15 @@ const validateModes = (
       continue;
     }
 
+    if (Array.isArray(modeValue) && !Array.isArray(token.value) && kindOf(token) !== 'fontFamily') {
+      issue(
+        'error',
+        token.name,
+        `[mode "${mode}"] A mode takes a value, not a [value, usage] pair`,
+      );
+      continue;
+    }
+
     validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
   }
 };

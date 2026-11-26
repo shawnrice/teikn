@@ -82,7 +82,7 @@ export class JavaScript extends Generator<JavaScriptOpts> {
       return `${groupName}('${shortName}')`;
     }
 
-    return `tokens.${nameTransformer!(token.name)}`;
+    return `tokens${propertyAccess(nameTransformer!(token.name))}`;
   }
 
   override header(): string {

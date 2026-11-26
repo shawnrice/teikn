@@ -36,14 +36,14 @@ with that name; qualify it to target one group. A key that matches no token is r
 and `revert-layer` untouched. Any other color string that cannot be parsed is also passed through
 unchanged; `validate()` reports it as a warning.
 
-| Plugin                    | Description                                                                                                                                               |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`), including colors nested in shadows/borders/gradients |
-| **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (e.g., keep `primary` as `primary` instead of `color-primary`)                                                     |
-| **RemUnitPlugin**         | Converts px Dimensions to rem (or configurable unit). Options: `base` (default 16), `targetUnit` (default `'rem'`)                                        |
-| **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending. Options: `background` (default `'#ffffff'`)                                     |
-| **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE`                                                     |
-| **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                                                                           |
+| Plugin                    | Description                                                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`), including colors nested in shadows/borders/gradients                                                                                                          |
+| **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (e.g., keep `primary` as `primary` instead of `color-primary`)                                                                                                                                                              |
+| **RemUnitPlugin**         | Converts px Dimensions to rem (or configurable unit). Options: `base` (default 16), `targetUnit` (default `'rem'`)                                                                                                                                                 |
+| **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending. Options: `background` (default `'#ffffff'`)                                                                                                                                              |
+| **NameConventionPlugin**  | Renames tokens (`camelCase`, `kebab-case`, `snake_case`, `PascalCase`, `SCREAMING_SNAKE`) before the generators run. Each generator then applies its own spelling, so the convention shows in the output only of a generator given `nameTransformer: name => name` |
+| **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                                                                                                                                                                                    |
 
 ### Writing a transform
 

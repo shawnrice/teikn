@@ -34,7 +34,7 @@ describe('SCSS Vars Generator tests', () => {
     const gen = new Generator();
     const desc = gen.describe();
     expect(desc.format).toBe('SCSS Variables');
-    expect(desc.usage).toContain('$tokenName');
+    expect(desc.usage).toContain('tokens.$token-name');
   });
 
   test('describe() with groups: true includes group accessor usage', () => {

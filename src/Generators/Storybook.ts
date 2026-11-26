@@ -12,6 +12,7 @@ import {
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import { JavaScript } from './JavaScript.js';
+import { propertyAccess } from './js-emit.js';
 import { TypeScript } from './TypeScript.js';
 import { flattenLinkedModes, quoteString } from './value-serializers.js';
 
@@ -190,7 +191,7 @@ export class Storybook extends Generator<StorybookOpts> {
   }
 
   override tokenUsage(token: Token): string | null {
-    return `tokens.${this.keyTransformer()(token.name)}`;
+    return `tokens${propertyAccess(this.keyTransformer()(token.name))}`;
   }
 
   override header(): string {

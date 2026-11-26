@@ -59,7 +59,8 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
     if (unknown !== undefined) {
       throw new Error(
         `token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
-          `An entry with \`value\` takes only \`usage\`, \`modes\` and \`link\`.`,
+          `An entry with \`value\` takes only \`usage\`, \`modes\` and \`link\`. ` +
+          `If the object is itself the value, declare it with composite().`,
       );
     }
 
@@ -100,7 +101,12 @@ const resolveCompositeInput = (name: string, input: CompositeTokenInput): Omit<T
     return resolveTokenInput(name, input as TokenInputObject);
   }
 
-  if (typeof input === 'object' && 'value' in input && typeof input.value === 'object') {
+  // `{ value, usage }` is an entry whatever `value` holds; an object with any
+  // other key beside an object `value` is a mistake, reported below.
+  const keys = typeof input === 'object' ? Object.keys(input) : [];
+  const wraps = keys.length > 1 && keys.every(key => COMPOSITE_ENTRY_KEYS.has(key));
+
+  if (typeof input === 'object' && 'value' in input && (typeof input.value === 'object' || wraps)) {
     const obj = input as { value: CompositeInput; usage?: string; modes?: Record<string, any> };
     const unknown = Object.keys(obj).find(key => !COMPOSITE_ENTRY_KEYS.has(key));
 
@@ -516,6 +522,14 @@ export const theme = (
     // A `ref()` or `{ value }` input is unwrapped, as `group()` unwraps one. An
     // object with any other key is a composite value that has a `value` field.
     const input: unknown = overrides[key];
+
+    if (isTokenInputObject(input) && (input.link !== undefined || input.modes !== undefined)) {
+      throw new Error(
+        `Theme "${name}": the override for "${key}" carries \`${input.link !== undefined ? 'link' : 'modes'}\`. ` +
+          `A theme override is one value: use ref() without \`link\`, and one theme per mode.`,
+      );
+    }
+
     const wraps =
       isTokenInputObject(input) && Object.keys(input).every(field => INPUT_KEYS.has(field));
 

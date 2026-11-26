@@ -117,7 +117,7 @@ const CASES: MatrixCase[] = [
         ]),
       ]),
     cssContains: 'linear-gradient(to bottom, var(--ink) 0%',
-    dtcgAlias: v => v[0][0].color,
+    dtcgAlias: v => v[0].color,
     validateField: /field "layers\.stops\.color"/,
     nestedColor: v => (v as GradientList).layers[0]!.stops[0]!.color as Color,
   },

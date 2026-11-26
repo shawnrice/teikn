@@ -88,9 +88,12 @@ export const sortPlugins = (plugins: Plugin[]): Plugin[] => {
     for (const dep of plugin.runAfter) {
       // A subclass stands in for the class a `runAfter` names. A plugin is not
       // its own dependency by inheritance, only by naming itself.
-      plugins
-        .filter(p => (p === plugin ? name === dep : classNames(p).includes(dep)))
-        .forEach(visit);
+      // Nor does a sibling stand in for the base class they share.
+      const inherits = name !== dep && classNames(plugin).includes(dep);
+      const stands = (p: Plugin): boolean =>
+        inherits ? p.constructor.name === dep : classNames(p).includes(dep);
+
+      plugins.filter(p => (p === plugin ? name === dep : stands(p))).forEach(visit);
     }
 
     visiting.delete(plugin);
