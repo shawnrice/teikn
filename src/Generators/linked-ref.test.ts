@@ -183,3 +183,56 @@ describe('linked top-level refs', () => {
     expect(css).toContain('--color-surface: var(--color-neutral-50);');
   });
 });
+
+// A custom property holding `var(--target)` is resolved on the element that
+// declares it and inherited as the result. Declared once at the root, an alias
+// would keep the root's value under a mode applied lower in the tree.
+describe('a linked ref follows its target into a mode block', () => {
+  const colors = () =>
+    group('color', {
+      base: { value: '#fff', modes: { dark: '#000' } },
+      fixed: '#f00',
+      alias: ref('base', { link: true }),
+      chained: ref('alias', { link: true }),
+      still: ref('fixed', { link: true }),
+      pinned: { ...ref('base', { link: true }), modes: { dark: '#111' } },
+    });
+  const block = (css: string, selector: string): string =>
+    css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)));
+
+  test('the alias is declared again where its target changes', () => {
+    const css = build([new Teikn.generators.CssVars({ dateFn: () => null })], colors()).get(
+      'tokens.css',
+    )!;
+    const dark = block(css, '[data-theme="dark"]');
+
+    expect(dark).toContain('--color-base: #000;');
+    expect(dark).toContain('--color-alias: var(--color-base);');
+    expect(dark).toContain('--color-chained: var(--color-alias);');
+  });
+
+  test('an alias to a token the mode leaves alone, or with a value of its own, is not', () => {
+    const css = build([new Teikn.generators.CssVars({ dateFn: () => null })], colors()).get(
+      'tokens.css',
+    )!;
+    const dark = block(css, '[data-theme="dark"]');
+
+    expect(dark).not.toContain('--color-still');
+    expect(dark).toContain('--color-pinned: #111;');
+    expect(dark.match(/--color-pinned/g)).toHaveLength(1);
+  });
+
+  test('it holds under a custom selector and a media query', () => {
+    const css = build(
+      [
+        new Teikn.generators.CssVars({
+          dateFn: () => null,
+          modeSelectors: { dark: { atRule: '@media (prefers-color-scheme: dark)' } },
+        }),
+      ],
+      colors(),
+    ).get('tokens.css')!;
+
+    expect(css.slice(css.indexOf('@media'))).toContain('--color-alias: var(--color-base);');
+  });
+});

@@ -110,6 +110,8 @@
 
 ### Fixed
 
+- **A linked reference follows its target into a mode block.** CssVars declares the alias again in
+  every mode that changes what it points at, so it holds when the mode is applied below the root.
 - **Out-of-gamut `lab()`/`lch()`/`xyz()` colors are gamut-mapped into sRGB** by CSS Color 4 chroma
   reduction instead of a per-channel clip.
 - **Color:** negative HSL hues, invalid hex from fractional RGB, alpha dropped by

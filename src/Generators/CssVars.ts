@@ -67,6 +67,10 @@ const parseModeSelector = (
   return { atRule: null, selector: raw };
 };
 
+// Whether a token has a value of its own in a mode.
+const sets = ({ token, mode }: { token: Token; mode: string }): boolean =>
+  token.modes !== undefined && Object.hasOwn(token.modes, mode);
+
 export class CssVars extends Generator<CssVarsOpts> {
   #refMap: Map<unknown, string> = new Map();
 
@@ -170,6 +174,41 @@ export class CssVars extends Generator<CssVarsOpts> {
     const modeMap = this.buildModeMap(tokens, (_key, val, _mode, token) => {
       return `  --${this.#emit(token.name)}: ${cssValue(val)};`;
     });
+
+    // A property holding `var(--target)` is resolved where it is declared and
+    // inherited as the result, so an alias declared only at the root keeps the
+    // root's value under a mode applied lower in the tree. Each mode that
+    // changes what an alias points at declares the alias again.
+    const byName = new Map(tokens.map(token => [token.name, token]));
+    const follows = ({
+      token,
+      mode,
+      seen,
+    }: {
+      token: Token;
+      mode: string;
+      seen: Set<Token>;
+    }): boolean => {
+      const target = token.link === undefined ? undefined : byName.get(token.link);
+
+      if (target === undefined || seen.has(target)) {
+        return false;
+      }
+
+      return (
+        sets({ token: target, mode }) ||
+        follows({ token: target, mode, seen: new Set([...seen, target]) })
+      );
+    };
+
+    for (const [mode, vars] of modeMap) {
+      const aliases = tokens
+        .filter(token => token.link !== undefined && !sets({ token, mode }))
+        .filter(token => follows({ token, mode, seen: new Set([token]) }))
+        .map(token => `  --${this.#emit(token.name)}: var(--${this.#emit(token.link!)});`);
+
+      vars.push(...aliases);
+    }
 
     const blocks = [`:root {`, rootVars.join(EOL), `}`];
 

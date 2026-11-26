@@ -464,6 +464,9 @@ describe('integration: derived and linked tokens under a theme', () => {
     const css = cssFor({ themes: [theme('dark', palette, { primary: '#3399ff' })] }, palette);
 
     expect(blockOf(css, ':root {')).toContain('--color-surface: var(--color-primary)');
-    expect(blockOf(css, '[data-theme="dark"] {')).not.toContain('--color-surface');
+    // Declared again beside the target's override, so it follows it wherever the mode is applied.
+    expect(blockOf(css, '[data-theme="dark"] {')).toContain(
+      '--color-surface: var(--color-primary);',
+    );
   });
 });

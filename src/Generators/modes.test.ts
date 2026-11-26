@@ -250,7 +250,7 @@ describe('references and modes agree in every generator', () => {
   // A linked ref is a live alias where the format has one, and is flattened
   // (in the default and in every mode) where it does not.
   test.each([
-    ['CssVars', ['var(--color-primary)']],
+    ['CssVars', ['var(--color-primary)', 'var(--color-primary)']],
     ['Scss', ['#0066cc', '#3399ff']],
     ['ScssVars', ['$color-primary', '#3399ff']],
     ['JavaScript', ["'#0066cc'", "'#3399ff'"]],
@@ -268,7 +268,8 @@ describe('references and modes agree in every generator', () => {
 
     expect(emitted(files.get(file)!, 'color-linked')).toEqual(expected);
 
-    if (expected.length > 1) {
+    // In a mode, a generator that cannot alias gives the linked token the value a plain one gets.
+    if (expected.length > 1 && name !== 'CssVars') {
       expect(emitted(files.get(file)!, 'color-linked').slice(1)).toEqual(
         emitted(files.get(file)!, 'color-plain').slice(1),
       );
