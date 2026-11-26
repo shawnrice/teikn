@@ -20,7 +20,22 @@ const kindByType: ReadonlyMap<string, ValueKind> = new Map([
   ['shadow', 'shadow'],
   ['gradient', 'gradient'],
   ['transition', 'transition'],
+  ['typography', 'typography'],
 ]);
+
+/** The kind of each field of a composite kind that holds a value of its own. */
+export const fieldKinds: Partial<Record<ValueKind, Readonly<Record<string, ValueKind>>>> = {
+  border: { width: 'dimension', color: 'color' },
+  shadow: {
+    offsetX: 'dimension',
+    offsetY: 'dimension',
+    blur: 'dimension',
+    spread: 'dimension',
+    color: 'color',
+  },
+  transition: { duration: 'duration', delay: 'duration', timingFunction: 'easing' },
+  typography: { fontSize: 'dimension', letterSpacing: 'dimension' },
+};
 
 // The spellings of the two font types, as they have always been matched.
 const FONT_FAMILY_TYPE = /^font[-_]?family$/i;

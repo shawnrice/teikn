@@ -1,8 +1,9 @@
 import { parseCssString } from './dtcg/values.js';
-import { kindOf } from './kinds.js';
+import { fieldKinds, kindOf } from './kinds.js';
 import type { CompositeValue, ModeValues, Token, TokenValue, ValueKind } from './Token.js';
 import { withAuthoredText } from './TokenTypes/authored.js';
 import { isRefString } from './TokenTypes/ref-guard.js';
+import { isFirstClassValue } from './type-classifiers.js';
 
 // The parser for each kind, by the name the string parsers go by.
 const parserName: Partial<Record<ValueKind, string>> = {
@@ -25,6 +26,10 @@ type Value = TokenValue | CompositeValue;
  * is, as is anything that is not a string.
  */
 const parsed = ({ kind, value }: { kind: ValueKind; value: Value }): Value => {
+  if (isPlainComposite(value)) {
+    return parsedFields({ kind, value });
+  }
+
   if (typeof value !== 'string') {
     return value;
   }
@@ -37,6 +42,27 @@ const parsed = ({ kind, value }: { kind: ValueKind; value: Value }): Value => {
   }
 
   return (text.includes('{') ? result : withAuthoredText({ value: result, text })) as Value;
+};
+
+const isPlainComposite = (value: unknown): value is CompositeValue =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !isFirstClassValue(value);
+
+// A plain composite keeps its shape; each field its kind knows is parsed.
+const parsedFields = ({ kind, value }: { kind: ValueKind; value: CompositeValue }): Value => {
+  const kinds = fieldKinds[kind];
+
+  if (kinds === undefined) {
+    return value;
+  }
+
+  const fields = Object.entries(value).map(([name, field]): [string, TokenValue] => [
+    name,
+    Object.hasOwn(kinds, name)
+      ? (parsed({ kind: kinds[name]!, value: field }) as TokenValue)
+      : field,
+  ]);
+
+  return fields.some(([name, field]) => field !== value[name]) ? Object.fromEntries(fields) : value;
 };
 
 const normalizeToken = (token: Token): Token => {

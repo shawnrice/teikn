@@ -169,3 +169,83 @@ describe('references through values written as strings', () => {
     expect(css({ set })).toContain('--card-a: 4px x;');
   });
 });
+
+describe('the fields of a plain composite are values too', () => {
+  const set = tokens(
+    composite('border', { line: { width: '16px', style: 'solid', color: '#ff0000' } }),
+    composite('shadow', {
+      card: { offsetX: '0px', offsetY: '8px', blur: '16px', spread: '0px', color: '#ff0000' },
+    }),
+    composite('transition', {
+      fade: { duration: '200ms', timingFunction: 'ease-in', delay: '0s' },
+    }),
+  );
+
+  test('they print as written when nothing changes them', () => {
+    const files = run({ set });
+
+    expect(files.get('tokens.css')).toContain('--border-line: 16px solid #ff0000;');
+    expect(files.get('tokens.css')).toContain('--shadow-card: 0px 8px 16px 0px #ff0000;');
+    expect(files.get('tokens.mjs')).toContain(
+      'borderLine: {"width":"16px","style":"solid","color":"#ff0000"},',
+    );
+  });
+
+  test('a value plugin reaches a field written as a string', () => {
+    const hsl = css({ set, plugins: [new ColorTransformPlugin({ type: 'hsl' })] });
+    const rem = run({ set, plugins: [new RemUnitPlugin()] });
+
+    expect(hsl).toContain('--border-line: 16px solid hsl(0 100% 50%);');
+    expect(hsl).toContain('--shadow-card: 0px 8px 16px 0px hsl(0 100% 50%);');
+    expect(rem.get('tokens.css')).toContain('--border-line: 1rem solid #ff0000;');
+    expect(rem.get('tokens.mjs')).toContain('"width":"1rem"');
+  });
+
+  test('a kind gives a composite of any type name its fields', () => {
+    const outline = composite(
+      { type: 'outline', kind: 'border' },
+      { focus: { width: '2px', style: 'solid', color: '#0000ff' } },
+    );
+
+    expect(css({ set: outline, plugins: [new ColorTransformPlugin({ type: 'hsl' })] })).toContain(
+      '--outline-focus: 2px solid hsl(240 100% 50%);',
+    );
+    expect(dtcg(outline)['outline-focus']).toMatchObject({
+      $type: 'border',
+      $value: { width: { value: 2, unit: 'px' }, style: 'solid' },
+    });
+  });
+});
+
+describe('a plain typography prints as the font shorthand by its kind, not its shape', () => {
+  const fields = {
+    fontSize: '2rem',
+    fontFamily: ['Source Sans 3', 'sans-serif'],
+    fontWeight: 'semi-bold',
+    lineHeight: 1.1,
+  };
+
+  test('a typography of any type name, given the kind, is a valid shorthand', () => {
+    const set = composite({ type: 'heading', kind: 'typography' }, { h1: fields });
+    const files = run({ set });
+
+    expect(files.get('tokens.css')).toContain(
+      '--heading-h-1: 600 2rem/1.1 "Source Sans 3", sans-serif;',
+    );
+    expect(files.get('vars.scss')).toContain('600 2rem/1.1 "Source Sans 3", sans-serif');
+    expect(files.get('tokens.mjs')).toContain('"fontWeight":600');
+  });
+
+  test('without the kind, a composite that only looks like one is left as its fields', () => {
+    const out = css({ set: composite('heading', { h1: fields }) });
+
+    expect(out).not.toContain('2rem/1.1');
+    expect(out).toContain('--heading-h-1: 2rem ');
+  });
+
+  test('the typography type name still implies it', () => {
+    expect(css({ set: composite('typography', { h1: fields }) })).toContain(
+      '--typography-h-1: 600 2rem/1.1 "Source Sans 3", sans-serif;',
+    );
+  });
+});

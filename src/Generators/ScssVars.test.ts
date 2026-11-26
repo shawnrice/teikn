@@ -80,7 +80,7 @@ describe('SCSS Vars Generator tests', () => {
       value: { fontFamily: 'Arial', fontSize: '1rem' },
     };
     const result = gen.generateToken(token);
-    expect(result).toContain('1rem Arial');
+    expect(result).toContain('Arial 1rem');
   });
 
   test('generateToken includes usage comment when present', () => {

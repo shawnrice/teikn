@@ -80,6 +80,7 @@ export type ValueKind =
   | 'shadow'
   | 'gradient'
   | 'transition'
+  | 'typography'
   | 'fontFamily'
   | 'fontWeight';
 

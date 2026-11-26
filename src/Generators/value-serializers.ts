@@ -3,7 +3,7 @@ import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js'
 import { authoredText } from '../TokenTypes/authored.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
-import { cssFontValue, isFontToken } from '../TokenTypes/font-family.js';
+import { cssFontValue, isFontToken, isTypographyComposite } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
@@ -72,7 +72,12 @@ export const cssValue = (value: unknown): string => {
 
   // A typography prints as the `font` shorthand, which has a fixed order and no
   // letter-spacing. One with a field the shorthand cannot carry is left alone.
-  if ('fontFamily' in obj && 'fontSize' in obj && Object.keys(obj).every(isFontField)) {
+  if (
+    isTypographyComposite(obj) &&
+    'fontFamily' in obj &&
+    'fontSize' in obj &&
+    Object.keys(obj).every(isFontField)
+  ) {
     const { fontStyle, fontWeight, fontSize, lineHeight, fontFamily } = obj;
     const size = lineHeight == null ? fontSize : `${String(fontSize)}/${String(lineHeight)}`;
 

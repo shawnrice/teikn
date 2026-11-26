@@ -96,11 +96,21 @@ export const dtcgFontFamily = (stack: string | readonly string[]): string | stri
 
 type Kinded = { type: string; kind?: Token['kind'] | undefined };
 
-const FONT_KINDS: ReadonlySet<string | undefined> = new Set(['fontFamily', 'fontWeight']);
+const FONT_KINDS: ReadonlySet<string | undefined> = new Set([
+  'fontFamily',
+  'fontWeight',
+  'typography',
+]);
 
 /** Whether a token holds font values in the form its author gave them. */
 export const isFontToken = (token: Kinded | undefined): boolean =>
-  token !== undefined && (FONT_KINDS.has(kindOf(token)) || token.type === 'typography');
+  token !== undefined && FONT_KINDS.has(kindOf(token));
+
+// The plain composites a typography token holds, as given out by `cssFontValue`.
+const typographies = new WeakSet<object>();
+
+/** Whether a plain composite is the value of a typography token. */
+export const isTypographyComposite = (value: object): boolean => typographies.has(value);
 
 const isPlainComposite = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !isFirstClassValue(value);
@@ -125,7 +135,7 @@ export const cssFontValue = ({ type, kind, value }: Kinded & { value: unknown })
     return stack ? cssFontFamily(value as string | readonly string[]) : value;
   }
 
-  if (type !== 'typography' || !isPlainComposite(value)) {
+  if (fontKind !== 'typography' || !isPlainComposite(value)) {
     return value;
   }
 
@@ -135,11 +145,16 @@ export const cssFontValue = ({ type, kind, value }: Kinded & { value: unknown })
   const family = isFontNameList(names) ? cssFontFamily(names) : fontFamily;
   const weight = cssFontWeight(fontWeight) ?? fontWeight;
 
-  return family === fontFamily && weight === fontWeight
-    ? value
-    : {
-        ...value,
-        ...(family === fontFamily ? {} : { fontFamily: family }),
-        ...(weight === fontWeight ? {} : { fontWeight: weight }),
-      };
+  const typography =
+    family === fontFamily && weight === fontWeight
+      ? value
+      : {
+          ...value,
+          ...(family === fontFamily ? {} : { fontFamily: family }),
+          ...(weight === fontWeight ? {} : { fontWeight: weight }),
+        };
+
+  typographies.add(typography);
+
+  return typography;
 };
