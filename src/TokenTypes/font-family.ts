@@ -1,5 +1,7 @@
+import { kindOf } from '../kinds.js';
+import type { Token } from '../Token.js';
 import { isFirstClassValue } from '../type-classifiers.js';
-import { cssFontWeight, isFontWeightType } from './font-weight.js';
+import { cssFontWeight } from './font-weight.js';
 import { isRefString } from './ref-guard.js';
 
 export const isFontFamilyType = (type: string): boolean => /^font[-_]?family$/i.test(type);
@@ -92,9 +94,13 @@ export const dtcgFontFamily = (stack: string | readonly string[]): string | stri
   return names.length <= 1 ? (names[0] ?? '') : names;
 };
 
-/** Whether a token of this type holds font values in the form its author gave them. */
-export const isFontType = (type: string | undefined): boolean =>
-  type !== undefined && (isFontWeightType(type) || isFontFamilyType(type) || type === 'typography');
+type Kinded = { type: string; kind?: Token['kind'] | undefined };
+
+const FONT_KINDS: ReadonlySet<string | undefined> = new Set(['fontFamily', 'fontWeight']);
+
+/** Whether a token holds font values in the form its author gave them. */
+export const isFontToken = (token: Kinded | undefined): boolean =>
+  token !== undefined && (FONT_KINDS.has(kindOf(token)) || token.type === 'typography');
 
 const isPlainComposite = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !isFirstClassValue(value);
@@ -104,14 +110,16 @@ const isPlainComposite = (value: unknown): value is Record<string, unknown> =>
  * keyword CSS has no word for becomes its number, and a font stack written as
  * a list becomes a `font-family` value. Anything else is returned as it is.
  */
-export const cssFontValue = ({ type, value }: { type: string; value: unknown }): unknown => {
-  if (isFontWeightType(type)) {
+export const cssFontValue = ({ type, kind, value }: Kinded & { value: unknown }): unknown => {
+  const fontKind = kindOf({ type, kind });
+
+  if (fontKind === 'fontWeight') {
     return cssFontWeight(value) ?? value;
   }
 
   // A stack prints in one spelling however it was written: a list, or a string
   // whose names may need the quotes CSS asks for.
-  if (isFontFamilyType(type)) {
+  if (fontKind === 'fontFamily') {
     const stack = isFontNameList(value) || (typeof value === 'string' && !isRefString(value));
 
     return stack ? cssFontFamily(value as string | readonly string[]) : value;

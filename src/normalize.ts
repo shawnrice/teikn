@@ -5,7 +5,7 @@ import { withAuthoredText } from './TokenTypes/authored.js';
 import { isRefString } from './TokenTypes/ref-guard.js';
 
 // The parser for each kind, by the name the string parsers go by.
-const parserName: Record<ValueKind, string> = {
+const parserName: Partial<Record<ValueKind, string>> = {
   color: 'color',
   dimension: 'dimension',
   duration: 'duration',

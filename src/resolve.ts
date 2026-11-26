@@ -2,7 +2,7 @@ import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, ModeValues, Token, TokenValue } from './Token.js';
 import { carryAuthoredText } from './TokenTypes/authored.js';
-import { cssFontValue, isFontType } from './TokenTypes/font-family.js';
+import { cssFontValue, isFontToken } from './TokenTypes/font-family.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -207,9 +207,9 @@ const createResolver = (tokenMap: Map<string, Token>, tokenKeys: KeyAliasIndex) 
     // A font token may hold a form only a font token is written out from (the
     // `semi-bold` keyword, a list of family names); a token of any other type
     // that refers to it gets the value as CSS reads it.
-    const value = isFontType(tokenMap.get(from)?.type)
+    const value = isFontToken(tokenMap.get(from))
       ? resolved
-      : cssFontValue({ type: referenced.type, value: resolved });
+      : cssFontValue({ type: referenced.type, kind: referenced.kind, value: resolved });
 
     // Untouched by the mode, this is the token's default value.
     return modeHits === hits ? ownValue(key, value) : value;

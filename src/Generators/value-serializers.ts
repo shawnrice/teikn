@@ -3,7 +3,7 @@ import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js'
 import { authoredText } from '../TokenTypes/authored.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
-import { cssFontValue, isFontType } from '../TokenTypes/font-family.js';
+import { cssFontValue, isFontToken } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
@@ -314,9 +314,11 @@ export const flattenLinkedModes = (tokens: Token[]): Token[] => {
       .filter(([mode]) => !Object.hasOwn(own, mode))
       .map(([mode, value]): [string, TokenValue | CompositeValue] => [
         mode,
-        isFontType(token.type)
+        isFontToken(token)
           ? value
-          : (cssFontValue({ type: target.type, value }) as TokenValue | CompositeValue),
+          : (cssFontValue({ type: target.type, kind: target.kind, value }) as
+              | TokenValue
+              | CompositeValue),
       ]);
 
     return inherited.length > 0 ? { ...own, ...Object.fromEntries(inherited) } : token.modes;

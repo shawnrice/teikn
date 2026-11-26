@@ -79,7 +79,9 @@ export type ValueKind =
   | 'border'
   | 'shadow'
   | 'gradient'
-  | 'transition';
+  | 'transition'
+  | 'fontFamily'
+  | 'fontWeight';
 
 /**
  * The first argument to the group builders (`group`, `scale`, `composite`).

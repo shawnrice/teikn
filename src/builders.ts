@@ -1,3 +1,4 @@
+import { kindOf } from './kinds.js';
 import { flatten } from './Plugins/color-format.js';
 import { buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type {
@@ -17,7 +18,7 @@ import { Dimension, allUnits } from './TokenTypes/Dimension.js';
 import type { DimensionUnit } from './TokenTypes/Dimension.js';
 import { Duration, durationUnits } from './TokenTypes/Duration.js';
 import type { DurationUnit } from './TokenTypes/Duration.js';
-import { isFontFamilyType, isFontNameList } from './TokenTypes/font-family.js';
+import { isFontNameList } from './TokenTypes/font-family.js';
 import { isRefString } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -180,7 +181,7 @@ export const group = <E extends Record<string, TokenInput>>(
   // Under a font-family type a list of names is a font stack, not a value and
   // its usage. A stack with a usage is `[[...names], usage]`.
   const stack = (input: TokenInput): FontStack | null =>
-    isFontFamilyType(type) && isFontNameList(input) ? input : null;
+    kindOf({ type, kind: hints.kind }) === 'fontFamily' && isFontNameList(input) ? input : null;
 
   const result = Object.entries(entries).map(([name, input]) =>
     withPreview(

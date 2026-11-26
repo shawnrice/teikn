@@ -547,7 +547,8 @@ export class Html extends Generator<HtmlOpts> {
   override stringifyValue(token: Token): Token {
     return mapTokenValues({
       token,
-      convert: value => cssFontValue({ type: token.type, value }) as TokenValue | CompositeValue,
+      convert: value =>
+        cssFontValue({ type: token.type, kind: token.kind, value }) as TokenValue | CompositeValue,
     });
   }
 

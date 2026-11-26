@@ -18,6 +18,11 @@ type Node = Record<string, any>;
 // Group and document nodes have no prototype, so a `__proto__` (or
 // `constructor`) path segment is just another key instead of a way to reach
 // `Object.prototype`. They still JSON-serialize like any object.
+const FONT_TYPE_NAMES: ReadonlyMap<string | undefined, string> = new Map([
+  ['fontFamily', 'font-family'],
+  ['fontWeight', 'font-weight'],
+]);
+
 const emptyNode = (): Node => Object.create(null) as Node;
 
 const isObject = (value: unknown): value is Node =>
@@ -167,9 +172,13 @@ const tokenToDtcg = (
   // the target token, mirroring CSS `var(--…)`. The alias must use the token's
   // *hierarchical* path (`{group.token}`), not the flat emitted name, or it
   // dangles when groups are reconstructed.
+  // A font kind given to a type name of the author's own converts as the font
+  // type it is; the name itself is still what gets recorded.
+  const fontType = FONT_TYPE_NAMES.get(token.kind);
+  const valueType = fontType ?? token.type;
   const { value, type } = teiknToDtcg(
     token.link ? `{${token.link}}` : token.value,
-    token.type,
+    valueType,
     refMap,
   );
 
@@ -195,7 +204,7 @@ const tokenToDtcg = (
       : undefined;
   const previous = token.extensions?.[teiknExtension];
   const modes = Object.entries(token.modes ?? {});
-  const badMode = modes.find(([, val]) => hasNonFinite(teiknToDtcg(val, token.type, refMap).value));
+  const badMode = modes.find(([, val]) => hasNonFinite(teiknToDtcg(val, valueType, refMap).value));
 
   if (badMode) {
     throw nonFiniteError(token, ` (mode "${badMode[0]}")`);
@@ -204,7 +213,7 @@ const tokenToDtcg = (
   // ponytail: one record per token, so all its modes are read back plain too;
   // a per-mode record if a token ever mixes plain and first-class composites.
   const plain = [token.value, ...modes.map(([, val]) => val)].some(val =>
-    readsAsClass(val, token.type),
+    readsAsClass(val, valueType),
   );
 
   const extensions = {
@@ -222,7 +231,7 @@ const tokenToDtcg = (
     ...(modes.length > 0
       ? {
           mode: Object.fromEntries(
-            modes.map(([mode, val]) => [mode, relink(teiknToDtcg(val, token.type, refMap).value)]),
+            modes.map(([mode, val]) => [mode, relink(teiknToDtcg(val, valueType, refMap).value)]),
           ),
         }
       : {}),

@@ -22,9 +22,24 @@ const kindByType: ReadonlyMap<string, ValueKind> = new Map([
   ['transition', 'transition'],
 ]);
 
+// The spellings of the two font types, as they have always been matched.
+const FONT_FAMILY_TYPE = /^font[-_]?family$/i;
+const FONT_WEIGHT_TYPE = /^font[-_]?weight$/i;
+
 /** The kind a type name implies, or undefined for a name teikn does not know. */
-export const kindOfType = (type: string): ValueKind | undefined => kindByType.get(kebabCase(type));
+export const kindOfType = (type: string): ValueKind | undefined => {
+  if (FONT_FAMILY_TYPE.test(type)) {
+    return 'fontFamily';
+  }
+
+  return FONT_WEIGHT_TYPE.test(type) ? 'fontWeight' : kindByType.get(kebabCase(type));
+};
 
 /** A token's kind: the one its author gave it, else the one its type implies. */
-export const kindOf = ({ kind, type }: Pick<Token, 'kind' | 'type'>): ValueKind | undefined =>
-  kind ?? (typeof type === 'string' ? kindOfType(type) : undefined);
+export const kindOf = ({
+  kind,
+  type,
+}: {
+  type: string;
+  kind?: Token['kind'] | undefined;
+}): ValueKind | undefined => kind ?? (typeof type === 'string' ? kindOfType(type) : undefined);

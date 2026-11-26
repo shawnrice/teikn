@@ -1,10 +1,10 @@
+import { kindOf } from './kinds.js';
 import { createSeedResolver } from './resolve.js';
 import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
-import { isFontFamilyType } from './TokenTypes/font-family.js';
-import { isFontWeightString, isFontWeightType } from './TokenTypes/font-weight.js';
+import { isFontWeightString } from './TokenTypes/font-weight.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -120,7 +120,7 @@ const validateValue = (
   }
 
   if (
-    isFontWeightType(token.type) &&
+    kindOf(token) === 'fontWeight' &&
     typeof value === 'string' &&
     !isRef(value) &&
     !isFontWeightString(value)
@@ -133,7 +133,7 @@ const validateValue = (
   }
 
   const stack =
-    typeof value === 'string' && isFontFamilyType(token.type)
+    typeof value === 'string' && kindOf(token) === 'fontFamily'
       ? value.trim().match(QUOTED_FONT_STACK)?.[2]
       : undefined;
 

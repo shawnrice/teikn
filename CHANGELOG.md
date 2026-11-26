@@ -10,7 +10,8 @@
   something changes it.
 - **`kind` says what a token holds when its type name does not.**
   `group({ type: 'elevation', kind: 'shadow' }, …)` for a group, `{ value, kind }` for one entry.
-  Kinds: `color`, `dimension`, `duration`, `easing`, `border`, `shadow`, `gradient`, `transition`.
+  Kinds: `color`, `dimension`, `duration`, `easing`, `border`, `shadow`, `gradient`, `transition`,
+  `fontFamily`, `fontWeight`.
 - **`PalettePlugin` ramps follow theme overrides and token modes.** A themed or moded seed
   regenerates the whole ramp per mode, and a seed may be a `{reference}` to a color.
 - **Parsers accept more of CSS.** Color strings take the CSS Color 4 forms (space-separated, slash
