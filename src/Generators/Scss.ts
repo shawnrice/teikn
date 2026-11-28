@@ -8,6 +8,7 @@ import { Generator } from './Generator.js';
 import type { PrefixOptions } from './prefix-utils.js';
 import { composeSymbol } from './prefix-utils.js';
 import {
+  assertCssValue,
   cssMapValue,
   sassLines,
   sassQuote as quote,
@@ -27,7 +28,9 @@ export type ScssOpts = {
 
 export class Scss extends Generator<ScssOpts> {
   constructor(options = {}) {
-    const opts = Object.assign({}, defaultOptions, options);
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as ScssOpts;
+    const opts = Object.assign({}, defaultOptions, options, { nameTransformer });
     super(opts);
   }
 
@@ -61,6 +64,7 @@ export class Scss extends Generator<ScssOpts> {
   }
 
   generateToken(token: Token): string {
+    assertCssValue(token);
     const { usage, value } = token;
     const key = quote(this.#emit(token.name));
     const docs = usage ? sassLines(usage).map(line => `  /// ${line}`) : [];

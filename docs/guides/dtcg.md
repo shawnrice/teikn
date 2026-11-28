@@ -7,7 +7,7 @@ format for use with tools like Style Dictionary and Tokens Studio.
 import { parseDtcg, serializeDtcg } from 'teikn';
 
 // Import from DTCG
-const tokens = parseDtcg(dtcgDocument, { separator: '.' });
+const tokens = parseDtcg(dtcgDocument);
 
 // Export to DTCG
 const dtcg = serializeDtcg(tokens, { hierarchical: true });

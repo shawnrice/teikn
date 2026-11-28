@@ -27,6 +27,13 @@ export type KeyAliasIndex = {
 
 const KEY_SEPARATOR = '.';
 
+/**
+ * Symbol key on a token Teikn has type-prefixed: the name it was authored with.
+ */
+export const authoredNameKey: unique symbol = Symbol.for('teikn.authoredName');
+
+export type WithAuthoredName = Token & { [authoredNameKey]?: string };
+
 export const tokenKey = (token: Pick<Token, 'name' | 'group'>): string => {
   if (!token.name) {
     return '';

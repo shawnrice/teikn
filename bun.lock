@@ -20,6 +20,14 @@
         "typescript": "7.1.0-beta",
         "vitest": "^5.0.5",
       },
+      "peerDependencies": {
+        "@storybook/react": ">=8",
+        "react": ">=18",
+      },
+      "optionalPeers": [
+        "@storybook/react",
+        "react",
+      ],
     },
   },
   "packages": {

@@ -208,3 +208,89 @@ describe('PerceptualDistancePlugin', () => {
     expect(deltaE).toBeLessThan(5);
   });
 });
+
+describe('PerceptualDistancePlugin sets', () => {
+  const tokens: Token[] = [
+    { name: 'a', type: 'color', group: 'color', value: '#f00' },
+    { name: 'b', type: 'color', group: 'color', value: '#f10000' },
+    { name: 'cc', type: 'color', group: 'color', value: 'currentColor' },
+  ];
+
+  test('rejects `sets` that is not an array of name arrays', () => {
+    expect(
+      () => new PerceptualDistancePlugin({ sets: ['a', 'b'] as unknown as string[][] }),
+    ).toThrow('PerceptualDistancePlugin: `sets` must be an array of arrays of token names');
+  });
+
+  test.each([-1, Number.NaN, Infinity, '5'])('rejects minDeltaE %s', minDeltaE => {
+    expect(() => new PerceptualDistancePlugin({ minDeltaE: minDeltaE as number })).toThrow(
+      `PerceptualDistancePlugin: \`minDeltaE\` must be a non-negative number, got ${minDeltaE}`,
+    );
+  });
+
+  test('accepts a minDeltaE of 0', () => {
+    expect(() => new PerceptualDistancePlugin({ minDeltaE: 0 })).not.toThrow();
+  });
+
+  test('a token named two ways in one set is not compared with itself', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [['color.a', 'color-a']] });
+
+    expect(plugin.audit(tokens)).toEqual([]);
+  });
+
+  test('a peer that is not a color is reported, not dropped', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [['a', 'cc']] });
+
+    expect(plugin.audit(tokens)).toEqual([
+      {
+        severity: 'warning',
+        token: 'cc',
+        message: 'PerceptualDistancePlugin: "cc" is not a color value, so it is not compared',
+      },
+    ]);
+  });
+
+  test('empty `sets` with `all: true` compares every pair', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [], all: true });
+
+    expect(plugin.audit(tokens)).toHaveLength(1);
+  });
+
+  const makeToken = (name: string, value: string): Token => ({ name, type: 'color', value });
+
+  test('colors that differ only in alpha are not reported as identical', () => {
+    const plugin = new PerceptualDistancePlugin({ sets: [['solid', 'clear']] });
+    const issues = plugin.audit([
+      makeToken('solid', '#ff0000'),
+      makeToken('clear', 'rgb(255 0 0 / 0)'),
+    ]);
+
+    expect(issues).toEqual([]);
+  });
+
+  test('translucent colors are measured as they render, on white and on black', () => {
+    const report = (a: string, b: string) =>
+      new PerceptualDistancePlugin({ report: true }).audit([makeToken('a', a), makeToken('b', b)]);
+
+    expect(report('rgb(255 0 0 / 0.5)', 'rgb(255 0 0 / 0.5)')[0]!.message).toContain('ΔE = 0 ');
+    expect(report('rgb(255 0 0 / 0.99)', '#ff0000')[0]!.message).toMatch(/ΔE = 0\.\d+ /);
+    expect(report('rgb(0 0 0 / 0)', 'rgb(255 255 255 / 0)')[0]!.message).toContain('ΔE = 0 ');
+  });
+
+  test('translucent wide-gamut colors are not clamped to sRGB before measuring', () => {
+    const deltaE = (a: string, b: string): number =>
+      Number(
+        new PerceptualDistancePlugin({ report: true })
+          .audit([makeToken('a', a), makeToken('b', b)])[0]!
+          .message.match(/ΔE = ([\d.]+)/)![1],
+      );
+    const opaque = deltaE('oklch(0.7 0.35 150)', 'oklch(0.7 0.3 150)');
+
+    expect(opaque).toBeGreaterThan(3);
+    expect(deltaE('oklch(0.7 0.35 150 / 0.999)', 'oklch(0.7 0.3 150 / 0.999)')).toBeCloseTo(
+      opaque,
+      1,
+    );
+    expect(deltaE('oklch(0.7 0.35 150 / 0.5)', 'oklch(0.7 0.3 150 / 0.5)')).toBeGreaterThan(1);
+  });
+});

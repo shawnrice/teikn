@@ -15,12 +15,19 @@ const OWN_EXPORTS = new Set(['tokens', 'modes']);
 
 /** Why `name` cannot be an `export const` binding of the emitted module, or `null`. */
 export const unusableExportName = (name: string): string | null => {
-  if (!isValidIdentifier(name)) {
+  // A binding may use any Unicode identifier (`größe`); `isValidIdentifier` is
+  // the narrower ASCII test that decides whether an object key needs quotes.
+  if (!/^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(name)) {
     return 'is not a valid JavaScript identifier';
   }
 
   if (RESERVED.has(name)) {
     return 'is a reserved word';
+  }
+
+  // A namespace with a `then` export is a thenable, which `import()` calls.
+  if (name === 'then') {
+    return 'makes the module a thenable that `await import()` cannot resolve';
   }
 
   if (OWN_EXPORTS.has(name)) {
@@ -47,3 +54,19 @@ export const jsDocLines = (text: string): string[] =>
     .replace(/\*\//g, '*\\/')
     .split(/\r?\n/)
     .map(line => `   *  ${line}`);
+
+/** Throw when `filename` already ends in an extension this family emits (`a.mjs` → `a.mjs.d.mts`). */
+export const assertBaseFilename = ({
+  generator,
+  filename,
+}: {
+  generator: string;
+  filename: string | undefined;
+}): void => {
+  if (filename !== undefined && /\.[cm]?[jt]s$/i.test(filename)) {
+    throw new Error(
+      `${generator}: filename ${JSON.stringify(filename)} already has an extension. ` +
+        `Pass the base name (e.g. "tokens"); the extension follows the \`module\` option.`,
+    );
+  }
+};

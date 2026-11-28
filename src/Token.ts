@@ -23,7 +23,11 @@ export type TokenValue =
   | Typography
   | Border
   | Dimension
-  | Duration;
+  | Duration
+  | FontStack;
+
+/** A font stack as a list of family names, most preferred first. */
+export type FontStack = readonly string[];
 
 export type CompositeValue = Record<string, TokenValue>;
 

@@ -20,7 +20,6 @@ import { NameConventionPlugin } from './NameConventionPlugin.js';
 import { Plugin, sortPlugins } from './Plugin.js';
 import { PrefixTypePlugin } from './PrefixTypePlugin.js';
 import { RemUnitPlugin } from './RemUnitPlugin.js';
-import { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
 
 const opts = testOpts;
 
@@ -113,7 +112,6 @@ describe('Scenario 4 — order stability', () => {
       new RemUnitPlugin({ base: 16 }),
       new ColorTransformPlugin({ type: 'rgba' }),
       new AlphaMultiplyPlugin({ background: '#fff' }),
-      new ScssQuoteValuePlugin(),
     ];
     const a = sortPlugins(make()).map(p => p.constructor.name);
     const b = sortPlugins(make()).map(p => p.constructor.name);
@@ -294,7 +292,7 @@ describe('Scenario 7 — NameConvention renames refs inside mode values', () => 
 
 describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
   test('both orderings produce identical output (sortPlugins normalizes)', () => {
-    const tokens: Token[] = [{ name: 'overlay', type: 'color', value: 'rgba(0,0,0,0.5)' }];
+    const tokens: Token[] = [{ name: 'overlay', type: 'color', value: 'rgb(0 0 0 / 0.5)' }];
     const a = new Json().generate(tokens, [
       new ColorTransformPlugin({ type: 'rgba' }),
       new AlphaMultiplyPlugin({ background: '#ffffff' }),
@@ -305,51 +303,16 @@ describe('Scenario 8 — ColorTransform × AlphaMultiply composition', () => {
     ]);
     expect(a).toBe(b);
     const j = JSON.parse(a);
-    // After AlphaMultiply on white: ~rgb(127,127,127), then ColorTransform → rgba(...,1)
+    // After AlphaMultiply on white: ~rgb(127 127 127), then ColorTransform → rgba(...,1)
     expect(j.overlay.value).toContain('rgba(');
     expect(j.overlay.value).not.toMatch(/0\.5\b/);
   });
 
-  test('ColorTransform → hex on alpha color: documents alpha discard via audit only', () => {
-    // ColorTransformPlugin.audit warns on hex when alpha<1; transform itself
-    // still strips alpha silently. Confirm transform behavior.
-    const tokens: Token[] = [{ name: 'ghost', type: 'color', value: 'rgba(255,0,0,0.25)' }];
+  test('ColorTransform → hex on alpha color keeps the alpha as #rrggbbaa', () => {
+    const tokens: Token[] = [{ name: 'ghost', type: 'color', value: 'rgb(255 0 0 / 0.25)' }];
     const out = new Json().generate(tokens, [new ColorTransformPlugin({ type: 'hex' })]);
     const j = JSON.parse(out);
-    // Behavior: alpha silently discarded in transform output.
-    expect(j.ghost.value).toMatch(/^#[0-9a-fA-F]{6,8}$/);
-  });
-});
-
-// ─── Scenario 9 — ScssQuoteValue × NameConvention ────────────
-
-describe('Scenario 9 — ScssQuoteValue × NameConvention', () => {
-  test('font-family token gets both rename and quoting', () => {
-    const tokens: Token[] = [
-      { name: 'body-font', type: 'font-family', value: 'Inter, sans-serif' },
-    ];
-    const out = new Scss(opts).generate(tokens, [
-      new ScssQuoteValuePlugin(),
-      new NameConventionPlugin({ convention: 'camelCase' }),
-    ]);
-    // bodyFont becomes the name; unquote wrapping is in value
-    expect(out).toContain('(#{');
-    expect(out).toContain('Inter');
-  });
-
-  test('reversing registration order yields identical output', () => {
-    const tokens: Token[] = [
-      { name: 'body-font', type: 'font-family', value: 'Inter, sans-serif' },
-    ];
-    const a = new Scss(opts).generate(tokens, [
-      new ScssQuoteValuePlugin(),
-      new NameConventionPlugin({ convention: 'camelCase' }),
-    ]);
-    const b = new Scss(opts).generate(tokens, [
-      new NameConventionPlugin({ convention: 'camelCase' }),
-      new ScssQuoteValuePlugin(),
-    ]);
-    expect(a).toBe(b);
+    expect(j.ghost.value).toBe('#ff000040');
   });
 });
 
@@ -605,7 +568,7 @@ describe('Alpha.12 deep — refs deep inside first-class BoxShadow', () => {
     const out = teikn.generateToStrings(tokens).get('tokens.css')!;
     // Color serializes to rgb(...) form here, not the hex literal. Document
     // the rgb form is present and refs are not raw strings.
-    expect(out).toContain('rgb(171, 205, 239)');
+    expect(out).toContain('rgb(171 205 239)');
     expect(out).not.toContain('{color');
   });
 });

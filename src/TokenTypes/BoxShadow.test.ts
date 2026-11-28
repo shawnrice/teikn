@@ -7,28 +7,26 @@ describe('BoxShadow', () => {
   // ─── Length units (regression) ───────────────────────────────
 
   it('preserves rem/em length units instead of coercing to px', () => {
-    expect(new BoxShadow('0 0.5rem 1rem #000').toString()).toBe('0 0.5rem 1rem rgb(0, 0, 0)');
-    expect(new BoxShadow('0 0.25em 0.5em #000').toString()).toBe('0 0.25em 0.5em rgb(0, 0, 0)');
+    expect(new BoxShadow('0 0.5rem 1rem #000').toString()).toBe('0 0.5rem 1rem rgb(0 0 0)');
+    expect(new BoxShadow('0 0.25em 0.5em #000').toString()).toBe('0 0.25em 0.5em rgb(0 0 0)');
   });
 
   it('defaults to px for numeric construction', () => {
-    expect(new BoxShadow(0, 2, 8, 0, '#000').toString()).toBe('0 2px 8px rgb(0, 0, 0)');
+    expect(new BoxShadow(0, 2, 8, 0, '#000').toString()).toBe('0 2px 8px rgb(0 0 0)');
     expect(new BoxShadow(0, 2, 8, 0, '#000').unit).toBe('px');
   });
 
   it('carries the unit through scale() and with()', () => {
-    expect(new BoxShadow('0 0.5rem 1rem #000').scale(2).toString()).toBe(
-      '0 1rem 2rem rgb(0, 0, 0)',
-    );
+    expect(new BoxShadow('0 0.5rem 1rem #000').scale(2).toString()).toBe('0 1rem 2rem rgb(0 0 0)');
     expect(new BoxShadow('0 0.5rem 1rem #000').with({ blur: 2 }).toString()).toBe(
-      '0 0.5rem 2rem rgb(0, 0, 0)',
+      '0 0.5rem 2rem rgb(0 0 0)',
     );
   });
 
   // ─── Construction ────────────────────────────────────────────
 
   it('creates from numbers', () => {
-    const s = new BoxShadow(0, 2, 8, 0, 'rgba(0,0,0,.12)');
+    const s = new BoxShadow(0, 2, 8, 0, 'rgb(0 0 0 / .12)');
     expect(s.offsetX).toBe(0);
     expect(s.offsetY).toBe(2);
     expect(s.blur).toBe(8);
@@ -56,7 +54,7 @@ describe('BoxShadow', () => {
   });
 
   it('creates from a CSS string', () => {
-    const s = new BoxShadow('0 1px 2px rgba(0,0,0,.1)');
+    const s = new BoxShadow('0 1px 2px rgb(0 0 0 / .1)');
     expect(s.offsetX).toBe(0);
     expect(s.offsetY).toBe(1);
     expect(s.blur).toBe(2);
@@ -64,7 +62,7 @@ describe('BoxShadow', () => {
   });
 
   it('creates from a CSS string with spread', () => {
-    const s = new BoxShadow('0 2px 8px 4px rgba(0,0,0,.12)');
+    const s = new BoxShadow('0 2px 8px 4px rgb(0 0 0 / .12)');
     expect(s.offsetX).toBe(0);
     expect(s.offsetY).toBe(2);
     expect(s.blur).toBe(8);
@@ -109,7 +107,7 @@ describe('BoxShadow', () => {
   // ─── from() ─────────────────────────────────────────────────
 
   it('from() accepts a CSS string', () => {
-    const s = BoxShadow.from('0 2px 8px rgba(0,0,0,.12)');
+    const s = BoxShadow.from('0 2px 8px rgb(0 0 0 / .12)');
     expect(s.offsetY).toBe(2);
     expect(s.blur).toBe(8);
   });
@@ -147,7 +145,7 @@ describe('BoxShadow', () => {
   });
 
   it('creates from an options object with defaults', () => {
-    const s = new BoxShadow({ offsetY: 4, blur: 12, color: 'rgba(0,0,0,.2)' });
+    const s = new BoxShadow({ offsetY: 4, blur: 12, color: 'rgb(0 0 0 / .2)' });
     expect(s.offsetX).toBe(0);
     expect(s.offsetY).toBe(4);
     expect(s.blur).toBe(12);
@@ -245,7 +243,7 @@ describe('BoxShadow', () => {
     const s = new BoxShadow(0, 2, 8, 0, new Color(0, 0, 0, 0.12));
     const str = s.toString();
     expect(str).toContain('0 2px 8px');
-    expect(str).toContain('rgba');
+    expect(str).toContain('rgb(0 0 0 / 0.12)');
   });
 
   it('toString() preserves an oklch-authored shadow color', () => {
@@ -256,13 +254,13 @@ describe('BoxShadow', () => {
   it('toString() omits blur and spread when both zero', () => {
     const s = new BoxShadow(0, 0, 0, 0, '#000');
     const str = s.toString();
-    expect(str).toBe('0 0 rgb(0, 0, 0)');
+    expect(str).toBe('0 0 rgb(0 0 0)');
   });
 
   it('toString() includes spread when non-zero', () => {
     const s = new BoxShadow(0, 0, 0, 4, '#000');
     const str = s.toString();
-    expect(str).toBe('0 0 0 4px rgb(0, 0, 0)');
+    expect(str).toBe('0 0 0 4px rgb(0 0 0)');
   });
 
   it('toString() includes inset keyword', () => {
@@ -296,7 +294,7 @@ describe('BoxShadowList', () => {
   });
 
   it('creates from a CSS multi-shadow string', () => {
-    const list = new BoxShadowList('0 1px 2px rgba(0,0,0,.1), 0 4px 8px rgba(0,0,0,.05)');
+    const list = new BoxShadowList('0 1px 2px rgb(0 0 0 / .1), 0 4px 8px rgb(0 0 0 / .05)');
     expect(list.length).toBe(2);
     expect(list.at(0)!.offsetY).toBe(1);
     expect(list.at(0)!.blur).toBe(2);
@@ -342,9 +340,45 @@ describe('BoxShadowList', () => {
   });
 
   it('parses complex multi-shadow with inset', () => {
-    const list = new BoxShadowList('inset 0 1px 2px #000, 0 4px 8px rgba(0,0,0,.1)');
+    const list = new BoxShadowList('inset 0 1px 2px #000, 0 4px 8px rgb(0 0 0 / .1)');
     expect(list.length).toBe(2);
     expect(list.at(0)!.inset).toBe(true);
     expect(list.at(1)!.inset).toBe(false);
+  });
+});
+
+describe('unitless lengths', () => {
+  it('rejects a non-zero unitless length, which CSS does not allow', () => {
+    expect(() => new BoxShadow('1 2 3 red')).toThrow(/Invalid box-shadow.*"1" needs a unit/);
+    expect(() => new BoxShadow('0 1px 2px 333')).toThrow(/"333" needs a unit/);
+    expect(() => new BoxShadow('0 1px 123456')).toThrow(/"123456" needs a unit/);
+    expect(() => new BoxShadowList('0 1px red, 0 2 blue')).toThrow(/"2" needs a unit/);
+  });
+
+  it('still reads zeros, hashed hex and non-numeric hex colors', () => {
+    expect(String(new BoxShadow('0 0 0 0 red'))).toBe('0 0 rgb(255 0 0)');
+    expect(String(new BoxShadow('-0 +0.0 2px red'))).toBe('0 0 2px rgb(255 0 0)');
+    expect(String(new BoxShadow('0 1px 2px #333'))).toBe('0 1px 2px rgb(51 51 51)');
+    expect(String(new BoxShadow('0 1px 2px aaa'))).toBe('0 1px 2px rgb(170 170 170)');
+  });
+});
+
+describe('field types', () => {
+  it('rejects a non-boolean inset', () => {
+    expect(() => new BoxShadow({ offsetX: 1, offsetY: 1, inset: 'false' as never })).toThrow(
+      /Invalid box-shadow: inset must be a boolean, got "false"/,
+    );
+    expect(() => new BoxShadow(1, 1, 0, 0, 'red', 1 as never)).toThrow(/inset must be a boolean/);
+    expect(new BoxShadow({ offsetX: 1, inset: true }).inset).toBe(true);
+  });
+
+  it('rejects list layers that are not shadows', () => {
+    expect(() => new BoxShadowList([1, 'x'] as never)).toThrow(
+      /Invalid BoxShadowList: every layer must be a BoxShadow, got 1/,
+    );
+    expect(() => new BoxShadowList([new BoxShadow(0, 1), '0 1px red'] as never)).toThrow(
+      /every layer must be a BoxShadow/,
+    );
+    expect(() => BoxShadowList.from([null] as never)).toThrow(/every layer must be a BoxShadow/);
   });
 });

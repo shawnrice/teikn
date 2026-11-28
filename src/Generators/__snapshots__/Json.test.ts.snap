@@ -15,7 +15,7 @@ exports[`JSONGenerator tests It generates the token set 1`] = `
   "secondary": {
     "type": "color",
     "usage": "the secondary branding color",
-    "value": "rgb(102, 205, 170)"
+    "value": "rgb(102 205 170)"
   }
 }
 "

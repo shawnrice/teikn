@@ -182,9 +182,9 @@ const nonIdempotent = (colors: Color[]): string[] =>
 
 describe('serialization is idempotent', () => {
   test('survey reproductions: a hue that rounds to 360 wraps to 0', () => {
-    expect(Color.fromLCH(50, 30, 359.999).toString()).toBe('lch(50, 30, 0)');
+    expect(Color.fromLCH(50, 30, 359.999).toString()).toBe('lch(50 30 0)');
     expect(Color.fromOklch(0.5, 0.1, 359.99996).toString()).toBe('oklch(0.5 0.1 0)');
-    expect(Color.fromLCH(50, 30, 359.999, 0.5).toString()).toBe('lch(50, 30, 0 / 0.5)');
+    expect(Color.fromLCH(50, 30, 359.999, 0.5).toString()).toBe('lch(50 30 0 / 0.5)');
     expect(Color.fromOklch(0.5, 0.1, 359.99996, 0.5).toString()).toBe('oklch(0.5 0.1 0 / 0.5)');
   });
 
@@ -223,7 +223,7 @@ describe('invalid arguments fail loudly', () => {
   });
 
   test('toString() and toString(undefined) still serialize natively', () => {
-    expect(c.toString()).toBe('rgba(255, 0, 0, 0.502)');
+    expect(c.toString()).toBe('rgb(255 0 0 / 0.502)');
     expect(c.toString(undefined)).toBe(c.toString('native'));
   });
 
@@ -301,8 +301,8 @@ describe('docs/api/values.md Color examples', () => {
     ["new Color('#F00').hex", new Color('#F00').hex],
     ["new Color('#F00A').alpha", new Color('#F00A').alpha],
     ["new Color('#FF0000AA').alpha", new Color('#FF0000AA').alpha],
-    ["new Color('hsl(207, 44%, 49%)').hex", new Color('hsl(207, 44%, 49%)').hex],
-    ["new Color('lab(52, -8.4, -32.8)').hex", new Color('lab(52, -8.4, -32.8)').hex],
+    ["new Color('hsl(207 44% 49%)').hex", new Color('hsl(207 44% 49%)').hex],
+    ["new Color('lab(52 -8.4 -32.8)').hex", new Color('lab(52 -8.4 -32.8)').hex],
     ['Color.fromHSL(210, 1, 0.4).hex', Color.fromHSL(210, 1, 0.4).hex],
     ['Color.fromHSL(210, 100, 40).hex', Color.fromHSL(210, 100, 40).hex],
     ['Color.fromLAB(44, -5, -45).hex', Color.fromLAB(44, -5, -45).hex],
@@ -329,6 +329,11 @@ describe('docs/api/values.md Color examples', () => {
     ["c.toString('named')", c.toString('named')],
     ["c.toString('xkcd')", c.toString('xkcd')],
     ["c.toString('native')", c.toString('native')],
+    ["c.setAlpha(0.5).toString('rgb')", c.setAlpha(0.5).toString('rgb')],
+    ["c.setAlpha(0.5).toString('oklch')", c.setAlpha(0.5).toString('oklch')],
+    ["c.setAlpha(0.5).toString('hex')", c.setAlpha(0.5).toString('hex')],
+    ["new Color('#f006').toString('hex3')", new Color('#f006').toString('hex3')],
+    ['c.setAlpha(0.5).hex', c.setAlpha(0.5).hex],
     ["new Color('oklch(0.7 0.15 200)').toString()", new Color('oklch(0.7 0.15 200)').toString()],
     ["new Color('#4682b4').toString()", new Color('#4682b4').toString()],
   ] as [string, unknown][])('%s', (code, value) => {

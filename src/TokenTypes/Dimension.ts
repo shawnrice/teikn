@@ -1,4 +1,5 @@
-import { CSS_NUMBER, formatNumber, tidy } from './parse-utils.js';
+import { authoredText } from './authored.js';
+import { CSS_NUMBER, formatNumber, tidy, tidySum } from './parse-utils.js';
 import { assertNotRef } from './ref-guard.js';
 
 // ─── Unit Types ─────────────────────────────────────────────
@@ -182,6 +183,15 @@ const assertValid = (value: number, unit: string): void => {
 
 export type DimensionInput = { value: number; unit: DimensionUnit };
 
+const assertDimension = (value: unknown, method: string): void => {
+  if (!(value instanceof Dimension)) {
+    throw new TypeError(
+      `Dimension.${method}() takes a Dimension, got ${JSON.stringify(value)}. ` +
+        `Wrap it: new Dimension(${JSON.stringify(value)}).`,
+    );
+  }
+};
+
 export class Dimension {
   /** @internal brand — do not use directly; see `isFirstClassValue()` */
   readonly __teikn_fcv__: true = true;
@@ -293,19 +303,23 @@ export class Dimension {
   }
 
   add(other: Dimension): Dimension {
+    assertDimension(other, 'add');
+
     if (this.#unit !== other.#unit) {
       throw new Error(`Cannot add ${this.#unit} and ${other.#unit} — convert first`);
     }
 
-    return new Dimension(tidy(this.#value + other.#value), this.#unit);
+    return new Dimension(tidySum({ a: this.#value, b: other.#value }), this.#unit);
   }
 
   subtract(other: Dimension): Dimension {
+    assertDimension(other, 'subtract');
+
     if (this.#unit !== other.#unit) {
       throw new Error(`Cannot subtract ${this.#unit} and ${other.#unit} — convert first`);
     }
 
-    return new Dimension(tidy(this.#value - other.#value), this.#unit);
+    return new Dimension(tidySum({ a: this.#value, b: -other.#value }), this.#unit);
   }
 
   negate(): Dimension {
@@ -325,6 +339,12 @@ export class Dimension {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return `${formatNumber(this.#value)}${this.#unit}`;
   }
 

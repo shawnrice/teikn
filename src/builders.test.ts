@@ -13,6 +13,8 @@ import {
   theme,
   tokens,
 } from './builders.js';
+import { CssVars, Html, JavaScript, Json, Scss } from './Generators/index.js';
+import { Teikn } from './Teikn.js';
 import type { Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
 import { CubicBezier } from './TokenTypes/CubicBezier.js';
@@ -170,10 +172,12 @@ describe('builders', () => {
       expect((spread as any).fast).toBeUndefined();
     });
 
-    test('throws when token name conflicts with Array.prototype', () => {
-      expect(() => group('size', { length: '100px' })).toThrow('conflicts with Array.prototype');
-      expect(() => group('size', { push: '100px' })).toThrow('conflicts with Array.prototype');
-      expect(() => group('size', { map: '100px' })).toThrow('conflicts with Array.prototype');
+    test('a token named like an array member is a token, with no by-name shortcut', () => {
+      const result = group('size', { length: '100px', flat: '0', map: '2px' });
+
+      expect(result.map(token => token.name)).toEqual(['length', 'flat', 'map']);
+      expect(result).toHaveLength(3);
+      expect(typeof result.flat).toBe('function');
     });
 
     test('numeric-string token names do not corrupt the result array', () => {
@@ -234,13 +238,30 @@ describe('builders', () => {
         { transform: n => `${n}px`, usage: 'spacing step' },
       );
 
-      expect(result.map(t => t.value)).toEqual(['4px', '8px', '1rem', 32]);
+      expect(result.map(t => t.value)).toEqual(['4px', '8px', '1rem', '32px']);
       expect(result.map(t => t.usage)).toEqual([
         'spacing step',
         'spacing step',
         'spacing step',
         'own usage',
       ]);
+    });
+
+    test('object form applies transform inside tuple and object entries', () => {
+      const result = scale(
+        'spacing',
+        {
+          sm: [4, 'small gap'],
+          md: 8,
+          lg: { value: 16, usage: 'large gap', modes: { compact: 12, loose: '2rem' } },
+          xl: { value: '3rem' },
+        },
+        { transform: n => `${n * 0.0625}rem` },
+      );
+
+      expect(result.map(t => t.value)).toEqual(['0.25rem', '0.5rem', '1rem', '3rem']);
+      expect(result.map(t => t.usage)).toEqual(['small gap', undefined, 'large gap', undefined]);
+      expect(result[2]!.modes).toEqual({ compact: '0.75rem', loose: '2rem' });
     });
 
     test('object and array forms agree for the same options', () => {
@@ -427,6 +448,28 @@ describe('builders', () => {
       expect(dark.overrides).toEqual({ 'color.background': '#1a1a1a', 'color.text': '#eee' });
     });
 
+    test('a ref() or { value } override is unwrapped, as group() unwraps one', () => {
+      const colors = group('color', { primary: '#00f', text: '#333', surface: '#fff' });
+      const overrides = { text: ref('primary'), surface: { value: '#111' } } as unknown as Record<
+        string,
+        string
+      >;
+      const dark = theme('dark', colors, overrides);
+
+      expect(dark.overrides).toEqual({ 'color.text': '{primary}', 'color.surface': '#111' });
+
+      const generators = [new CssVars(), new Scss(), new JavaScript(), new Json(), new Html()];
+      const files = new Teikn({ generators, themes: [dark] }).generateToStrings(colors);
+
+      expect(files.get('tokens.css')).toContain('--color-text: #00f;');
+      expect(files.get('tokens.mjs')).toContain("colorText: '#00f',\n    colorSurface: '#111',");
+      expect(JSON.parse(files.get('tokens.json')!).colorText.modes).toEqual({ dark: '#00f' });
+
+      for (const [file, output] of files) {
+        expect(`${file}: ${output}`).not.toMatch(/\[object Object\]|"value":\s*"\{primary\}"/);
+      }
+    });
+
     test('throws on unknown token name', () => {
       const colors = group('color', { background: '#ffffff', text: '#333' });
 
@@ -550,6 +593,13 @@ describe('builders', () => {
       expect(result.value).toBe('{primary}');
       expect(result.usage).toBe('Link color');
     });
+
+    test('rejects a name already wrapped in braces', () => {
+      expect(() => ref('{primary}')).toThrow(
+        'ref(): pass the token name without braces: ref("primary"), not ref("{primary}")',
+      );
+      expect(() => ref('{color.primary}', { link: true })).toThrow('without braces');
+    });
   });
 
   describe('preview hint (object type argument)', () => {
@@ -602,5 +652,96 @@ describe('builders', () => {
       );
       expect(result[0]!.preview).toBe('typography');
     });
+  });
+});
+
+describe('survey-4 builder input checks', () => {
+  test('scale() rejects a non-finite number in an array, naming the index', () => {
+    expect(() => scale('spacing', [NaN, 1])).toThrow(
+      'scale(): values[0] must be a finite number, got NaN',
+    );
+    expect(() => scale('spacing', [1, Infinity])).toThrow(
+      'scale(): values[1] must be a finite number, got Infinity',
+    );
+    expect(scale('spacing', [0, -1.5]).map(t => t.value)).toEqual([0, -1.5]);
+  });
+
+  test('composite() names the token whose entry is null or undefined', () => {
+    expect(() => composite('x', { h: null as never })).toThrow(
+      'composite(): token "h" has no value (got null)',
+    );
+    expect(() => composite('x', { h: undefined as never })).toThrow(
+      'composite(): token "h" has no value (got undefined)',
+    );
+  });
+
+  test('composite() rejects an unknown key beside `value`', () => {
+    const value = { width: '1px', style: 'solid', color: 'red' };
+
+    expect(() => composite('border', { h: { value, other: 2 } as never })).toThrow(
+      'composite(): token "h" has an unknown key "other" beside `value`',
+    );
+    expect(
+      composite('border', { h: { value, usage: 'u', modes: { dark: value } } })[0],
+    ).toMatchObject({ value, usage: 'u', modes: { dark: value } });
+  });
+
+  test('ref() rejects a name with surrounding whitespace', () => {
+    expect(() => ref(' a ')).toThrow('ref(): token name " a " has leading or trailing whitespace');
+    expect(() => ref('a\n')).toThrow('leading or trailing whitespace');
+    expect(ref('color.primary').value).toBe('{color.primary}');
+  });
+
+  test('onColor() composites a translucent color over white before choosing', () => {
+    const dark = new Color(40, 50, 56);
+
+    expect(String(onColor('rgb(0 0 0 / 0.05)'))).toBe(String(dark));
+    expect(String(onColor('transparent'))).toBe(String(dark));
+    expect(String(onColors('color', { faint: 'rgb(0 0 0 / 0.05)' })[0]!.value)).toBe(String(dark));
+    // Mostly opaque black is still a dark background.
+    expect(String(onColor('rgb(0 0 0 / 0.9)'))).toBe('rgb(255 255 255)');
+    expect(String(onColor('#000'))).toBe('rgb(255 255 255)');
+  });
+});
+
+describe('theme() overrides: what is unwrapped', () => {
+  const css = (base: Token[], overrides: Record<string, unknown>): string =>
+    new Teikn({
+      generators: [new CssVars({ version: 'test' })],
+      themes: [theme('dense', base, overrides as never)],
+    })
+      .generateToStrings(base)
+      .get('tokens.css')!;
+
+  test('a composite override with a field named `value` keeps its other fields', () => {
+    const base = composite('dimension', { gap: { value: 16, unit: 'px' } });
+
+    expect(css(base, { gap: { value: 8, unit: 'px' } })).toContain('--dimension-gap: 8 px;');
+  });
+
+  test('a { value } or ref() wrapper is still unwrapped', () => {
+    const base = group('color', { primary: '#00f', text: '#000' });
+
+    expect(css(base, { text: { value: '#111', usage: 'body text' } })).toContain(
+      '--color-text: #111;',
+    );
+    expect(css(base, { text: ref('primary') })).toMatch(/dense[^}]*--color-text: #00f;/s);
+  });
+});
+
+describe('group() rejects an unknown key beside `value`', () => {
+  test('as composite() does, naming the token and the key', () => {
+    expect(() => group('color', { primary: { value: '#00f', usgae: 'typo' } as never })).toThrow(
+      /token "primary" has an unknown key "usgae" beside `value`/,
+    );
+    expect(() => scale('spacing', { sm: { value: 4, unit: 'px' } as never })).toThrow(
+      /token "sm" has an unknown key "unit"/,
+    );
+  });
+
+  test('the known keys are accepted', () => {
+    const [token] = group('color', { a: { value: '#00f', usage: 'x', modes: { dark: '#fff' } } });
+
+    expect(token!.usage).toBe('x');
   });
 });

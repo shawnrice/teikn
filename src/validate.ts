@@ -1,8 +1,10 @@
+import { kindOf } from './kinds.js';
 import { createSeedResolver } from './resolve.js';
 import type { KeyAliasIndex } from './token-keys.js';
 import { ambiguousKeyMessage, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type { CompositeValue, Token } from './Token.js';
 import { Color } from './TokenTypes/Color/index.js';
+import { inWeightRange, isFontWeightString } from './TokenTypes/font-weight.js';
 import { hasRefFields } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -14,6 +16,13 @@ export type ValidationResult = { valid: boolean; issues: ValidationIssue[] };
 
 const REF_PATTERN = /^\{([^}]+)\}$/;
 
+// A `{name}` that is only part of a string (`#{…}` is Sass interpolation).
+const EMBEDDED_REF = /(?<!#)\{[^{}]+\}/;
+
+// A whole value in one pair of quotes with a comma inside: a font stack
+// quoted into a single family name.
+const QUOTED_FONT_STACK = /^(["'])([^"']*,[^"']*)\1$/;
+
 const isComposite = (v: unknown): v is CompositeValue =>
   typeof v === 'object' && v !== null && !isFirstClassValue(v) && !Array.isArray(v);
 
@@ -23,13 +32,9 @@ const isRef = (value: unknown): value is string =>
 const COLOR_TYPES = new Set(['color']);
 const COMPOSITE_TYPES = new Set(['typography', 'border', 'shadow', 'transition', 'gradient']);
 
-const TYPOGRAPHY_FIELDS = new Set([
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'lineHeight',
-  'letterSpacing',
-]);
+// What a typography cannot do without; weight, line height and letter spacing
+// are optional, as they are in `Typography` and in the `font` shorthand.
+const TYPOGRAPHY_FIELDS = new Set(['fontFamily', 'fontSize']);
 const BORDER_FIELDS = new Set(['width', 'style', 'color']);
 const SHADOW_FIELDS = new Set(['color', 'offsetX', 'offsetY', 'blur', 'spread']);
 const TRANSITION_FIELDS = new Set(['duration', 'timingFunction']);
@@ -110,6 +115,45 @@ const validateValue = (
     issue('warning', token.name, `${label}Color value "${value}" could not be parsed`);
   }
 
+  // A weight is the token's value, or the `fontWeight` of a plain typography.
+  const ownWeight = kindOf(token) === 'fontWeight' ? value : undefined;
+  const weight =
+    kindOf(token) === 'typography' && isComposite(value)
+      ? (value as Record<string, unknown>).fontWeight
+      : ownWeight;
+  const badWeight =
+    typeof weight === 'number'
+      ? !inWeightRange(weight)
+      : typeof weight === 'string' && !isRef(weight) && !isFontWeightString(weight);
+
+  if (badWeight) {
+    issue(
+      'warning',
+      token.name,
+      typeof weight === 'number'
+        ? `${label}Font weight ${weight} is outside 1 to 1000; it is emitted as written`
+        : `${label}Font weight "${weight}" is not a number or a keyword CSS or DTCG knows; it is emitted as written`,
+    );
+  }
+
+  if (Array.isArray(value) && value.length === 0 && kindOf(token) === 'fontFamily') {
+    issue('warning', token.name, `${label}Empty font stack`);
+  }
+
+  const stack =
+    typeof value === 'string' && kindOf(token) === 'fontFamily'
+      ? value.trim().match(QUOTED_FONT_STACK)?.[2]
+      : undefined;
+
+  if (stack !== undefined) {
+    issue(
+      'warning',
+      token.name,
+      `${label}Token "${token.name}" quotes a whole font stack, which makes it one family named ` +
+        `"${stack}". Write it unquoted: ${stack}`,
+    );
+  }
+
   if (COMPOSITE_TYPES.has(token.type) && isComposite(value)) {
     const shapeError = validateCompositeShape(token.type, value as CompositeValue);
 
@@ -141,6 +185,29 @@ const validateValue = (
       return;
     }
 
+    const embedded = typeof fieldValue === 'string' ? fieldValue.match(EMBEDDED_REF) : null;
+
+    if (embedded) {
+      issue(
+        'warning',
+        token.name,
+        `${label}Reference ${embedded[0]} ${field ? `in field "${field}" ` : ''}is part of a longer string ` +
+          `and is not resolved. A reference must be the whole value.`,
+      );
+
+      return;
+    }
+
+    if (typeof fieldValue === 'number' && !Number.isFinite(fieldValue)) {
+      issue(
+        'warning',
+        token.name,
+        `${label}${field ? `Field "${field}"` : 'Value'} is ${fieldValue}, which CSS, Sass and JSON cannot represent`,
+      );
+
+      return;
+    }
+
     if (Array.isArray(fieldValue)) {
       fieldValue.forEach(item => checkRefs(field, item));
 
@@ -163,6 +230,30 @@ const validateValue = (
   };
 
   checkRefs('', value);
+};
+
+const validateModes = (
+  token: Token,
+  tokenKeys: KeyAliasIndex,
+  issue: (severity: ValidationSeverity, tokenName: string, message: string) => void,
+): void => {
+  for (const [mode, modeValue] of Object.entries(token.modes ?? {})) {
+    if (modeValue === undefined || modeValue === null) {
+      issue('error', token.name, `[mode "${mode}"] Missing value`);
+      continue;
+    }
+
+    if (Array.isArray(modeValue) && !Array.isArray(token.value) && kindOf(token) !== 'fontFamily') {
+      issue(
+        'error',
+        token.name,
+        `[mode "${mode}"] A mode takes a value, not a [value, usage] pair`,
+      );
+      continue;
+    }
+
+    validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
+  }
 };
 
 type CheckResolvesArgs = {
@@ -204,6 +295,7 @@ const checkResolves = ({ tokens, modeNames, issue }: CheckResolvesArgs): void =>
  * - References point to existing tokens
  * - No circular references
  * - Composite token shapes match expected fields
+ * - A font stack quoted into a single family name (warning)
  * - Mode values pass the same checks as the main value
  *
  * @example
@@ -238,6 +330,11 @@ export const validate = (tokens: Token[]): ValidationResult => {
 
     if (!token.type) {
       issue('error', label, 'Missing required field: type');
+    }
+
+    if (token.name && typeof token.name !== 'string') {
+      issue('error', String(label), `Token name must be a string, got ${typeof token.name}`);
+      continue;
     }
 
     if (token.name?.includes('.')) {
@@ -300,11 +397,7 @@ export const validate = (tokens: Token[]): ValidationResult => {
 
     validateValue(token.value, token, '', tokenKeys, issue);
 
-    if (token.modes) {
-      for (const [mode, modeValue] of Object.entries(token.modes)) {
-        validateValue(modeValue, token, `[mode "${mode}"] `, tokenKeys, issue);
-      }
-    }
+    validateModes(token, tokenKeys, issue);
   }
 
   // Walks refs (follow the chain) and composites (visit each field). With a

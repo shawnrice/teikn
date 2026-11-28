@@ -2,75 +2,77 @@ import type { Token } from '../Token.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
 import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
+import { auditModes } from './token-modes.js';
+import type { ModeFinding } from './token-modes.js';
 
 export type MinFontSizePluginOptions = { minPx?: number; basePx?: number };
 
-const DIMENSION_RE = /^(-?\d+(?:\.\d+)?)(px|rem|em|pt)$/;
-
 const toPx = (value: unknown, basePx: number): number | null => {
-  if (value instanceof Dimension) {
-    // A unit with no fixed size (e.g. `vw`) has no px value.
-    return value.isConvertibleTo('px') ? value.toPx(basePx).value : null;
-  }
-
   if (typeof value === 'number') {
     return value;
   }
 
-  if (typeof value !== 'string') {
-    return null;
-  }
+  const dimension = Dimension.tryParse(value);
 
-  const m = value.match(DIMENSION_RE);
-
-  if (!m) {
-    return null;
-  }
-
-  const num = parseFloat(m[1]!);
-  const unit = m[2]!;
-
-  switch (unit) {
-    case 'px':
-      return num;
-    case 'rem':
-      return num * basePx;
-    case 'em':
-      return num * basePx;
-    case 'pt':
-      return num * (96 / 72);
-    default:
-      return null;
-  }
+  // A unit with no fixed size (e.g. `vw`) has no px value.
+  return dimension?.isConvertibleTo('px') ? dimension.toPx(basePx).value : null;
 };
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 
 export class MinFontSizePlugin extends Plugin<MinFontSizePluginOptions> {
   tokenType: RegExp = /font[-_]?size/i;
   outputType: RegExp = /.*/;
 
+  constructor(options: MinFontSizePluginOptions = {}) {
+    super(options);
+
+    const { minPx, basePx } = options;
+
+    if (minPx !== undefined && !(isFiniteNumber(minPx) && minPx >= 0)) {
+      throw new Error(
+        `MinFontSizePlugin: \`minPx\` must be a non-negative number, got ${String(minPx)}`,
+      );
+    }
+
+    if (basePx !== undefined && !(isFiniteNumber(basePx) && basePx > 0)) {
+      throw new Error(
+        `MinFontSizePlugin: \`basePx\` must be a positive number, got ${String(basePx)}`,
+      );
+    }
+  }
+
   override audit(tokens: Token[]): AuditIssue[] {
-    const { minPx = 12, basePx = 16 } = this.options;
+    const auditView = ({ view }: { view: Token[] }): ModeFinding[] => {
+      const { minPx = 12, basePx = 16 } = this.options;
 
-    return tokens
-      .filter(t => this.tokenType.test(t.type))
-      .flatMap(t => {
-        const px = toPx(t.value, basePx);
+      return view
+        .filter(t => this.tokenType.test(t.type))
+        .flatMap(t => {
+          const px = toPx(t.value, basePx);
 
-        if (px === null) {
+          if (px === null) {
+            return [];
+          }
+
+          if (px < minPx) {
+            return [
+              {
+                severity: 'warning' as const,
+                token: t.name,
+                reads: [t],
+                message: `Font size ${t.value} (${round2(px)}px) is below minimum of ${minPx}px`,
+              },
+            ];
+          }
+
           return [];
-        }
+        });
+    };
 
-        if (px < minPx) {
-          return [
-            {
-              severity: 'warning' as const,
-              token: t.name,
-              message: `Font size ${t.value} (${px}px) is below minimum of ${minPx}px`,
-            },
-          ];
-        }
-
-        return [];
-      });
+    return auditModes({ tokens, audit: auditView });
   }
 }

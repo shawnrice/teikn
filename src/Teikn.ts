@@ -15,6 +15,7 @@ import {
   TypeScript,
   TypeScriptDeclarations,
 } from './Generators/index.js';
+import { normalizeTokens } from './normalize.js';
 import type { AuditIssue } from './Plugins/index.js';
 import {
   AlphaMultiplyPlugin,
@@ -31,14 +32,15 @@ import {
   PrefixTypePlugin,
   ReducedMotionPlugin,
   RemUnitPlugin,
-  ScssQuoteValuePlugin,
   StripTypePrefixPlugin,
   TouchTargetPlugin,
 } from './Plugins/index.js';
+import { sortPlugins } from './Plugins/Plugin.js';
 import { resolveReferences } from './resolve.js';
-import { buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
+import { authoredNameKey, buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
+import type { WithAuthoredName } from './token-keys.js';
 import type { ThemeLayer, Token, TokenValue } from './Token.js';
-import type { ValidationResult } from './validate.js';
+import type { ValidationIssue, ValidationResult } from './validate.js';
 import { validate } from './validate.js';
 
 /**
@@ -53,22 +55,26 @@ import { validate } from './validate.js';
  */
 const prefixedName = (token: Token): string => `${token.type}-${token.name}`;
 
+const prefixed = (token: Token): WithAuthoredName => ({
+  ...token,
+  name: prefixedName(token),
+  [authoredNameKey]: token.name,
+});
+
 const prefixTokenNames = (tokens: Token[]): Token[] => {
   const finalName = prefixedName;
   const linked = tokens.some(token => token.link);
 
   if (!linked) {
-    return tokens.map(token => ({ ...token, name: finalName(token) }));
+    return tokens.map(prefixed);
   }
 
   const keyIndex = buildKeyAliasIndex(tokens.map(token => tokenKey(token)).filter(Boolean));
   const keyToFinal = new Map(tokens.map(token => [tokenKey(token), finalName(token)]));
 
   return tokens.map(token => {
-    const name = finalName(token);
-
     if (!token.link) {
-      return { ...token, name };
+      return prefixed(token);
     }
 
     const resolved = resolveKey(token.link, keyIndex);
@@ -77,16 +83,22 @@ const prefixTokenNames = (tokens: Token[]): Token[] => {
     // the error message; generators fall back to the flattened value.
     const linkFinal = resolved.status === 'ok' ? keyToFinal.get(resolved.key) : undefined;
 
-    return { ...token, name, link: linkFinal ?? token.link };
+    return { ...prefixed(token), link: linkFinal ?? token.link };
   });
 };
 
+type Layered = { tokens: Token[]; issues: ValidationIssue[] };
+
 /**
  * Apply theme layers to tokens, merging each layer's overrides into token.modes.
+ * An override that names no token, or more than one, is returned as an issue
+ * and left out.
  */
-const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
+const layerThemes = ({ themes, tokens }: { themes: ThemeLayer[]; tokens: Token[] }): Layered => {
+  const issues: ValidationIssue[] = [];
+
   if (themes.length === 0) {
-    return tokens;
+    return { tokens, issues };
   }
 
   const tokenKeys = buildKeyAliasIndex(tokens.map(token => tokenKey(token)).filter(Boolean));
@@ -98,19 +110,27 @@ const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
 
       switch (resolved.status) {
         case 'missing':
-          throw new Error(
-            `Theme "${layer.name}" references unknown token "${name}" during apply. ` +
+          issues.push({
+            severity: 'error',
+            token: name,
+            message:
+              `Theme "${layer.name}" references unknown token "${name}" during apply. ` +
               `The token may have been removed from the token set after the theme was created.`,
-          );
+          });
+          break;
         case 'ambiguous':
           // Unreachable via `theme()` (which qualifies keys at construction
           // so they hit `fullKeys` here), but kept for consumers who hand-build
           // a `ThemeLayer` literal with bare override keys against an ambiguous
           // token universe.
-          throw new Error(
-            `Theme "${layer.name}" override key "${name}" is ambiguous during apply. ` +
+          issues.push({
+            severity: 'error',
+            token: name,
+            message:
+              `Theme "${layer.name}" override key "${name}" is ambiguous during apply. ` +
               `Matches: ${resolved.candidates.join(', ')}.`,
-          );
+          });
+          break;
         case 'ok':
           if (!modeUpdates.has(resolved.key)) {
             modeUpdates.set(resolved.key, {});
@@ -122,7 +142,7 @@ const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
     }
   }
 
-  return tokens.map(token => {
+  const layered = tokens.map(token => {
     const updates = modeUpdates.get(tokenKey(token));
 
     if (!updates) {
@@ -131,6 +151,18 @@ const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
 
     return { ...token, modes: { ...token.modes, ...updates } };
   });
+
+  return { tokens: layered, issues };
+};
+
+const applyThemes = (themes: ThemeLayer[], tokens: Token[]): Token[] => {
+  const { tokens: layered, issues } = layerThemes({ themes, tokens });
+
+  if (issues.length > 0) {
+    throw new Error(issues[0]!.message);
+  }
+
+  return layered;
 };
 
 const BuiltInPlugins: {
@@ -148,7 +180,6 @@ const BuiltInPlugins: {
   StripTypePrefixPlugin: typeof StripTypePrefixPlugin;
   ReducedMotionPlugin: typeof ReducedMotionPlugin;
   RemUnitPlugin: typeof RemUnitPlugin;
-  ScssQuoteValuePlugin: typeof ScssQuoteValuePlugin;
   TouchTargetPlugin: typeof TouchTargetPlugin;
 } = {
   AlphaMultiplyPlugin,
@@ -165,7 +196,6 @@ const BuiltInPlugins: {
   StripTypePrefixPlugin,
   ReducedMotionPlugin,
   RemUnitPlugin,
-  ScssQuoteValuePlugin,
   TouchTargetPlugin,
 };
 
@@ -307,13 +337,54 @@ export class Teikn {
     this.outDir = outDir ?? process.cwd();
   }
 
+  /** Validate tokens with this instance's themes applied as modes and its expand plugins run. */
   validate(tokens: Token[]): ValidationResult {
-    return validate(tokens);
+    const layered = layerThemes({ themes: this.themes, tokens });
+    const expanded = this.#expand(layered.tokens);
+    // A set that did not expand cannot be validated: references to the tokens
+    // the failed plugin adds would all read as unresolved.
+    const issues: ValidationIssue[] = expanded.failure
+      ? [
+          ...layered.issues,
+          {
+            severity: 'error',
+            token: expanded.failure.plugin,
+            message: expanded.failure.error.message,
+          },
+        ]
+      : [...layered.issues, ...validate(expanded.tokens).issues];
+
+    return { valid: !issues.some(({ severity }) => severity === 'error'), issues };
   }
 
   /** Run expand() on all plugins that support it, returning the expanded token set. */
   expand(tokens: Token[]): Token[] {
+    const expanded = this.#expand(tokens);
+
+    if (expanded.failure) {
+      throw expanded.failure.error;
+    }
+
+    return expanded.tokens;
+  }
+
+  #expand(tokens: Token[]): { tokens: Token[]; failure?: { plugin: string; error: Error } } {
     let result = tokens;
+    const names = this.plugins
+      .filter(plugin => 'expand' in plugin && typeof plugin.expand === 'function')
+      .map(plugin => plugin.constructor.name);
+    const twice = names.find((name, i) => names.indexOf(name) !== i);
+
+    // Two instances would each add the same tokens, which reads as a naming
+    // clash between tokens the author never wrote.
+    if (twice !== undefined) {
+      const error = new Error(
+        `Duplicate plugin instance: two instances of \`${twice}\` were passed. ` +
+          `Merge their configuration into a single instance.`,
+      );
+
+      return { tokens, failure: { plugin: twice, error } };
+    }
 
     for (const plugin of this.plugins) {
       if ('expand' in plugin && typeof plugin.expand === 'function') {
@@ -321,15 +392,17 @@ export class Teikn {
           result = plugin.expand(result);
         } catch (cause) {
           const { name } = plugin.constructor;
+          const error = new Error(
+            `Plugin \`${name}\` threw during expand(): ${(cause as Error).message}`,
+            { cause },
+          );
 
-          throw new Error(`Plugin \`${name}\` threw during expand(): ${(cause as Error).message}`, {
-            cause,
-          });
+          return { tokens: result, failure: { plugin: name, error } };
         }
       }
     }
 
-    return result;
+    return { tokens: result };
   }
 
   /**
@@ -338,6 +411,11 @@ export class Teikn {
    * points at; an unresolvable reference throws.
    */
   audit(tokens: Token[]): AuditIssue[] {
+    // Generation rejects a plugin set it cannot order (two instances of one
+    // class, a `runAfter` cycle); auditing one would report on tokens that
+    // are never generated.
+    sortPlugins(this.plugins);
+
     return this.#audit(this.#prepare({ tokens, check: false }));
   }
 
@@ -350,14 +428,18 @@ export class Teikn {
   }
 
   // The token set generators and audit plugins both work from: themed, expanded
-  // and reference-resolved, so audits cover generated tokens and theme modes.
+  // and reference-resolved, so audits are handed generated tokens and theme
+  // modes. An audit judges a mode only if it reads `token.modes`; the built-in
+  // ones do, through `auditModes`.
   #prepare({ tokens, check }: { tokens: Token[]; check: boolean }): Token[] {
     // Apply themes before expand so a theme override on a seed token is visible
     // to expand plugins as a mode — letting a ramp recompute per theme instead
     // of freezing at the default value. `theme()` already authors override keys
     // against the pre-expand token set, so this is the consistent apply point.
-    const withThemes = applyThemes(this.themes, tokens);
-    const expanded = this.expand(withThemes);
+    // Strings become the values their kind says they are before any plugin
+    // sees them, and again for the tokens an expand plugin adds.
+    const withThemes = normalizeTokens(applyThemes(this.themes, tokens));
+    const expanded = normalizeTokens(this.expand(withThemes));
 
     // Validate after expand so plugin-added tokens (and themed modes) are also
     // covered. If expand plugins are disabled or add no tokens, `expanded`

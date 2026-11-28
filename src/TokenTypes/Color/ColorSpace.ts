@@ -48,7 +48,7 @@ const direct: DirectConversion = {
 //   HSL ↔ RGB ↔ XYZ ↔ LAB ↔ LCH
 //             ↕  ╲  ↕
 //           Oklab ↔ Oklch
-// XYZ ↔ Oklab is direct, so only paths ending at rgb/hsl gamut-map and quantise.
+// XYZ ↔ Oklab is direct, so only paths ending at rgb/hsl gamut-map and quantize.
 const paths: Record<Space, Record<Space, Space[]>> = {
   hsl: {
     hsl: [],

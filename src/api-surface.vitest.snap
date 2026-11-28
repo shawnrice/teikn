@@ -354,6 +354,7 @@ export declare class ScssVars extends Scss {
 }
 
 // src/Generators/Storybook.d.ts
+import type { Plugin } from '../Plugins/index.js';
 import type { Token } from '../Token.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
@@ -370,12 +371,17 @@ export type StorybookOpts = {
     darkMode?: boolean;
 } & GeneratorOptions;
 export declare class Storybook extends Generator<StorybookOpts> {
+    private readonly ownNameTransformer;
     constructor(options?: {});
     describe(): GeneratorInfo;
     tokenUsage(token: Token): string | null;
     header(): string;
     footer(): string | null;
     generateToken(_: Token): string;
+    prepareTokens(tokens: Token[], plugins: Plugin[]): Token[];
+    private runtimeSibling;
+    private keyTransformer;
+    private assertKeysAgree;
     private detectImportSource;
     private isTypeScript;
     protected typeIdentifiers(tokens: Token[]): {
@@ -412,7 +418,7 @@ export type TypeScriptOpts = {
  * matching filename / name transforms / plugins.
  *
  * Internally composes \`JavaScript\` (for the runtime, default ESM) and
- * \`TypeScriptDeclarations\` (for the \`.d.ts\`). Users who want only one
+ * \`TypeScriptDeclarations\` (for the \`.d.mts\` / \`.d.cts\`). Users who want only one
  * can construct those classes directly.
  */
 export declare class TypeScript extends Generator<TypeScriptOpts> {
@@ -443,16 +449,15 @@ export type TypeScriptDeclarationsOpts = {
      */
     loose?: boolean;
     /**
-     * Pair the declarations file with a specific runtime module format. When
-     * set to \`"cjs"\`, emit \`.d.cts\` instead of \`.d.ts\` so Node's strict
-     * ESM/CJS resolvers (\`moduleResolution: "node16" | "bundler"\`) pick up
-     * the declarations alongside the \`.cjs\` runtime file. Likewise \`"esm"\`
-     * emits \`.d.mts\` to pair with the \`.mjs\` runtime. Unset: plain \`.d.ts\`.
+     * Pair the declarations file with a runtime module format, as \`JavaScript\`
+     * does: \`"esm"\` emits \`.d.mts\` for the \`.mjs\` runtime and \`"cjs"\` emits
+     * \`.d.cts\` for \`.cjs\`, the pairing Node's strict ESM/CJS resolvers
+     * (\`moduleResolution: "node16" | "bundler"\`) require. Default: \`"esm"\`.
      */
     module?: JavaScriptModule;
 } & GeneratorOptions;
 /**
- * Emit TypeScript ambient declarations (\`.d.ts\`) for tokens. Pair with
+ * Emit TypeScript ambient declarations (\`.d.mts\` / \`.d.cts\`) for tokens. Pair with
  * \`JavaScript\` for runtime output, or use the \`TypeScript\` meta
  * generator to produce both at once from a single construction.
  */
@@ -528,6 +533,8 @@ type ClampPair = {
 export type ClampPluginOptions = {
     viewportMin?: number;
     viewportMax?: number;
+    /** Root font size in px that \`rem\` is measured against. Default: 16 */
+    base?: number;
     pairs?: ClampPair[];
 };
 export declare class ClampPlugin extends Plugin<ClampPluginOptions> {
@@ -557,7 +564,6 @@ export {};
 // src/Plugins/ColorTransformPlugin.d.ts
 import type { Token } from '../Token.js';
 import type { ColorFormat } from '../TokenTypes/Color/types.js';
-import type { AuditIssue } from './Plugin.js';
 import { Plugin } from './Plugin.js';
 export type ColorTransformPluginOptions = {
     type?: ColorFormat;
@@ -575,7 +581,6 @@ export declare class ColorTransformPlugin extends Plugin<ColorTransformPluginOpt
     readonly runAfter: string[];
     constructor(options: ColorTransformPluginOptions);
     transform(token: Token): Token;
-    audit(tokens: Token[]): AuditIssue[];
 }
 
 // src/Plugins/ContrastValidatorPlugin.d.ts
@@ -623,6 +628,7 @@ export type MinFontSizePluginOptions = {
 export declare class MinFontSizePlugin extends Plugin<MinFontSizePluginOptions> {
     tokenType: RegExp;
     outputType: RegExp;
+    constructor(options?: MinFontSizePluginOptions);
     audit(tokens: Token[]): AuditIssue[];
 }
 
@@ -712,6 +718,7 @@ export type PerceptualDistancePluginOptions = {
 export declare class PerceptualDistancePlugin extends Plugin<PerceptualDistancePluginOptions> {
     tokenType: string;
     outputType: RegExp;
+    constructor(options?: PerceptualDistancePluginOptions);
     audit(tokens: Token[]): AuditIssue[];
 }
 
@@ -800,21 +807,6 @@ export declare class RemUnitPlugin extends Plugin<RemUnitPluginOptions> {
     transform(token: Token): Token;
 }
 
-// src/Plugins/ScssQuoteValuePlugin.d.ts
-import type { Token } from '../Token.js';
-import { Plugin } from './Plugin.js';
-/**
- * Quotes some SCSS values
- *
- * This is needed for things like font-families to get the right values
- */
-export declare class ScssQuoteValuePlugin extends Plugin {
-    outputType: RegExp;
-    tokenType: RegExp;
-    readonly runAfter: string[];
-    transform(token: Token): Token;
-}
-
 // src/Plugins/StripTypePrefixPlugin.d.ts
 import type { Token } from '../Token.js';
 import { Plugin } from './Plugin.js';
@@ -859,6 +851,7 @@ export type TouchTargetPluginOptions = {
 export declare class TouchTargetPlugin extends Plugin<TouchTargetPluginOptions> {
     tokenType: RegExp;
     outputType: RegExp;
+    constructor(options?: TouchTargetPluginOptions);
     audit(tokens: Token[]): AuditIssue[];
 }
 
@@ -868,7 +861,6 @@ export type { AuditIssue } from './Plugin.js';
 export { ColorTransformPlugin } from './ColorTransformPlugin.js';
 export type { ColorTransformPluginOptions } from './ColorTransformPlugin.js';
 export { PrefixTypePlugin } from './PrefixTypePlugin.js';
-export { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
 export { StripTypePrefixPlugin } from './StripTypePrefixPlugin.js';
 export { RemUnitPlugin } from './RemUnitPlugin.js';
 export type { RemUnitPluginOptions } from './RemUnitPlugin.js';
@@ -898,7 +890,7 @@ export type { ColorBlindnessPluginOptions } from './ColorBlindnessPlugin.js';
 // src/Teikn.d.ts
 import { CssVars, Dtcg, Generator, Html, JavaScript, Json, Scss, ScssVars, Storybook, TypeScript, TypeScriptDeclarations } from './Generators/index.js';
 import type { AuditIssue } from './Plugins/index.js';
-import { AlphaMultiplyPlugin, ClampPlugin, ColorBlindnessPlugin, ColorTransformPlugin, ContrastValidatorPlugin, DeprecationPlugin, MinFontSizePlugin, NameConventionPlugin, PalettePlugin, PerceptualDistancePlugin, Plugin, PrefixTypePlugin, ReducedMotionPlugin, RemUnitPlugin, ScssQuoteValuePlugin, StripTypePrefixPlugin, TouchTargetPlugin } from './Plugins/index.js';
+import { AlphaMultiplyPlugin, ClampPlugin, ColorBlindnessPlugin, ColorTransformPlugin, ContrastValidatorPlugin, DeprecationPlugin, MinFontSizePlugin, NameConventionPlugin, PalettePlugin, PerceptualDistancePlugin, Plugin, PrefixTypePlugin, ReducedMotionPlugin, RemUnitPlugin, StripTypePrefixPlugin, TouchTargetPlugin } from './Plugins/index.js';
 import { resolveReferences } from './resolve.js';
 import type { ThemeLayer, Token } from './Token.js';
 import type { ValidationResult } from './validate.js';
@@ -918,7 +910,6 @@ declare const BuiltInPlugins: {
     StripTypePrefixPlugin: typeof StripTypePrefixPlugin;
     ReducedMotionPlugin: typeof ReducedMotionPlugin;
     RemUnitPlugin: typeof RemUnitPlugin;
-    ScssQuoteValuePlugin: typeof ScssQuoteValuePlugin;
     TouchTargetPlugin: typeof TouchTargetPlugin;
 };
 declare const BuiltInGenerators: {
@@ -965,6 +956,7 @@ export declare class Teikn {
     static resolveReferences: typeof resolveReferences;
     options: TeiknOptions;
     constructor(options: TeiknOptions);
+    /** Validate tokens with this instance's themes applied as modes and its expand plugins run. */
     validate(tokens: Token[]): ValidationResult;
     /** Run expand() on all plugins that support it, returning the expanded token set. */
     expand(tokens: Token[]): Token[];
@@ -989,7 +981,9 @@ import type { Duration } from './TokenTypes/Duration.js';
 import type { GradientList, LinearGradient, RadialGradient } from './TokenTypes/Gradient.js';
 import type { Transition, TransitionList } from './TokenTypes/Transition.js';
 import type { Typography } from './TokenTypes/Typography.js';
-export type TokenValue = string | number | Color | CubicBezier | BoxShadow | BoxShadowList | LinearGradient | RadialGradient | GradientList | Transition | TransitionList | Typography | Border | Dimension | Duration;
+export type TokenValue = string | number | Color | CubicBezier | BoxShadow | BoxShadowList | LinearGradient | RadialGradient | GradientList | Transition | TransitionList | Typography | Border | Dimension | Duration | FontStack;
+/** A font stack as a list of family names, most preferred first. */
+export type FontStack = readonly string[];
 export type CompositeValue = Record<string, TokenValue>;
 export type ModeValues = Record<string, TokenValue | CompositeValue>;
 /**
@@ -1344,7 +1338,12 @@ export declare class Color {
     deltaE(other: Color): number;
     /**
      * Simulate how this color appears under a color vision deficiency
-     * Uses Brettel/Vienot simulation matrices on linearized sRGB
+     *
+     * Protanopia and deuteranopia use Viénot, Brettel & Mollon (1999), "Digital video colourmaps for
+     * checking the legibility of displays by dichromats"; tritanopia uses the two half-plane
+     * projection of Brettel, Viénot & Mollon (1997), "Computerized simulation of color appearance
+     * for dichromats". Both are applied to linearized sRGB, with the matrices libDaltonLens
+     * precomputes for sRGB primaries. The anomalies are the halfway blend with the original.
      */
     simulateColorBlindness(type: ColorBlindnessType): Color;
     /**
@@ -1416,6 +1415,13 @@ export declare class Color {
     asHex(): string;
     /** Get the color as a 6-digit hex string */
     get hex(): string;
+    /**
+     * A copy that prints in \`format\` whenever no format is asked for — in
+     * \`toString()\`, \`toJSON()\` and inside a shadow, border or gradient. Formats
+     * that are not a color space of their own (\`hex\`, \`hex3\`, \`named\`) are only
+     * kept this way. Any operation that changes the color drops it.
+     */
+    withFormat(format: ColorFormat): Color;
     /** Serialize to a string (defaults to RGB) */
     toJSON(): string;
     /** Convert to a string in the specified format */
@@ -1955,11 +1961,14 @@ export declare class LinearGradient implements RefFields {
      */
     get angle(): number;
     get stops(): readonly GradientStop[];
-    /** Rotates by \`degrees\`. The result is a plain angle, so a corner keyword is dropped. */
+    /**
+     * Rotates by \`degrees\`. The result is a plain angle, so a corner keyword is
+     * dropped — unless the rotation is a whole turn, which changes nothing.
+     */
     rotate(degrees: number): LinearGradient;
     /**
-     * Flips the direction by 180deg and mirrors the stops. Throws when a stop
-     * position is not a percentage, since it cannot be mirrored.
+     * Mirrors the stops and keeps the direction, so the colors swap ends. Throws
+     * when a stop position is not a percentage, since it cannot be mirrored.
      */
     reverse(): LinearGradient;
     addStop(color: Color | string, position?: string): LinearGradient;
@@ -2143,6 +2152,7 @@ export declare class Typography implements RefFields {
     constructor(input: TypographyInput | Typography);
     get fontFamily(): string;
     get fontSize(): Dimension | string;
+    /** The numeric weight; a keyword such as \`"bold"\` reads as its number. */
     get fontWeight(): number | string | null;
     get lineHeight(): number | string | null;
     get letterSpacing(): Dimension | string | null;
@@ -2452,7 +2462,9 @@ import type { DtcgDocument } from './types.js';
 export type ParseOptions = {
     /**
      * Separator joining the path segments below the top-level group into the
-     * token name (the top-level group becomes the token's \`group\`). Default: '-'
+     * token name (the top-level group becomes the token's \`group\`). A top-level
+     * group that is not the token's type is joined into the name as well, so
+     * \`spacing.sm\` of type \`dimension\` is named \`spacing-sm\`. Default: '-'
      */
     separator?: string;
     /** When true, map Dtcg type names to teikn equivalents. Default: true */
@@ -2614,9 +2626,9 @@ export declare const SpacingBar: ({ name, value }: {
     name: string;
     value: string;
 }) => El;
-export declare const ShadowBox: ({ name, value }: {
+export declare const ShadowBox: ({ name, value, }: {
     name: string;
-    value: string;
+    value: Record<string, unknown> | string;
 }) => El;
 export declare const FontSample: ({ name, value, styleProp, }: {
     name: string;
@@ -2667,9 +2679,9 @@ export declare const TimingDemo: ({ name, value }: {
     name: string;
     value: string;
 }) => El;
-export declare const TransitionDemo: ({ name, value }: {
+export declare const TransitionDemo: ({ name, value, }: {
     name: string;
-    value: string;
+    value: Record<string, unknown> | string;
 }) => El;
 export declare const BreakpointBar: ({ name, value }: {
     name: string;
@@ -2691,12 +2703,12 @@ export declare const ZLayerStack: ({ items }: {
 }) => El;
 export declare const ModeTable: ({ tokenKeys, modesData, }: {
     tokenKeys: readonly string[];
-    modesData: Record<string, Record<string, string>>;
+    modesData: Record<string, Record<string, unknown>>;
 }) => ElOrNull;
 export declare const TokenTable: ({ items }: {
     items: Array<{
         name: string;
-        value: string;
+        value: unknown;
     }>;
 }) => El;
 export {};
@@ -2716,8 +2728,17 @@ export declare const classifyTokenType: (type: string) => PreviewKind;
 /**
  * Resolve how a token should be pictured: an explicit \`preview\` hint wins,
  * otherwise infer from \`type\`. This is the entry point the doc generators use.
+ *
+ * A type name that says nothing (\`table\`) defers to the class of a
+ * first-class value: a \`LinearGradient\` under \`background\` is a gradient.
  */
-export declare const resolvePreviewKind: (token: Pick<Token, 'type' | 'preview'>) => PreviewKind;
+export declare const resolvePreviewKind: (token: Pick<Token, 'type' | 'preview'> & Partial<Pick<Token, 'value'>>) => PreviewKind;
+/**
+ * The one kind a whole group is pictured as, for generators that draw a group
+ * with a single component: the kind its tokens share, or, when they differ,
+ * what the first token's hint or type name says.
+ */
+export declare const resolveGroupPreviewKind: (tokens: Token[]) => PreviewKind;
 export declare const groupTokens: (tokens: Token[]) => Map<string, Token[]>;
 
 // src/validate.d.ts
@@ -2742,6 +2763,7 @@ export type ValidationResult = {
  * - References point to existing tokens
  * - No circular references
  * - Composite token shapes match expected fields
+ * - A font stack quoted into a single family name (warning)
  * - Mode values pass the same checks as the main value
  *
  * @example
@@ -2784,7 +2806,6 @@ src/Plugins/Plugin.d.ts
 src/Plugins/PrefixTypePlugin.d.ts
 src/Plugins/ReducedMotionPlugin.d.ts
 src/Plugins/RemUnitPlugin.d.ts
-src/Plugins/ScssQuoteValuePlugin.d.ts
 src/Plugins/StripTypePrefixPlugin.d.ts
 src/Plugins/TouchTargetPlugin.d.ts
 src/Plugins/index.d.ts
@@ -2859,7 +2880,6 @@ exports[`runtime export names > "." exports a stable set of names 1`] = `
   "ReducedMotionPlugin",
   "RemUnitPlugin",
   "Scss",
-  "ScssQuoteValuePlugin",
   "ScssVars",
   "Storybook",
   "StripTypePrefixPlugin",

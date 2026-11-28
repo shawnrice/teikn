@@ -129,9 +129,9 @@ describe('Teikn', () => {
     test('overlapping keys across groups produce distinct tokens', () => {
       const spacing = group('spacing', { sm: '8px', md: '16px', lg: '24px' });
       const shadows = group('shadow', {
-        sm: '0 1px 2px rgba(0,0,0,.1)',
-        md: '0 2px 8px rgba(0,0,0,.12)',
-        lg: '0 4px 16px rgba(0,0,0,.15)',
+        sm: '0 1px 2px rgb(0 0 0 / .1)',
+        md: '0 2px 8px rgb(0 0 0 / .12)',
+        lg: '0 4px 16px rgb(0 0 0 / .15)',
       });
       const breakpoints = group('breakpoint', { sm: '640px', md: '768px', lg: '1024px' });
 
@@ -142,11 +142,11 @@ describe('Teikn', () => {
       expect(keys).toHaveLength(9);
 
       expect(json.spacingSm.value).toBe('8px');
-      expect(json.shadowSm.value).toBe('0 1px 2px rgba(0,0,0,.1)');
+      expect(json.shadowSm.value).toBe('0 1px 2px rgb(0 0 0 / .1)');
       expect(json.breakpointSm.value).toBe('640px');
 
       expect(json.spacingLg.value).toBe('24px');
-      expect(json.shadowLg.value).toBe('0 4px 16px rgba(0,0,0,.15)');
+      expect(json.shadowLg.value).toBe('0 4px 16px rgb(0 0 0 / .15)');
       expect(json.breakpointLg.value).toBe('1024px');
     });
 
@@ -527,7 +527,7 @@ describe('Teikn: audit and transform see the generation token set', () => {
 
     expect(issues).toHaveLength(1);
     expect(issues[0]!.token).toContain('brand-900');
-    expect(spy.seen[0]!.find(t => t.name === 'bg')!.modes).toEqual({ dark: '#000' });
+    expect(String(spy.seen[0]!.find(t => t.name === 'bg')!.modes!.dark)).toBe('#000');
   });
 
   test('transform() expands once and audits the tokens it generated from', async () => {
@@ -564,5 +564,107 @@ describe('Teikn: audit and transform see the generation token set', () => {
     } finally {
       fs.rmSync(outDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Teikn.audit with duplicate plugins', () => {
+  test('rejects two instances of one plugin, as generation does', () => {
+    const plugins = [new PalettePlugin({ steps: [100] }), new PalettePlugin({ steps: [200] })];
+    const writer = new Teikn({ generators: [new Json()], plugins });
+    const seeds: Token[] = [{ name: 'brand', type: 'color', value: '#36c' }];
+
+    expect(() => writer.generateToStrings(seeds)).toThrow('Duplicate plugin instance');
+    expect(() => writer.audit(seeds)).toThrow('Duplicate plugin instance');
+  });
+});
+
+describe('Teikn#validate with themes', () => {
+  const colors = group('color', { primary: '#0066cc', surface: '#ffffff' });
+
+  test('reports a dangling reference in a theme override', () => {
+    const teikn = new Teikn({
+      generators: [],
+      themes: [theme('dark', colors, { surface: '{nope}' })],
+    });
+    const result = teikn.validate(colors);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues).toContainEqual({
+      severity: 'error',
+      token: 'surface',
+      message: expect.stringContaining('{nope}'),
+    });
+  });
+
+  test('reports an override for a token that is not in the set, without throwing', () => {
+    const teikn = new Teikn({
+      generators: [],
+      themes: [{ name: 'dark', tokenNames: ['color.gone'], overrides: { 'color.gone': '#000' } }],
+    });
+    const result = teikn.validate(colors);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues).toEqual([
+      {
+        severity: 'error',
+        token: 'color.gone',
+        message: expect.stringContaining('Theme "dark" references unknown token "color.gone"'),
+      },
+    ]);
+  });
+
+  test('a valid theme adds no issues, and generation still throws for a bad one', () => {
+    const good = new Teikn({
+      generators: [],
+      themes: [theme('dark', colors, { surface: '#000' })],
+    });
+    const bad = new Teikn({
+      generators: [],
+      themes: [{ name: 'dark', tokenNames: ['color.gone'], overrides: { 'color.gone': '#000' } }],
+    });
+
+    expect(good.validate(colors)).toEqual({ valid: true, issues: [] });
+    expect(() => bad.generateToStrings(colors)).toThrow(
+      'Theme "dark" references unknown token "color.gone" during apply.',
+    );
+  });
+});
+
+describe('Teikn#validate covers tokens that expand plugins add', () => {
+  class Adds extends Plugin {
+    tokenType = /.*/;
+    outputType = /.*/;
+
+    // oxlint-disable-next-line class-methods-use-this
+    expand(input: Token[]): Token[] {
+      return [...input, { name: 'added', type: 'color', value: '{missing}' }];
+    }
+  }
+
+  test('a dangling reference in a generated token is an error, as it is at generation', () => {
+    const base: Token[] = [{ name: 'a', type: 'color', value: '#f00' }];
+    const writer = new Teikn({ generators: [new Json()], plugins: [new Adds()] });
+    const result = writer.validate(base);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues.map(({ token }) => token)).toContain('added');
+    expect(() => writer.generateToStrings(base)).toThrow(/added/);
+  });
+
+  test('an expand plugin that throws is an error issue, and generation still throws', () => {
+    const base: Token[] = [{ name: 'a', type: 'font-size', value: '12px' }];
+    const writer = new Teikn({
+      generators: [new Json()],
+      plugins: [new ClampPlugin({ pairs: [{ min: 'nope', max: 'a', output: 'fluid' }] })],
+    });
+    const message =
+      'Plugin `ClampPlugin` threw during expand(): ClampPlugin pair "fluid": min token "nope" was not found';
+
+    expect(writer.validate(base)).toEqual({
+      valid: false,
+      issues: [{ severity: 'error', token: 'ClampPlugin', message }],
+    });
+    expect(() => writer.expand(base)).toThrow(message);
+    expect(() => writer.generateToStrings(base)).toThrow(message);
   });
 });

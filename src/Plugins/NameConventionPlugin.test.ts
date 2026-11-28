@@ -61,3 +61,45 @@ describe('NameConventionPlugin', () => {
     expect(plugin.transform(makeToken('primary')).name).toBe('PRIMARY');
   });
 });
+
+describe('NameConventionPlugin non-ASCII names', () => {
+  const makeToken = (name: string): Token => ({ name, type: 'color', value: '#000' });
+
+  test.each([
+    ['snake_case', 'café_größe'],
+    ['PascalCase', 'CaféGröße'],
+    ['SCREAMING_SNAKE', 'CAFÉ_GRÖSSE'],
+  ] as const)('%s keeps accented letters', (convention, expected) => {
+    const plugin = new NameConventionPlugin({ convention });
+
+    expect(plugin.transform(makeToken('café-größe')).name).toBe(expected);
+  });
+});
+
+describe('NameConventionPlugin mode keys', () => {
+  test('two mode keys that convert to one name are rejected, naming both', () => {
+    const plugin = new NameConventionPlugin({ convention: 'camelCase' });
+    const token = {
+      name: 'surface',
+      type: 'color',
+      value: '#fff',
+      modes: { 'high-contrast': '#000', highContrast: '#111' },
+    };
+
+    expect(() => plugin.transform(token)).toThrow(
+      'Token "surface": modes "high-contrast" and "highContrast" both become "highContrast"',
+    );
+  });
+
+  test('distinct mode keys are converted as before', () => {
+    const plugin = new NameConventionPlugin({ convention: 'camelCase' });
+    const token = {
+      name: 'surface',
+      type: 'color',
+      value: '#fff',
+      modes: { 'high-contrast': '#000', dark: '#111' },
+    };
+
+    expect(plugin.transform(token).modes).toEqual({ highContrast: '#000', dark: '#111' });
+  });
+});

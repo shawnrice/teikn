@@ -7,6 +7,8 @@ import type { Generator, GeneratorInfo } from './Generator.js';
 import { composeSymbol } from './prefix-utils.js';
 import { Scss } from './Scss.js';
 import {
+  assertCssValue,
+  flattenLinkedModes,
   isSassIdentifier,
   sassLines,
   sassValue,
@@ -69,16 +71,12 @@ export class ScssVars extends Scss {
     return name ? `$${this.#emit(name)}` : null;
   }
 
-  // ScssVars (unlike CssVars) does not currently apply nameTransformer to
-  // emitted variable names — `$colorPrimary` stays camelCase. We pass an
-  // identity transform here so the prefix composes with the name as-is and
-  // existing snapshots remain stable.
-  #emit(name: string): string {
+  // `suffix` (a mode's separator and name) is appended as written, after the
+  // name transformer has run on the token name.
+  #emit(name: string, suffix = ''): string {
+    const named = composeSymbol(name, this.options.nameTransformer!, this.options);
     // Anything Sass cannot read in a variable name (space, slash, quote) becomes `-`.
-    const variable = composeSymbol(name, s => s, this.options).replace(
-      /[^\w\u0080-\u{10ffff}-]+/gu,
-      '-',
-    );
+    const variable = `${named}${suffix}`.replace(/[^\w\u0080-\u{10ffff}-]+/gu, '-');
 
     // A leading digit is not renamed: `$2xl` has no predictable valid spelling.
     if (!isSassIdentifier(variable)) {
@@ -96,7 +94,8 @@ export class ScssVars extends Scss {
     // NameConventionPlugin). Otherwise references inside composed values
     // (Transition, BoxShadow) point at the pre-rename names while the
     // variable definitions emit the post-rename names — broken output.
-    const transformed = this.remapLinks(args[0], this.applyPluginPipeline(args[0], args[1]));
+    const tokens = flattenLinkedModes(args[0]);
+    const transformed = this.remapLinks(tokens, this.applyPluginPipeline(tokens, args[1]));
     this.#refMap = this.buildReferenceMap(transformed);
     const sorted = topoSort(transformed, this.#refMap);
 
@@ -117,9 +116,12 @@ export class ScssVars extends Scss {
   }
 
   override describe(): GeneratorInfo | null {
-    const base = `@use '${this.options.filename ?? 'tokens'}';\n\n// Access variables with namespace\ntokens.$tokenName`;
+    const file = this.options.filename ?? 'tokens';
+    // Sass names the namespace after the last part of the path.
+    const namespace = file.split('/').pop()!.replace(/^_/, '');
+    const base = `@use '${file}';\n\n// Access variables with namespace\n${namespace}.$token-name`;
     const groupUsage = this.options.groups
-      ? `\n\n// Or use typed group accessors\ntokens.color('primary')`
+      ? `\n\n// Or use typed group accessors\n${namespace}.color('primary')`
       : '';
 
     return { format: 'SCSS Variables', usage: base + groupUsage };
@@ -140,6 +142,7 @@ export class ScssVars extends Scss {
   }
 
   override generateToken(token: Token): string {
+    assertCssValue(token);
     const { usage, value, link } = token;
     // A linked ref (`ref(name, { link: true })`) emits a `$target` alias so the
     // variable tracks the target instead of baking in its resolved value.
@@ -162,8 +165,14 @@ export class ScssVars extends Scss {
       const hint =
         existing.variable === variable ? '' : ' (Sass reads `_` and `-` as the same character)';
 
+      // A mode variable is the token's name, the separator and the mode.
+      const viaMode = [source, existing.source].some(text => text.startsWith('mode '));
+      const way = viaMode
+        ? 'Rename one of them, or set the `separator` option so a mode cannot spell a token name.'
+        : 'Rename one of them.';
+
       throw new Error(
-        `ScssVars: ${source} and ${existing.source} both emit $${key}${hint}. Rename one of them.`,
+        `ScssVars: ${source} and ${existing.source} both emit $${key}${hint}. ${way}`,
       );
     }
 
@@ -182,7 +191,7 @@ export class ScssVars extends Scss {
     const { separator = '-' } = this.options;
     const modeMap = this.buildModeMap(tokens, (_key, val, mode, token) => {
       const variable = this.#declare(
-        this.#emit(`${token.name}${separator}${mode}`),
+        this.#emit(token.name, `${separator}${mode}`),
         `mode "${mode}" of token "${token.name}"`,
       );
 

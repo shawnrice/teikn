@@ -1,4 +1,7 @@
+import { authoredText } from './authored.js';
 import { Dimension } from './Dimension.js';
+import { cssFontFamily } from './font-family.js';
+import { WEIGHT_KEYWORDS } from './font-weight.js';
 import { CSS_NUMBER, assertNotPaddedRef, formatNumber } from './parse-utils.js';
 import type { RefFields } from './ref-guard.js';
 import { assertNotRef, isRefString } from './ref-guard.js';
@@ -31,8 +34,14 @@ const toFamily = (value: string | readonly string[]): string | readonly string[]
 // A unitless field is a number, or a `{ref}` string emitted verbatim.
 const fmt = (n: number | string): string => (typeof n === 'number' ? formatNumber(n) : n);
 
-const joinFamily = (value: string | readonly string[]): string =>
-  typeof value === 'string' ? value : value.join(', ');
+// A function (`clamp(...)`, `calc(...)`, `var(...)`) or one of a field's own
+// keywords is CSS teikn does not read: it is kept as written.
+const isCssFunction = (value: unknown): value is string =>
+  typeof value === 'string' && /^-?[a-z][a-z-]*\(.*\)$/is.test(value);
+
+const SIZE_KEYWORDS = new Set(
+  'xx-small x-small small medium large x-large xx-large xxx-large smaller larger math'.split(' '),
+);
 
 // fontSize / letterSpacing are lengths. We accept a `Dimension` or a CSS
 // string and coerce to `Dimension`, mirroring how `Transition` coerces its
@@ -40,8 +49,12 @@ const joinFamily = (value: string | readonly string[]): string =>
 // ambiguous (px? rem?), and forcing the author to say `dim(16, "px")` / `dp(16)`
 // keeps the unit explicit.
 const toDimension = (value: Dimension | string, field: string): Dimension | string => {
-  if (value instanceof Dimension) {
+  if (value instanceof Dimension || (field === 'fontSize' && SIZE_KEYWORDS.has(value))) {
     return value;
+  }
+
+  if (value === null || value === undefined) {
+    throw new Error(`Typography ${field} is required, got ${value}`);
   }
 
   if (typeof value === 'number') {
@@ -51,11 +64,18 @@ const toDimension = (value: Dimension | string, field: string): Dimension | stri
     );
   }
 
-  if (isRefString(value)) {
+  if (isRefString(value) || isCssFunction(value)) {
     return value;
   }
 
-  return new Dimension(value);
+  // An object (`{ value, unit }`) is the constructor's to read or refuse.
+  const parsed = typeof value === 'string' ? Dimension.tryParse(value) : new Dimension(value);
+
+  if (parsed === null) {
+    throw new Error(`Typography ${field} must be a CSS length, got ${JSON.stringify(value)}`);
+  }
+
+  return parsed;
 };
 
 const numberRe = new RegExp(`^${CSS_NUMBER}$`, 'i');
@@ -63,7 +83,11 @@ const numberRe = new RegExp(`^${CSS_NUMBER}$`, 'i');
 // fontWeight / lineHeight are unitless numbers (see the DTCG `number` type).
 // A numeric string is tolerated so authors can paste values from a spec.
 const toNumber = (value: number | string, field: string): number | string => {
-  if (isRefString(value)) {
+  if (
+    (field === 'lineHeight' && value === 'normal') ||
+    isRefString(value) ||
+    isCssFunction(value)
+  ) {
     return value;
   }
 
@@ -75,6 +99,51 @@ const toNumber = (value: number | string, field: string): number | string => {
   }
 
   return n;
+};
+
+// The limits CSS puts on the `font` shorthand's parts. A `{ref}` is checked
+// when it resolves and the wrapper is rebuilt.
+const toFontSize = (value: Dimension | string): Dimension | string => {
+  const size = toDimension(value, 'fontSize');
+
+  if (size instanceof Dimension && size.unit === 'fr') {
+    throw new Error(`Typography fontSize must be a length or percentage, got ${size}`);
+  }
+
+  if (size instanceof Dimension && size.value < 0) {
+    throw new Error(`Typography fontSize cannot be negative, got ${size}`);
+  }
+
+  return size;
+};
+
+const toFontWeight = (value: number | string): number | string => {
+  if (typeof value === 'string' && WEIGHT_KEYWORDS.has(value)) {
+    return value;
+  }
+
+  const weight = toNumber(value, 'fontWeight');
+
+  if (typeof weight === 'number' && (weight < 1 || weight > 1000)) {
+    throw new Error(`Typography fontWeight must be between 1 and 1000, got ${weight}`);
+  }
+
+  return weight;
+};
+
+const toLineHeight = (value: number | string): number | string => {
+  // A line height may also be a length or a percentage (`24px`, `150%`).
+  if (typeof value === 'string' && !numberRe.test(value.trim()) && Dimension.tryParse(value)) {
+    return value;
+  }
+
+  const lineHeight = toNumber(value, 'lineHeight');
+
+  if (typeof lineHeight === 'number' && lineHeight < 0) {
+    throw new Error(`Typography lineHeight cannot be negative, got ${lineHeight}`);
+  }
+
+  return lineHeight;
 };
 
 // letterSpacing is a length, except for the `"normal"` keyword which is
@@ -158,23 +227,24 @@ export class Typography implements RefFields {
     }
 
     this.#fontFamily = toFamily(input.fontFamily);
-    this.#fontSize = toDimension(input.fontSize, 'fontSize');
-    this.#fontWeight =
-      input.fontWeight !== undefined ? toNumber(input.fontWeight, 'fontWeight') : null;
-    this.#lineHeight =
-      input.lineHeight !== undefined ? toNumber(input.lineHeight, 'lineHeight') : null;
+    this.#fontSize = toFontSize(input.fontSize);
+    this.#fontWeight = input.fontWeight !== undefined ? toFontWeight(input.fontWeight) : null;
+    this.#lineHeight = input.lineHeight !== undefined ? toLineHeight(input.lineHeight) : null;
     this.#letterSpacing =
       input.letterSpacing === undefined ? null : toLetterSpacing(input.letterSpacing);
   }
 
   get fontFamily(): string {
-    return joinFamily(this.#fontFamily);
+    return cssFontFamily(this.#fontFamily);
   }
   get fontSize(): Dimension | string {
     return this.#fontSize;
   }
+  /** The numeric weight; a keyword such as `"bold"` reads as its number. */
   get fontWeight(): number | string | null {
-    return this.#fontWeight;
+    const weight = this.#fontWeight;
+
+    return typeof weight === 'string' ? (WEIGHT_KEYWORDS.get(weight) ?? weight) : weight;
   }
   get lineHeight(): number | string | null {
     return this.#lineHeight;
@@ -252,10 +322,18 @@ export class Typography implements RefFields {
    * is intentionally excluded — it has no place in the `font` shorthand.
    */
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     const size = String(this.#fontSize);
     const sizeLine = this.#lineHeight !== null ? `${size}/${fmt(this.#lineHeight)}` : size;
 
-    return [this.#fontWeight !== null ? fmt(this.#fontWeight) : null, sizeLine, this.fontFamily]
+    const weight = this.fontWeight;
+
+    return [weight !== null ? fmt(weight) : null, sizeLine, this.fontFamily]
       .filter((part): part is string => part !== null)
       .join(' ');
   }

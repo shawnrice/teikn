@@ -7,7 +7,7 @@ import { ColorTransformPlugin } from './ColorTransformPlugin.js';
 
 describe('plugin ordering', () => {
   test('ColorTransformPlugin runs after AlphaMultiplyPlugin regardless of input order', () => {
-    const tokens: Token[] = [{ name: 'overlay', type: 'color', value: 'rgba(0, 0, 0, 0.5)' }];
+    const tokens: Token[] = [{ name: 'overlay', type: 'color', value: 'rgb(0 0 0 / 0.5)' }];
 
     // Pass ColorTransform BEFORE AlphaMultiply — should still work
     // because ColorTransform declares runAfter: ["AlphaMultiplyPlugin"]

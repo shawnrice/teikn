@@ -95,7 +95,7 @@ describe('LinearGradient', () => {
   });
 
   it('creates from CSS string with rgba colors', () => {
-    const g = new LinearGradient('linear-gradient(45deg, rgba(255, 0, 0, 0.5) 0%, blue 100%)');
+    const g = new LinearGradient('linear-gradient(45deg, rgb(255 0 0 / 0.5) 0%, blue 100%)');
     expect(g.stops[0]!.color.alpha).toBe(0.5);
   });
 
@@ -119,18 +119,26 @@ describe('LinearGradient', () => {
     expect(g.angle).toBe(90); // original unchanged
   });
 
+  it('rotate(0) is the identity, corner keyword included', () => {
+    const g = new LinearGradient('linear-gradient(to top right, red, blue)');
+
+    expect(g.rotate(0).toString()).toBe(g.toString());
+    expect(g.rotate(360).toString()).toBe(g.toString());
+    expect(g.rotate(90).toString()).toBe('linear-gradient(135deg, rgb(255 0 0), rgb(0 0 255))');
+  });
+
   it('rotate() wraps around 360', () => {
     const g = new LinearGradient(350, ['red', 'blue']);
     expect(g.rotate(20).angle).toBe(10);
   });
 
-  it('reverse() flips direction and stops', () => {
+  it('reverse() mirrors the stops and keeps the direction', () => {
     const g = new LinearGradient(90, [
       ['red', '0%'],
       ['blue', '100%'],
     ]);
     const reversed = g.reverse();
-    expect(reversed.angle).toBe(270);
+    expect(reversed.angle).toBe(90);
     expect(reversed.stops[0]!.position).toBe('0%');
     expect(reversed.stops[1]!.position).toBe('100%');
     expect(reversed.stops[0]!.color.blue).toBe(255); // blue first now
@@ -164,7 +172,7 @@ describe('LinearGradient', () => {
   });
 
   it('round-trips through CSS string', () => {
-    const css = 'linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)';
+    const css = 'linear-gradient(to right, rgb(255 0 0) 0%, rgb(0 0 255) 100%)';
     const g = new LinearGradient(css);
     expect(g.toString()).toBe(css);
   });
@@ -365,7 +373,7 @@ describe('GradientList', () => {
 
   it('handles CSS with nested parentheses correctly', () => {
     const css =
-      'linear-gradient(90deg, rgba(255, 0, 0, 0.5), blue), radial-gradient(circle, green, yellow)';
+      'linear-gradient(90deg, rgb(255 0 0 / 0.5), blue), radial-gradient(circle, green, yellow)';
     const list = new GradientList(css);
     expect(list.length).toBe(2);
   });
@@ -378,7 +386,7 @@ describe('per-field {ref} colors (RefFields protocol)', () => {
       ['#000', '100%'],
     ]);
     expect(g.stops[0]!.color).toBe('{color.brand}');
-    expect(g.toString()).toBe('linear-gradient(to bottom, {color.brand} 0%, rgb(0, 0, 0) 100%)');
+    expect(g.toString()).toBe('linear-gradient(to bottom, {color.brand} 0%, rgb(0 0 0) 100%)');
   });
 
   it('accepts a {ref} via addStop and a bare string stop', () => {
@@ -479,10 +487,10 @@ describe('LinearGradient direction', () => {
     expect(new GradientList(g.toString()).toString()).toBe(g.toString());
   });
 
-  it('reverse() flips a corner to the opposite corner', () => {
+  it('reverse() keeps a corner and swaps the colors', () => {
     const g = new LinearGradient('linear-gradient(to top right, red, blue)');
     expect(g.reverse().toString()).toBe(
-      'linear-gradient(to bottom left, rgb(0, 0, 255), rgb(255, 0, 0))',
+      'linear-gradient(to top right, rgb(0 0 255), rgb(255 0 0))',
     );
   });
 
@@ -542,7 +550,7 @@ describe('stop color coercion', () => {
   it('coerces a string color in a GradientStop object', () => {
     const g = new LinearGradient(90, [{ color: 'red', position: '0%' }, 'blue']);
     expect(g.stops[0]!.color).toBeInstanceOf(Color);
-    expect(g.toString()).toBe('linear-gradient(to right, rgb(255, 0, 0) 0%, rgb(0, 0, 255))');
+    expect(g.toString()).toBe('linear-gradient(to right, rgb(255 0 0) 0%, rgb(0 0 255))');
     expect(new RadialGradient({}, [{ color: 'red' }]).stops[0]!.color).toBeInstanceOf(Color);
   });
 
@@ -579,7 +587,7 @@ describe('stop parsing', () => {
     ['red 0, blue 100%', ['0', '100%']],
     ['red .5%, blue', ['.5%', undefined]],
     ['red 5pt, blue 2ch', ['5pt', '2ch']],
-    ['rgba(255, 0, 0, 0.5)  10%   30%,blue', ['10% 30%', undefined]],
+    ['rgb(255 0 0 / 0.5)  10%   30%,blue', ['10% 30%', undefined]],
   ])('parses "%s"', (stops, expected) => {
     expect(positions(stops)).toEqual(expected);
   });
@@ -627,7 +635,7 @@ describe('immutability', () => {
     const g = new LinearGradient(90, input);
     stop.position = '50%';
     input.push(stop);
-    expect(g.toString()).toBe('linear-gradient(to right, rgb(255, 0, 0) 0%)');
+    expect(g.toString()).toBe('linear-gradient(to right, rgb(255 0 0) 0%)');
   });
 
   it('GradientList layers cannot be mutated', () => {
@@ -648,7 +656,7 @@ describe('string round trip', () => {
     new LinearGradient(90, [{ color: 'red', position: '0%' }, 'blue']),
     new LinearGradient(137.5, [
       ['red', '-10%'],
-      ['rgba(0, 0, 0, 0.5)', '10% 30%'],
+      ['rgb(0 0 0 / 0.5)', '10% 30%'],
       ['blue', '5pt'],
     ]),
     new LinearGradient(315, ['red']).addStop('blue', '0'),
@@ -667,7 +675,6 @@ describe('string round trip', () => {
       ['red', '10%'],
       ['blue', '90%'],
     ]),
-    new RadialGradient({ shape: 'ellipse', size: '100px' }, ['red', 'blue']),
     new RadialGradient({ position: 'center' }, ['red', 'blue']).setPosition('bottom'),
   ];
 
@@ -690,5 +697,235 @@ describe('string round trip', () => {
     const list = new GradientList(css);
     expect(list.length).toBe(linear.length + radial.length);
     expect(String(list)).toBe(css);
+  });
+});
+
+describe('GradientList layers', () => {
+  it('rejects layers that are not gradients', () => {
+    expect(() => new GradientList([42] as never)).toThrow(
+      /Invalid GradientList: every layer must be a LinearGradient or RadialGradient, got 42/,
+    );
+    expect(
+      () => new GradientList([new LinearGradient(0, ['red']), 'linear-gradient(red)'] as never),
+    ).toThrow(/every layer must be/);
+  });
+});
+
+describe('stop positions are validated in every form', () => {
+  it('rejects a position that is not a length or percentage', () => {
+    const bad = /Invalid gradient stop position/;
+    expect(() => new LinearGradient(45, [{ color: 'red', position: 50 as never }, 'blue'])).toThrow(
+      bad,
+    );
+    expect(() => new LinearGradient(45, [['red', 'banana'], 'blue'])).toThrow(bad);
+    expect(() => new LinearGradient(45, [['red', 'calc(10%)'], 'blue'])).toThrow(bad);
+    expect(() => new LinearGradient(45, [['red', '10% 20% 30%'], 'blue'])).toThrow(bad);
+    expect(() => new LinearGradient({ angle: 45, stops: [['red', '5foo']] })).toThrow(bad);
+    expect(() => new LinearGradient('linear-gradient(red, blue)').addStop('lime', 'oops')).toThrow(
+      bad,
+    );
+    expect(() => new RadialGradient({}, [['red', 'oops']])).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(red, blue)').addStop('lime', '1')).toThrow(
+      bad,
+    );
+  });
+
+  it('rejects an unknown unit in the string form', () => {
+    expect(() => new LinearGradient('linear-gradient(red 5foo, blue)')).toThrow(
+      /Cannot extract color from "red 5foo"/,
+    );
+    expect(() => new RadialGradient('radial-gradient(5foo, red, blue)')).toThrow(
+      /Cannot extract color from "5foo"/,
+    );
+  });
+
+  it('keeps valid positions exactly as written', () => {
+    const g = new LinearGradient(45, [
+      ['red', '0'],
+      ['lime', '10% 20%'],
+      { color: 'blue', position: '2.5rem' },
+      ['white', '5cqw'],
+      ['black', '10VW'],
+      ['gray', '{stop.end}'],
+      { color: 'teal', position: '' },
+      { color: 'navy' },
+    ]);
+    expect(g.stops.map(stop => stop.position)).toEqual([
+      '0',
+      '10% 20%',
+      '2.5rem',
+      '5cqw',
+      '10VW',
+      '{stop.end}',
+      undefined,
+      undefined,
+    ]);
+    expect(String(new LinearGradient('linear-gradient(red 5cqmin, blue 3lvh)'))).toBe(
+      'linear-gradient(to bottom, rgb(255 0 0) 5cqmin, rgb(0 0 255) 3lvh)',
+    );
+  });
+
+  it('reads exponent notation in angles and positions', () => {
+    expect(String(new LinearGradient('linear-gradient(1e2deg, red 1e1%, blue)'))).toBe(
+      'linear-gradient(100deg, rgb(255 0 0) 1e1%, rgb(0 0 255))',
+    );
+    expect(String(new LinearGradient('linear-gradient(red 1e1%, blue)').reverse())).toBe(
+      'linear-gradient(to bottom, rgb(0 0 255), rgb(255 0 0) 90%)',
+    );
+    expect(new LinearGradient('linear-gradient(red 1em, blue 2ex)').stops[0]!.position).toBe('1em');
+  });
+});
+
+describe('LinearGradient angle units', () => {
+  it('rejects a non-zero angle without a unit', () => {
+    expect(() => new LinearGradient('linear-gradient(90, red, blue)')).toThrow(
+      /Invalid linear-gradient angle: "90" — an angle needs a unit/,
+    );
+    expect(() => new LinearGradient('linear-gradient(900, red, blue)')).toThrow(/needs a unit/);
+    expect(() => new GradientList('linear-gradient(-45.5, red, blue)')).toThrow(/needs a unit/);
+  });
+
+  it('still reads a unitless zero and every angle unit', () => {
+    expect(new LinearGradient('linear-gradient(0, red, blue)').angle).toBe(0);
+    expect(new LinearGradient('linear-gradient(90deg, red, blue)').angle).toBe(90);
+    expect(new LinearGradient('linear-gradient(0.25turn, red, blue)').angle).toBe(90);
+    expect(new LinearGradient(90, ['red', 'blue']).angle).toBe(90);
+  });
+});
+
+describe('RadialGradient size, shape and position are validated', () => {
+  const stops = ['red', 'blue'];
+
+  it('reads a lone radius as a circle in the object form, as the string form does', () => {
+    const g = new RadialGradient({ size: '10px' }, stops);
+    expect(g.shape).toBe('circle');
+    expect(String(g)).toBe('radial-gradient(circle 10px, rgb(255 0 0), rgb(0 0 255))');
+    expect(String(new RadialGradient(String(g)))).toBe(String(g));
+    expect(new RadialGradient({ size: '10px 20px' }, stops).shape).toBe('ellipse');
+    expect(new RadialGradient({ size: 'closest-side' }, stops).shape).toBe('ellipse');
+    expect(new RadialGradient({}, stops).shape).toBe('ellipse');
+  });
+
+  it('rejects an ellipse with a single radius', () => {
+    const bad = /Invalid radial-gradient size: "10px" — an ellipse takes two radii/;
+    expect(() => new RadialGradient({ shape: 'ellipse', size: '10px' }, stops)).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(ellipse 10px, red, blue)')).toThrow(bad);
+    expect(() =>
+      new RadialGradient('radial-gradient(10px, red, blue)').setShape('ellipse'),
+    ).toThrow(bad);
+  });
+
+  it('rejects sizes CSS does not allow', () => {
+    const bad = /Invalid radial-gradient size/;
+    expect(() => new RadialGradient({ shape: 'circle', size: '50%' }, stops)).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(circle 50%, red, blue)')).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(circle -10px, red, blue)')).toThrow(bad);
+    expect(() => new RadialGradient({ size: '10px -20px' }, stops)).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(10px 20px 30px, red, blue)')).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(closest-side 10px, red, blue)')).toThrow(bad);
+    expect(() => new RadialGradient({ size: 'banana' }, stops)).toThrow(bad);
+    expect(() => new RadialGradient({ size: 10 as never }, stops)).toThrow(bad);
+  });
+
+  it('rejects a position that is not a CSS position', () => {
+    const bad = /Invalid radial-gradient position/;
+    expect(() => new RadialGradient({ position: 'at top' }, stops)).toThrow(bad);
+    expect(() => new RadialGradient({ position: 'banana' }, stops)).toThrow(bad);
+    expect(() => new RadialGradient({}, stops).setPosition('at 10% 20%')).toThrow(bad);
+    expect(() => new RadialGradient('radial-gradient(at at top, red, blue)')).toThrow(bad);
+  });
+
+  it('keeps valid preludes exactly as written', () => {
+    for (const css of [
+      'radial-gradient(circle 10px, rgb(255 0 0), rgb(0 0 255))',
+      'radial-gradient(10px 20%, rgb(255 0 0), rgb(0 0 255))',
+      'radial-gradient(circle closest-side at left 10px top 5px, rgb(255 0 0), rgb(0 0 255))',
+      'radial-gradient(closest-corner at 10% 20%, rgb(255 0 0), rgb(0 0 255))',
+      'radial-gradient(at top right, rgb(255 0 0), rgb(0 0 255))',
+      'radial-gradient(circle 0, rgb(255 0 0), rgb(0 0 255))',
+    ]) {
+      expect(String(new RadialGradient(css))).toBe(css);
+    }
+
+    expect(
+      String(
+        new RadialGradient(
+          { shape: 'circle', size: 'calc(10px)', position: 'calc(50% + 1px) Top' },
+          stops,
+        ),
+      ),
+    ).toBe('radial-gradient(circle calc(10px) at calc(50% + 1px) Top, rgb(255 0 0), rgb(0 0 255))');
+    expect(new RadialGradient({ size: 'Closest-Side' }, stops).size).toBe('Closest-Side');
+  });
+});
+
+describe('survey-4 gradient parsing', () => {
+  it('sends a stop position {ref} in the string form to the object form', () => {
+    const linear = String(new LinearGradient(90, [['red', '{stop.mid}'], 'blue']));
+    const radial = String(new RadialGradient({ shape: 'circle' }, [['red', '{stop.mid}'], 'blue']));
+
+    expect(() => new LinearGradient(linear)).toThrow(
+      'a {ref} for a stop position must be given in the object form',
+    );
+    expect(() => new RadialGradient(radial)).toThrow(
+      'a {ref} for a stop position must be given in the object form',
+    );
+    // A color ref still parses.
+    expect(String(new LinearGradient('linear-gradient(to right, {a}, {b} 50%)'))).toBe(
+      'linear-gradient(to right, {a}, {b} 50%)',
+    );
+  });
+
+  it('rejects a radial position that names one axis twice', () => {
+    for (const position of ['top top', 'top bottom', 'left right', 'left 10px left 5px']) {
+      expect(() => new RadialGradient(`radial-gradient(circle at ${position}, red, blue)`)).toThrow(
+        `Invalid radial-gradient position: "${position}"`,
+      );
+      expect(() => new RadialGradient({ position }, ['red', 'blue'])).toThrow(
+        `Invalid radial-gradient position: "${position}"`,
+      );
+    }
+
+    expect(new RadialGradient({ position: 'top left' }, ['red', 'blue']).position).toBe('top left');
+    expect(new RadialGradient({ position: 'center center' }, ['red', 'blue']).position).toBe(
+      'center center',
+    );
+    expect(new RadialGradient({ position: 'left 10px top 5px' }, ['red', 'blue']).position).toBe(
+      'left 10px top 5px',
+    );
+  });
+
+  it('rejects a stop position with a trailing dot', () => {
+    expect(() => new LinearGradient('linear-gradient(to top, red 50.%, blue)')).toThrow();
+    expect(() => new LinearGradient(0, [['red', '50.%'], 'blue'])).toThrow(
+      'Invalid gradient stop position: "50.%"',
+    );
+    expect(() => new RadialGradient({ size: '10.px' }, ['red', 'blue'])).toThrow(
+      'Invalid radial-gradient size',
+    );
+    expect(
+      String(
+        new LinearGradient(0, [
+          ['red', '50.5%'],
+          ['blue', '.5%'],
+        ]),
+      ),
+    ).toBe('linear-gradient(to top, rgb(255 0 0) 50.5%, rgb(0 0 255) .5%)');
+  });
+
+  it('says a first or last stop that is not a color is not a color', () => {
+    expect(() => new LinearGradient('linear-gradient(to top, fff, 000)')).toThrow(
+      'Invalid gradient stop "000": not a color',
+    );
+    expect(() => new LinearGradient('linear-gradient(50%, blue)')).toThrow(
+      'Invalid gradient stop "50%": not a color',
+    );
+    expect(() => new RadialGradient('radial-gradient(red, 0)')).toThrow(
+      'Invalid gradient stop "0": not a color',
+    );
+    // Between two stops it is a color hint, which stays unsupported.
+    expect(() => new LinearGradient('linear-gradient(red, 50%, blue)')).toThrow(
+      'color hints are not supported',
+    );
   });
 });

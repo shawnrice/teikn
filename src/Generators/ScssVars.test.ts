@@ -24,7 +24,7 @@ describe('SCSS Vars Generator tests', () => {
   test('it generates group maps and functions when groups: true', () => {
     const testTokens: Token[] = [
       { name: 'colorPrimary', type: 'color', value: 'aliceblue' },
-      { name: 'colorSecondary', type: 'color', value: 'rgb(102, 205, 170)' },
+      { name: 'colorSecondary', type: 'color', value: 'rgb(102 205 170)' },
       { name: 'spacingSm', type: 'spacing', value: '4px' },
     ];
     expect(new Generator({ ...testOpts, groups: true }).generate(testTokens)).toMatchSnapshot();
@@ -34,7 +34,7 @@ describe('SCSS Vars Generator tests', () => {
     const gen = new Generator();
     const desc = gen.describe();
     expect(desc.format).toBe('SCSS Variables');
-    expect(desc.usage).toContain('$tokenName');
+    expect(desc.usage).toContain('tokens.$token-name');
   });
 
   test('describe() with groups: true includes group accessor usage', () => {
@@ -46,7 +46,7 @@ describe('SCSS Vars Generator tests', () => {
   test('tokenUsage() returns $tokenName for normal mode', () => {
     const gen = new Generator();
     const token: Token = { name: 'colorPrimary', type: 'color', value: '#fff' };
-    expect(gen.tokenUsage(token)).toBe('$colorPrimary');
+    expect(gen.tokenUsage(token)).toBe('$color-primary');
   });
 
   test('tokenUsage() with groups: true returns kebab-case group accessor', () => {
@@ -110,8 +110,8 @@ describe('SCSS Vars Generator tests', () => {
     const output = new Generator(testOpts).generate(testTokens);
 
     expect(output).toContain('// Mode: dark');
-    expect(output).toContain('$colorSurface-dark: #1a1a1a;');
-    expect(output).toContain('$colorText-dark: #e0e0e0;');
+    expect(output).toContain('$color-surface-dark: #1a1a1a;');
+    expect(output).toContain('$color-text-dark: #e0e0e0;');
   });
 
   test('it does not emit mode variables when no tokens have modes', () => {
@@ -128,9 +128,9 @@ describe('SCSS Vars Generator tests', () => {
     const output = new Generator(testOpts).generate(testTokens);
 
     expect(output).toContain('// Mode: dark');
-    expect(output).toContain('$colorSurface-dark: #111;');
+    expect(output).toContain('$color-surface-dark: #111;');
     expect(output).toContain('// Mode: dim');
-    expect(output).toContain('$colorSurface-dim: #333;');
+    expect(output).toContain('$color-surface-dim: #333;');
   });
 
   test('mode separator follows the configured separator option', () => {
@@ -138,7 +138,7 @@ describe('SCSS Vars Generator tests', () => {
       { name: 'colorSurface', type: 'color', value: '#fff', modes: { dark: '#111' } },
     ];
     const output = new Generator({ ...testOpts, separator: '_' }).generate(testTokens);
-    expect(output).toContain('$colorSurface_dark: #111;');
+    expect(output).toContain('$color-surface_dark: #111;');
   });
 
   test('topologically sorts tokens so dependencies come first', () => {
@@ -257,7 +257,7 @@ describe('SCSS Vars Generator tests', () => {
     test('group accessors look up by short-name and resolve to prefixed variables', () => {
       const t: Token[] = [
         { name: 'color-primary', type: 'color', value: 'aliceblue' },
-        { name: 'color-secondary', type: 'color', value: 'rgb(102, 205, 170)' },
+        { name: 'color-secondary', type: 'color', value: 'rgb(102 205 170)' },
       ];
       const output = new Generator({ ...testOpts, groups: true, prefix: 'company' }).generate(t);
       expect(output).toContain('$company-color-primary: aliceblue;');

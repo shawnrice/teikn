@@ -7,7 +7,9 @@ import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Dimension } from '../TokenTypes/Dimension.js';
 import { Duration } from '../TokenTypes/Duration.js';
 import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { validate } from '../validate.js';
 import { parseDtcg } from './parse.js';
+import { serializeDtcg } from './serialize.js';
 import type { DtcgDocument } from './types.js';
 
 describe('parseDtcg', () => {
@@ -377,9 +379,171 @@ describe('parseDtcg', () => {
     const tokens = parseDtcg(doc);
     const resolved = resolveReferences(tokens);
 
-    // The link token should now point at the same Color value as the
+    // The link token should now hold the same Color value as the
     // brand primary — proving the dotted name resolved through the
     // alias index without ambiguity.
-    expect(resolved[1]!.value).toBe(resolved[0]!.value);
+    expect(resolved[1]!.value).toBeInstanceOf(Color);
+    expect(String(resolved[1]!.value)).toBe(String(resolved[0]!.value));
+  });
+
+  test('two paths that join to the same token key are refused (R4)', () => {
+    const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+    const doc: DtcgDocument = {
+      color: {
+        $type: 'color',
+        'brand-primary': { $value: red },
+        brand: { primary: { $value: red } },
+        link: { $value: '{color.brand-primary}' },
+      },
+    };
+
+    expect(() => parseDtcg(doc)).toThrow(
+      /"color\.brand-primary" and "color\.brand\.primary" both become the token "color\.brand-primary"/,
+    );
+    expect(parseDtcg(doc, { separator: '/' }).map(t => t.name)).toEqual([
+      'brand-primary',
+      'brand/primary',
+      'link',
+    ]);
+  });
+
+  test('a `$ref` inside a mode value is refused like one inside `$value`', () => {
+    const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+    const doc = {
+      color: {
+        $type: 'color',
+        a: { $value: red },
+        b: { $value: red, $extensions: { mode: { dark: { $ref: '#/color/a/$value' } } } },
+      },
+    } as unknown as DtcgDocument;
+
+    expect(() => parseDtcg(doc)).toThrow(
+      /`\$ref` inside a value is not supported \(at "color\.b"\)/,
+    );
+  });
+});
+
+describe('parseDtcg: a top-level group that is not the token type (M16)', () => {
+  const px = (value: number) => ({ $type: 'dimension', $value: { value, unit: 'px' } });
+  const red = { colorSpace: 'srgb', components: [1, 0, 0] };
+  const doc: DtcgDocument = {
+    spacing: { sm: px(4) },
+    radius: { sm: px(2) },
+    semantic: { action: { bg: { $type: 'color', $value: red } } },
+    color: { primary: { $type: 'color', $value: red }, link: { $value: '{semantic.action.bg}' } },
+  };
+
+  test('the group is folded into the name, so same-named tokens do not collide', () => {
+    const tokens = parseDtcg(doc);
+
+    expect(tokens.map(({ group, name, type }) => `${type}: ${group}.${name}`)).toEqual([
+      'dimension: spacing.spacing-sm',
+      'dimension: radius.radius-sm',
+      'color: semantic.semantic-action-bg',
+      'color: color.primary',
+      'color: color.link',
+    ]);
+    expect(tokens.at(-1)!.value).toBe('{semantic.semantic-action-bg}');
+  });
+
+  test('every generator-facing name is distinct and the document validates', () => {
+    const result = validate(parseDtcg(doc));
+
+    expect(result.issues.filter(({ severity }) => severity === 'error')).toEqual([]);
+  });
+
+  test('the document serializes back to the paths it came from', () => {
+    expect(Object.keys(serializeDtcg(parseDtcg(doc)))).toEqual([
+      'spacing',
+      'radius',
+      'semantic',
+      'color',
+    ]);
+    expect(serializeDtcg(parseDtcg(doc)).spacing).toHaveProperty('sm');
+  });
+
+  test('a teikn token whose group is not its type keeps its name through two trips', () => {
+    const native = [{ group: 'surface', name: 'text', type: 'color', value: new Color('#f00') }];
+    const once = parseDtcg(serializeDtcg(native));
+    const twice = parseDtcg(serializeDtcg(once));
+
+    expect(once.map(({ group, name }) => [group, name])).toEqual([['surface', 'text']]);
+    expect(twice.map(({ group, name }) => [group, name])).toEqual([['surface', 'text']]);
+  });
+
+  test('a parsed token retyped to its group name keeps its name', () => {
+    const [token] = parseDtcg({ spacing: { sm: px(4) } });
+    const retyped = [{ ...token!, type: 'spacing' }];
+
+    expect(parseDtcg(serializeDtcg(retyped))[0]!.name).toBe('spacing-sm');
+  });
+
+  test('mapTypes: false compares the group with the DTCG type only', () => {
+    const native = [
+      { group: 'spacing', name: 'sm', type: 'spacing', value: new Dimension(4, 'px') },
+      { group: 'radius', name: 'sm', type: 'radius', value: new Dimension(2, 'px') },
+    ];
+    const tokens = parseDtcg(serializeDtcg(native), { mapTypes: false });
+
+    expect(tokens.map(({ type, name }) => `${type}-${name}`)).toEqual([
+      'dimension-spacing-sm',
+      'dimension-radius-sm',
+    ]);
+  });
+});
+
+describe('parseDtcg: sRGB components outside 0 to 1', () => {
+  const srgb = (...components: number[]) => ({ colorSpace: 'srgb', components });
+  const color = (...components: number[]) => ({ $type: 'color', $value: srgb(...components) });
+
+  test('0 to 255 components are an error naming the token, not a clamped color', () => {
+    expect(() => parseDtcg({ brand: { orange: color(255, 128, 0) } })).toThrow(
+      /token "brand\.orange" has the sRGB components \[255,128,0\].*0 to 1/,
+    );
+    expect(() => parseDtcg({ a: color(0.2, -0.5, 0.2) })).toThrow(/token "a"/);
+  });
+
+  test('a color inside a shadow or a mode is checked too', () => {
+    const px = { value: 1, unit: 'px' };
+    const shadow = { color: srgb(255, 0, 0), offsetX: px, offsetY: px, blur: px, spread: px };
+
+    expect(() => parseDtcg({ s: { $type: 'shadow', $value: shadow } })).toThrow(/token "s"/);
+    expect(() =>
+      parseDtcg({ a: { ...color(1, 0, 0), $extensions: { mode: { dark: srgb(0, 255, 0) } } } }),
+    ).toThrow(/token "a"/);
+  });
+
+  test('components in range, at the ends and with float noise, still parse', () => {
+    expect(String(parseDtcg({ a: color(1, 0.5, 0) })[0]!.value)).toBe('rgb(255 128 0)');
+    expect(String(parseDtcg({ a: color(1.0000000001, 0, -1e-12) })[0]!.value)).toBe('rgb(255 0 0)');
+  });
+});
+
+describe('font families read from DTCG', () => {
+  test('M2: a name CSS cannot read bare is quoted', () => {
+    const parsed = parseDtcg({
+      stack: { $type: 'fontFamily', $value: ['Exo 2', 'sans-serif'] },
+      icons: { $type: 'fontFamily', $value: 'Font Awesome 5 Free' },
+      apostrophe: { $type: 'fontFamily', $value: "O'Reilly Sans" },
+      plain: { $type: 'fontFamily', $value: ['Helvetica Neue', 'serif'] },
+    });
+
+    expect(parsed.map(t => t.value)).toEqual([
+      '"Exo 2", sans-serif',
+      '"Font Awesome 5 Free"',
+      `"O'Reilly Sans"`,
+      'Helvetica Neue, serif',
+    ]);
+    expect(serializeDtcg(parsed).icons).toMatchObject({ $value: 'Font Awesome 5 Free' });
+  });
+});
+
+describe('parseDtcg: a family name holding a comma', () => {
+  test('is one quoted family, not split into two', () => {
+    const [token] = parseDtcg({
+      font: { $type: 'fontFamily', $value: ['Arial, Bold', 'Exo 2', 'serif'] },
+    });
+
+    expect(token!.value).toBe('"Arial, Bold", "Exo 2", serif');
   });
 });

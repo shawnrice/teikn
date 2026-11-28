@@ -1,3 +1,4 @@
+import { authoredText } from '../authored.js';
 import { assertNotRef } from '../ref-guard.js';
 import type { Space, SpaceData } from './ColorSpace.js';
 import { convertWithIntermediates } from './ColorSpace.js';
@@ -96,7 +97,8 @@ const assertRepresentable = (space: Space, data: SpaceData[Space]): void => {
   }
 };
 
-// String formatters — each handles both opaque and alpha variants
+// String formatters — each handles both opaque and alpha variants. CSS Color 4
+// syntax throughout: space-separated components and `/ alpha`.
 const fmtTriplet = (
   name: string,
   precision: number,
@@ -105,7 +107,7 @@ const fmtTriplet = (
   c: number,
   alpha?: number,
 ): string => {
-  const core = `${round(precision, a)}, ${round(precision, b)}, ${round(precision, c)}`;
+  const core = `${round(precision, a)} ${round(precision, b)} ${round(precision, c)}`;
 
   return alpha !== undefined
     ? `${name}(${core} / ${round(PRECISION_ALPHA, alpha)})`
@@ -133,22 +135,23 @@ const fmtOkTriplet = (
 const wrapHue = (precision: number, hue: number): number => round(precision, hue) % 360;
 
 const fmt = {
-  rgb: (values: RGB | RGBA): string => {
-    const [r, g, b] = values;
-    const core = `${r}, ${g}, ${b}`;
+  // `rgb()` and `hsl()` print an alpha only when it is not 1.
+  rgb: ([r, g, b, alpha]: RGBA): string => {
+    const a = round(PRECISION_ALPHA, alpha);
 
-    return values.length === 4
-      ? `rgba(${core}, ${round(PRECISION_ALPHA, values[3])})`
-      : `rgb(${core})`;
+    return a === 1 ? `rgb(${r} ${g} ${b})` : `rgb(${r} ${g} ${b} / ${a})`;
   },
-  hsl: (values: HSL | HSLA): string => {
-    const [h, s, l] = values;
-    const core = `${wrapHue(PRECISION_HSL, h)}, ${toPercent(s, PRECISION_HSL)}, ${toPercent(l, PRECISION_HSL)}`;
+  // The legacy comma spelling, for consumers that cannot read the modern one.
+  rgba: ([r, g, b, alpha]: RGBA): string =>
+    `rgba(${r}, ${g}, ${b}, ${round(PRECISION_ALPHA, alpha)})`,
+  hsl: ([h, s, l, alpha]: HSLA): string => {
+    const core = `${wrapHue(PRECISION_HSL, h)} ${toPercent(s, PRECISION_HSL)} ${toPercent(l, PRECISION_HSL)}`;
+    const a = round(PRECISION_ALPHA, alpha);
 
-    return values.length === 4
-      ? `hsla(${core}, ${round(PRECISION_ALPHA, values[3])})`
-      : `hsl(${core})`;
+    return a === 1 ? `hsl(${core})` : `hsl(${core} / ${a})`;
   },
+  hsla: ([h, s, l, alpha]: HSLA): string =>
+    `hsla(${wrapHue(PRECISION_HSL, h)}, ${toPercent(s, PRECISION_HSL)}, ${toPercent(l, PRECISION_HSL)}, ${round(PRECISION_ALPHA, alpha)})`,
   // A lightness converted from another space can land outside the range the
   // parser clamps to; clamp it on the way out so the string reads back unchanged.
   lab: (values: LAB | LABA): string => {
@@ -205,6 +208,14 @@ const NATIVE_FORMAT: Record<Space, ColorFormat> = {
   oklch: 'oklch',
 };
 
+const ALPHA_FORM: ReadonlyMap<ColorFormat | undefined, ColorFormat> = new Map([
+  ['xyz', 'xyza'],
+  ['lab', 'laba'],
+  ['lch', 'lcha'],
+  ['oklab', 'oklaba'],
+  ['oklch', 'oklcha'],
+]);
+
 const FORMATS =
   'rgb rgba hex hex3 hsl hsla xyz xyza lab laba lch lcha oklab oklaba oklch oklcha named xkcd native'.split(
     ' ',
@@ -236,6 +247,8 @@ export class Color {
   /** @internal brand — do not use directly; see `isFirstClassValue()` */
   readonly __teikn_fcv__: true = true;
   #nativeSpace: Space;
+  // The format `toString()` prints in when none is asked for; see `withFormat`.
+  #format: ColorFormat | undefined;
   #nativeData: SpaceData[Space];
   #alpha: number;
   #cache: Partial<{ [K in Space]: SpaceData[K] }>;
@@ -286,6 +299,7 @@ export class Color {
       this.#nativeData = r.#nativeData;
       this.#alpha = r.#alpha;
       this.#cache = { ...r.#cache };
+      this.#format = r.#format;
 
       return;
     }
@@ -767,34 +781,46 @@ export class Color {
 
   /**
    * Simulate how this color appears under a color vision deficiency
-   * Uses Brettel/Vienot simulation matrices on linearized sRGB
+   *
+   * Protanopia and deuteranopia use Viénot, Brettel & Mollon (1999), "Digital video colourmaps for
+   * checking the legibility of displays by dichromats"; tritanopia uses the two half-plane
+   * projection of Brettel, Viénot & Mollon (1997), "Computerized simulation of color appearance
+   * for dichromats". Both are applied to linearized sRGB, with the matrices libDaltonLens
+   * precomputes for sRGB primaries. The anomalies are the halfway blend with the original.
    */
   simulateColorBlindness(type: ColorBlindnessType): Color {
+    const [r, g, b] = this.asRGB();
+    const lr = linearize(r / 255);
+    const lg = linearize(g / 255);
+    const lb = linearize(b / 255);
+
     const matrices: Record<
       'protanopia' | 'deuteranopia' | 'tritanopia',
       readonly (readonly [number, number, number])[]
     > = {
       protanopia: [
-        [0.56667, 0.43333, 0],
-        [0.55833, 0.44167, 0],
-        [0, 0.24167, 0.75833],
+        [0.11238, 0.88762, 0],
+        [0.11238, 0.88762, 0],
+        [0.00401, -0.00401, 1],
       ],
       deuteranopia: [
-        [0.625, 0.375, 0],
-        [0.7, 0.3, 0],
-        [0, 0.3, 0.7],
+        [0.29275, 0.70725, 0],
+        [0.29275, 0.70725, 0],
+        [-0.02234, 0.02234, 1],
       ],
-      tritanopia: [
-        [0.95, 0.05, 0],
-        [0, 0.43333, 0.56667],
-        [0, 0.475, 0.525],
-      ],
+      tritanopia:
+        0.03901 * lr - 0.02788 * lg - 0.01113 * lb >= 0
+          ? [
+              [1.01277, 0.13548, -0.14826],
+              [-0.01243, 0.86812, 0.14431],
+              [0.07589, 0.805, 0.11911],
+            ]
+          : [
+              [0.93678, 0.18979, -0.12657],
+              [0.06154, 0.81526, 0.1232],
+              [-0.37562, 1.12767, 0.24796],
+            ],
     };
-
-    const [r, g, b] = this.asRGB();
-    const lr = linearize(r / 255);
-    const lg = linearize(g / 255);
-    const lb = linearize(b / 255);
 
     const anomalyTypes: Record<string, 'protanopia' | 'deuteranopia' | 'tritanopia'> = {
       protanomaly: 'protanopia',
@@ -1018,6 +1044,36 @@ export class Color {
 
   // ─── Serialization ────────────────────────────────────────
 
+  /**
+   * A copy that prints in `format` whenever no format is asked for — in
+   * `toString()`, `toJSON()` and inside a shadow, border or gradient. Formats
+   * that are not a color space of their own (`hex`, `hex3`, `named`) are only
+   * kept this way. Any operation that changes the color drops it.
+   */
+  withFormat(format: ColorFormat): Color {
+    const copy = new Color(this);
+    copy.#format = format;
+
+    return copy;
+  }
+
+  // `opaque` for an opaque color, else hex with an alpha byte: `#rgba` when
+  // every channel, alpha included, has a short form, and `#rrggbbaa` otherwise.
+  #hexWithAlpha(opaque: string, long: string): string {
+    const alphaHex = Math.round(this.#alpha * 255)
+      .toString(16)
+      .padStart(2, '0');
+
+    // An alpha that rounds to `ff` is opaque.
+    if (alphaHex === 'ff') {
+      return opaque;
+    }
+
+    return opaque.length === 4 && alphaHex[0] === alphaHex[1]
+      ? `${opaque}${alphaHex[0]}`
+      : `${long}${alphaHex}`;
+  }
+
   /** Serialize to a string (defaults to RGB) */
   toJSON(): string {
     return this.toString();
@@ -1025,13 +1081,23 @@ export class Color {
 
   /** Convert to a string in the specified format */
   toString(type?: ColorFormat): string {
+    // With no format asked for, a color parsed from a token's string prints as written.
+    return (type === undefined ? authoredText(this) : undefined) ?? this.#print(type);
+  }
+
+  #print(type?: ColorFormat): string {
     // Alpha as it will be printed: one that rounds to 1 serializes as opaque,
     // so the string picks the same variant when it is parsed and printed again.
     const alpha = round(PRECISION_ALPHA, this.#alpha);
 
+    // These print no alpha of their own, so a translucent color takes the `…a` form.
+    if (alpha !== 1 && ALPHA_FORM.has(type)) {
+      return this.toString(ALPHA_FORM.get(type));
+    }
+
     switch (type) {
       case 'named': {
-        const hex = this.toString('hex');
+        const { hex } = this;
 
         if (alpha === 0 && hex === '#000000') {
           return 'transparent';
@@ -1039,7 +1105,7 @@ export class Color {
 
         // A non-opaque color has no CSS name
         if (alpha !== 1) {
-          return this.toString('rgba');
+          return this.toString('rgb');
         }
 
         return namedColorsByValue[hex as NamedColorValue] ?? this.toString('rgb');
@@ -1050,17 +1116,17 @@ export class Color {
         return match ? match.name : this.toString('hex');
       }
       case 'rgb':
-        return fmt.rgb(this.asRGB());
-      case 'rgba':
         return fmt.rgb(this.asRGBA());
+      case 'rgba':
+        return fmt.rgba(this.asRGBA());
       case 'hex':
-        return this.hex;
+        return this.#hexWithAlpha(this.hex, this.hex);
       case 'hex3':
-        return this.hex3;
+        return this.#hexWithAlpha(this.hex3, this.hex);
       case 'hsl':
-        return fmt.hsl(this.asHSL());
-      case 'hsla':
         return fmt.hsl(this.asHSLA());
+      case 'hsla':
+        return fmt.hsla(this.asHSLA());
       case 'lab':
         return fmt.lab(this.asLAB());
       case 'laba':
@@ -1083,12 +1149,14 @@ export class Color {
         return fmt.xyz(this.asXYZA());
       case undefined:
       case 'native': {
+        if (type === undefined && this.#format !== undefined) {
+          return this.toString(this.#format);
+        }
+
         // Serialize in whatever space the color was authored in, so oklch stays
         // oklch, hex/rgb stays rgb, etc. Reading the native space is a cache hit
         // (no conversion), so this is lossless apart from decimal rounding.
-        const base = NATIVE_FORMAT[this.#nativeSpace];
-
-        return this.toString(alpha === 1 ? base : (`${base}a` as ColorFormat));
+        return this.toString(NATIVE_FORMAT[this.#nativeSpace]);
       }
       default:
         throw new Error(

@@ -181,6 +181,7 @@ section h2{font-size:1.25rem;font-weight:600;margin-bottom:1rem;padding-bottom:0
 .format-card-name{font-weight:600;font-size:0.9rem}
 .format-card-file{font-size:0.75rem;color:#666;font-family:ui-monospace,SFMono-Regular,monospace;background:#f0f0f0;padding:0.15rem 0.5rem;border-radius:3px}
 .format-card-code{margin:0;padding:1rem;background:#1e1f36;color:#e0e0e0;font-size:0.8125rem;font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,monospace;line-height:1.6;overflow-x:auto;white-space:pre}
+.token-mode{font-size:0.75rem;color:#666;font-family:monospace;margin-top:0.25rem}
 .mode-variants{display:flex;flex-wrap:wrap;gap:0.375rem;margin-top:0.625rem;padding-top:0.625rem;border-top:1px solid #f0f0f0}
 .mode-badge{font-size:0.6875rem;font-family:monospace;padding:0.2rem 0.5rem;background:#f5f5f5;border:1px solid #e0e0e0;border-radius:4px;display:inline-flex;align-items:center;gap:0.375rem}
 .mode-swatch{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.1);flex-shrink:0}
@@ -244,8 +245,8 @@ section h2{font-size:1.25rem;font-weight:600;margin-bottom:1rem;padding-bottom:0
 <div class="color-name">primary</div>
 <div class="color-values">
 <div class="color-value">#f0f8ff</div>
-<div class="color-value">rgb(240, 248, 255)</div>
-<div class="color-value">hsl(208, 100%, 97%)</div>
+<div class="color-value">rgb(240 248 255)</div>
+<div class="color-value">hsl(208 100% 97%)</div>
 </div>
 <div class="color-meta">
 <span>Lum 0.929</span>
@@ -279,8 +280,8 @@ section h2{font-size:1.25rem;font-weight:600;margin-bottom:1rem;padding-bottom:0
 <div class="color-name">secondary</div>
 <div class="color-values">
 <div class="color-value">#66cdaa</div>
-<div class="color-value">rgb(102, 205, 170)</div>
-<div class="color-value">hsl(159.6, 51%, 60%)</div>
+<div class="color-value">rgb(102 205 170)</div>
+<div class="color-value">hsl(159.6 51% 60%)</div>
 </div>
 <div class="color-meta">
 <span>Lum 0.494</span>
@@ -311,7 +312,7 @@ section h2{font-size:1.25rem;font-weight:600;margin-bottom:1rem;padding-bottom:0
 <thead><tr><th>Name</th><th>Value</th><th>Type</th><th>Usage</th></tr></thead>
 <tbody>
 <tr><td class="token-name">primary</td><td><code>aliceblue</code></td><td>color</td><td>the primary branding color</td></tr>
-<tr><td class="token-name">secondary</td><td><code>rgb(102, 205, 170)</code></td><td>color</td><td>the secondary branding color</td></tr>
+<tr><td class="token-name">secondary</td><td><code>rgb(102 205 170)</code></td><td>color</td><td>the secondary branding color</td></tr>
 </tbody>
 </table>
 </section>

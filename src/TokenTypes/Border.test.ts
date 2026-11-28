@@ -36,12 +36,12 @@ describe('Border', () => {
       const b = new Border('2px dashed #e0e0e0');
       expect(b.width.toString()).toBe('2px');
       expect(b.style).toBe('dashed');
-      expect(b.color.toString()).toBe('rgb(224, 224, 224)');
+      expect(b.color.toString()).toBe('rgb(224 224 224)');
     });
 
     test('parses shorthand with a named color', () => {
       const b = new Border('1px solid steelblue');
-      expect(b.color.toString()).toBe('rgb(70, 130, 180)');
+      expect(b.color.toString()).toBe('rgb(70 130 180)');
     });
   });
 
@@ -92,7 +92,7 @@ describe('Border', () => {
   describe('serialization', () => {
     test('toString emits the CSS border shorthand', () => {
       const b = new Border({ width: '1px', style: 'solid', color: '#e0e0e0' });
-      expect(b.toString()).toBe('1px solid rgb(224, 224, 224)');
+      expect(b.toString()).toBe('1px solid rgb(224 224 224)');
     });
 
     test('toJSON mirrors toString', () => {
@@ -122,5 +122,29 @@ describe('Border', () => {
       expect(borderStyles.has('double')).toBe(true);
       expect(borderStyles.has('none')).toBe(true);
     });
+  });
+});
+
+describe('a {ref} in the shorthand string', () => {
+  test('a width or style ref is sent to the object form, naming the field', () => {
+    const width = String(new Border({ width: '{size.thin}', style: 'solid', color: 'red' }));
+    const style = String(new Border({ width: '1px', style: '{border.style}', color: 'red' }));
+
+    expect(() => new Border(width)).toThrow(
+      'a {ref} for the width must be given in the object form',
+    );
+    expect(() => new Border(style)).toThrow(
+      'a {ref} for the style must be given in the object form',
+    );
+    expect(() => new Border('{w} {s} {c}')).toThrow(
+      'a {ref} for the width or style must be given in the object form',
+    );
+    expect(() => new Border('{w} solid {c}')).toThrow('a {ref} for the width must be given');
+  });
+
+  test('a color ref still parses, and other failures keep their message', () => {
+    expect(String(new Border('1px solid {color.line}'))).toBe('1px solid {color.line}');
+    expect(() => new Border('1px solid')).toThrow('Expected the CSS shorthand');
+    expect(() => new Border('1px solid {color.line} extra')).toThrow('Expected the CSS shorthand');
   });
 });

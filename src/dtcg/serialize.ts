@@ -1,10 +1,10 @@
 import { tokenKey } from '../token-keys.js';
 import type { Token } from '../Token.js';
 import type { TokenWithExtensions, WithGroupMeta } from './meta.js';
-import { groupMetaKey, sourceKey, teiknExtension } from './meta.js';
+import { groupMetaKey, namedPath, sourceKey, teiknExtension } from './meta.js';
 import type { DtcgDocument, DtcgToken } from './types.js';
 import type { DtcgRefMap } from './values.js';
-import { dtcgTypeToTeikn, mapAliases, teiknToDtcg } from './values.js';
+import { dtcgTypeToTeikn, mapAliases, readsAsClass, teiknToDtcg } from './values.js';
 
 export type SerializeOptions = {
   /** Separator used in token names to reconstruct groups. Default: '.' */
@@ -139,10 +139,27 @@ const hoistGroupTypes = (obj: Node): boolean => {
   return allTyped;
 };
 
+// JSON has no NaN or Infinity; `JSON.stringify` would write them as `null`.
+const hasNonFinite = (value: unknown): boolean => {
+  if (typeof value === 'number') {
+    return !Number.isFinite(value);
+  }
+
+  return isObject(value) || Array.isArray(value) ? Object.values(value).some(hasNonFinite) : false;
+};
+
+const nonFiniteError = (token: Token, where: string): Error =>
+  new Error(
+    `DTCG serialization: token "${tokenKey(token)}"${where} has a NaN or infinite number in its ` +
+      `value, which JSON cannot hold; give it a finite number.`,
+  );
+
 const tokenToDtcg = (
   token: TokenWithExtensions,
+  ownName: Pick<Token, 'name' | 'group'> | undefined,
   refMap: DtcgRefMap,
   toAliasPath: (name: string) => string,
+  isTyped: (name: string) => boolean,
 ): DtcgToken => {
   const relink = (value: unknown): unknown =>
     mapAliases(value, alias => `{${toAliasPath(alias.slice(1, -1))}}`);
@@ -151,11 +168,21 @@ const tokenToDtcg = (
   // the target token, mirroring CSS `var(--…)`. The alias must use the token's
   // *hierarchical* path (`{group.token}`), not the flat emitted name, or it
   // dangles when groups are reconstructed.
-  const { value, type } = teiknToDtcg(
-    token.link ? `{${token.link}}` : token.value,
-    token.type,
-    refMap,
-  );
+  const valueType = token.type;
+  const converted = teiknToDtcg(token.link ? `{${token.link}}` : token.value, valueType, refMap);
+  const { value } = converted;
+  const modes = Object.entries(token.modes ?? {});
+  const modeValues = modes.map(([, val]) => teiknToDtcg(val, valueType, refMap));
+  // The `$type` holds for the token only when every mode is a value of it, and
+  // an alias has one only when its target does.
+  const type =
+    modeValues.every(mode => mode.type === converted.type) && (!token.link || isTyped(token.link))
+      ? converted.type
+      : undefined;
+
+  if (hasNonFinite(value)) {
+    throw nonFiniteError(token, '');
+  }
 
   // `$type` is only ever a real DTCG type; a teikn-only type name is omitted
   // (never invented) and recorded under `$extensions` so it round-trips.
@@ -165,27 +192,41 @@ const tokenToDtcg = (
     result.$description = token.usage;
   }
 
-  // Recorded whenever parsing the emitted `$type` would not give the name back.
+  // Recorded whenever parsing the emitted `$type` would not give the name back
+  // — unless the name is that `$type`, and is what this token's was parsed as.
+  const unmapped = token.type === type && token[sourceKey]?.type === type;
   const ownType =
     token.type !== 'unknown' &&
-    token.type !== type &&
-    (type === undefined || token.type !== dtcgTypeToTeikn(type))
+    (type === undefined || (token.type !== dtcgTypeToTeikn(type) && !unmapped))
       ? token.type
       : undefined;
   const previous = token.extensions?.[teiknExtension];
-  const modes = Object.entries(token.modes ?? {});
+  const badMode = modes.find((_, i) => hasNonFinite(modeValues[i]!.value));
+
+  if (badMode) {
+    throw nonFiniteError(token, ` (mode "${badMode[0]}")`);
+  }
+
+  // ponytail: one record per token, so all its modes are read back plain too;
+  // a per-mode record if a token ever mixes plain and first-class composites.
+  const plain = [token.value, ...modes.map(([, val]) => val)].some(val =>
+    readsAsClass(val, valueType),
+  );
 
   const extensions = {
     ...token.extensions,
-    ...(ownType
-      ? { [teiknExtension]: { ...(isObject(previous) ? previous : {}), type: ownType } }
+    ...(ownType || ownName || plain
+      ? {
+          [teiknExtension]: {
+            ...(isObject(previous) ? previous : {}),
+            ...ownName,
+            ...(ownType ? { type: ownType } : {}),
+            ...(plain ? { plain: true } : {}),
+          },
+        }
       : {}),
     ...(modes.length > 0
-      ? {
-          mode: Object.fromEntries(
-            modes.map(([mode, val]) => [mode, relink(teiknToDtcg(val, token.type).value)]),
-          ),
-        }
+      ? { mode: Object.fromEntries(modes.map(([mode], i) => [mode, relink(modeValues[i]!.value)])) }
       : {}),
   };
 
@@ -200,7 +241,11 @@ const buildRefMap = (tokens: Token[], aliasOf: (token: Token) => string): DtcgRe
   const map: DtcgRefMap = new Map();
 
   for (const token of tokens) {
-    if (typeof token.value === 'object' && token.value !== null && !map.has(token.value)) {
+    // A token written untyped is not aliased: a typed value that pointed at it
+    // would claim a type its target does not have.
+    const typed = teiknToDtcg(token.value, token.type).type !== undefined;
+
+    if (typed && typeof token.value === 'object' && token.value !== null && !map.has(token.value)) {
       // Store the hierarchical alias path so identity/composite refs also emit
       // `{group.token}` rather than the flat emitted name.
       map.set(token.value, aliasOf(token));
@@ -239,9 +284,49 @@ const restoreGroupMeta = (doc: Node, tokens: Token[], hierarchical: boolean): vo
 const sourcePath = (token: TokenWithExtensions): string[] | undefined =>
   token[sourceKey]?.key === tokenKey(token) ? token[sourceKey].path : undefined;
 
+// A path parses back as its first segment for the group, or as a bare name
+// when it has one segment. The token's group and name are returned for
+// recording when its path does not spell them that way. A token with no group
+// that is placed by its own name is left alone: splitting that name into a
+// path is what the separator is for.
+const unspelled = (
+  token: TokenWithExtensions,
+  path: string[],
+): Pick<Token, 'name' | 'group'> | undefined => {
+  const [head, ...rest] = namedPath(path);
+  const group = token.group || undefined;
+  // `parseDtcg` reads a top-level group back as the group alone only when it
+  // is the token's type; any other group is recorded, unless the path is the
+  // one the parser named the token from. A name the parser joined the group
+  // into no longer reads back once the token is retyped to that group.
+  const source = token[sourceKey];
+  const fromPath = sourcePath(token) !== undefined && source?.recorded !== true;
+  const typed = group === token.type;
+  const spelled =
+    rest.length > 0
+      ? head === group && (fromPath ? !(typed && source?.folded) : typed)
+      : group === undefined && head === token.name;
+
+  if (spelled || (group === undefined && sourcePath(token) === undefined)) {
+    return undefined;
+  }
+
+  return group === undefined ? { name: token.name } : { group, name: token.name };
+};
+
+const label = (token: Token): string => `"${tokenKey(token)}" (type ${token.type})`;
+
 export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): DtcgDocument => {
   const separator = options?.separator ?? '.';
   const hierarchical = options?.hierarchical ?? true;
+
+  if (hierarchical && separator === '') {
+    throw new Error(
+      'DTCG serialization: `separator` must not be empty when `hierarchical` is true — an empty ' +
+        'separator splits every name into single characters. Pass the separator the names use, ' +
+        'or `hierarchical: false` to join group and name without one.',
+    );
+  }
 
   // A token's group is part of its path, so same-named tokens in different
   // groups (`line-height.tight`, `letter-spacing.tight`) do not collide.
@@ -257,6 +342,20 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
         `DTCG serialization: token "${tokenKey(token)}" has the path segment "${reserved}". A ` +
           `DTCG token or group name must not start with "$" (reserved for \`$value\`, \`$type\` ` +
           `and the like); rename the token or its group.`,
+      );
+    }
+
+    // A flat key is the whole dotted name, and a parsed token keeps the key
+    // its document had, so only a segment split from a name is held to the dot.
+    const split = hierarchical && sourcePath(token) === undefined;
+    const forbidden = split ? ['{', '}', '.'] : ['{', '}'];
+    const char = forbidden.find(c => path.some(segment => segment.includes(c)));
+
+    if (char !== undefined) {
+      throw new Error(
+        `DTCG serialization: token "${tokenKey(token)}" has the path segment ` +
+          `"${path.find(segment => segment.includes(char))}". A DTCG token or group name must ` +
+          `not contain "${char}" (alias syntax is \`{group.token}\`); rename the token or its group.`,
       );
     }
 
@@ -279,11 +378,44 @@ export const serializeDtcg = (tokens: Token[], options?: SerializeOptions): Dtcg
   const toAliasPath = (name: string): string =>
     aliasPaths.get(name) ?? (hierarchical ? name.split(separator).join('.') : name);
   const refMap = buildRefMap(tokens, aliasOf);
+  const byName = new Map<string, Token>([
+    ...tokens.toReversed().map(token => [token.name, token] as const),
+    ...tokens.map(token => [tokenKey(token), token] as const),
+  ]);
+  const isTyped = (name: string): boolean => {
+    const target = byName.get(name);
+
+    if (!target) {
+      return true;
+    }
+
+    return target.link
+      ? isTyped(target.link)
+      : teiknToDtcg(target.value, target.type).type !== undefined;
+  };
 
   const doc = emptyNode();
 
+  const placed = new Map<string, string>();
+
   for (const token of tokens) {
-    setNestedValue(doc, pathOf(token), tokenToDtcg(token, refMap, toAliasPath));
+    const path = pathOf(token);
+    const at = path.join('.');
+    const other = placed.get(at);
+
+    if (other !== undefined) {
+      throw new Error(
+        `DTCG serialization: tokens ${other} and ${label(token)} share the path "${at}". ` +
+          `Each DTCG token needs a unique path; rename one of them.`,
+      );
+    }
+
+    placed.set(at, label(token));
+    setNestedValue(
+      doc,
+      path,
+      tokenToDtcg(token, unspelled(token, path), refMap, toAliasPath, isTyped),
+    );
   }
 
   if (hierarchical) {

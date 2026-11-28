@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { PalettePlugin } from './PalettePlugin.js';
@@ -280,13 +281,13 @@ describe('PalettePlugin: edge values', () => {
       { name: 'w', type: 'color', value: '#fff' },
     ]);
 
-    expect(stepValue(dark, 'k-900')).toBe('rgb(0, 0, 0)');
-    expect(stepValue(light, 'w-100')).toBe('rgb(255, 255, 255)');
+    expect(stepValue(dark, 'k-900')).toBe('rgb(0 0 0)');
+    expect(stepValue(light, 'w-100')).toBe('rgb(255 255 255)');
   });
 
   test('an RGB ramp holds the seed alpha on every step', () => {
     const result = new PalettePlugin({ steps: [100, 500, 900] }).expand([
-      { name: 'a', type: 'color', value: 'rgba(0, 102, 204, 0.5)' },
+      { name: 'a', type: 'color', value: 'rgb(0 102 204 / 0.5)' },
     ]);
 
     for (const name of ['a-100', 'a-500', 'a-900']) {
@@ -311,5 +312,49 @@ describe('PalettePlugin: linked seeds', () => {
 
     expect(steps.map(t => t.link)).toEqual([undefined, undefined, undefined]);
     expect(String(steps[0]!.value)).toBe(String(result.find(t => t.name === 'primary-100')!.value));
+  });
+});
+
+describe('PalettePlugin: every space holds the seed alpha on every step', () => {
+  // xkcd is left out: its nearest-name output carries no alpha and is not CSS.
+  const SPACES = [
+    'auto',
+    'native',
+    'rgb',
+    'rgba',
+    'hex',
+    'hex3',
+    'hsl',
+    'hsla',
+    'xyz',
+    'xyza',
+    'lab',
+    'laba',
+    'lch',
+    'lcha',
+    'oklab',
+    'oklaba',
+    'oklch',
+    'oklcha',
+    'named',
+  ] as const;
+  const SEEDS = [
+    ['translucent', 'rgb(0 0 255 / 0.5)', 'rgb(255 0 0 / 0.25)', 0.5, 0.25],
+    ['opaque', '#0000ff', '#ff0000', 1, 1],
+  ] as const;
+  const cases = SPACES.flatMap(space => SEEDS.map(seed => [space, ...seed] as const));
+
+  test.each(cases)('space %s, %s seed', (space, _label, value, dark, alpha, darkAlpha) => {
+    const plugin = new PalettePlugin({ steps: [100, 500, 900], space });
+    const seed: Token = { name: 'a', type: 'color', value, modes: { dark } };
+    const steps = plugin.expand([seed]).slice(1);
+    // Two decimals: hex holds alpha in 1/255 steps (0.5 → `80` → 0.502).
+    const alphaOf = (v: unknown): number =>
+      Math.round((Color.tryParse(String(v))?.alpha ?? NaN) * 100) / 100;
+
+    expect(steps.map(t => t.name)).toEqual(['a-100', 'a-500', 'a-900']);
+    expect(steps.map(t => alphaOf(t.value))).toEqual(Array(3).fill(alpha));
+    expect(steps.map(t => alphaOf(t.modes?.dark))).toEqual(Array(3).fill(darkAlpha));
+    expect(new Teikn({ generators: [], plugins: [plugin] }).audit([seed])).toEqual([]);
   });
 });

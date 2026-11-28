@@ -6,13 +6,11 @@
   "license": "MIT",
   "author": "",
   "type": "module",
-  "main": "tokens.js",
-  "module": "tokens.esm.js",
-  "typings": "tokens.d.ts",
+  "main": "dist/tokens.mjs",
+  "types": "dist/tokens.d.mts",
   "scripts": {
     "generate:js": "bun example-usage.js",
     "generate:node:js": "node example-usage.js",
-    "generate:node:ts": "bun example-usage.ts",
     "generate:ts": "bun example-usage.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   }

@@ -24,9 +24,9 @@ import { Color } from 'teikn';
 // Construction
 new Color('steelblue');
 new Color('#ff6b35');
-new Color('rgb(70, 130, 180)');
-new Color('hsl(207, 44%, 49%)').hex; // '#4682b4'
-new Color('lab(52, -8.4, -32.8)').hex; // '#4682b4'
+new Color('rgb(70 130 180)');
+new Color('hsl(207 44% 49%)').hex; // '#4682b4'
+new Color('lab(52 -8.4 -32.8)').hex; // '#4682b4'
 new Color(70, 130, 180); // r, g, b
 new Color(70, 130, 180, 0.5); // r, g, b, a
 
@@ -118,11 +118,11 @@ c.asXYZ(); // [0.187, 0.206, 0.462]
 
 ```typescript
 c.toString('hex'); // '#4682b4'
-c.toString('rgb'); // 'rgb(70, 130, 180)'
+c.toString('rgb'); // 'rgb(70 130 180)'
 c.toString('rgba'); // 'rgba(70, 130, 180, 1)'
-c.toString('hsl'); // 'hsl(207.27, 44%, 49.02%)'
-c.toString('lab'); // 'lab(51.99, -8.36, -32.83)'
-c.toString('lch'); // 'lch(51.99, 33.88, 255.71)'
+c.toString('hsl'); // 'hsl(207.27 44% 49.02%)'
+c.toString('lab'); // 'lab(51.99 -8.36 -32.83)'
+c.toString('lch'); // 'lch(51.99 33.88 255.71)'
 c.toString('oklch'); // 'oklch(0.588 0.09934 245.739)'
 c.toString('named'); // 'steelblue' (the CSS named color if one matches, else rgb)
 c.toString('xkcd'); // 'cool blue' (nearest XKCD color name)
@@ -130,13 +130,29 @@ c.toString('xkcd'); // 'cool blue' (nearest XKCD color name)
 
 An unknown format throws.
 
+Colors print in CSS Color 4 syntax: space-separated components, with `/ alpha` when the color is
+translucent. Every format carries the alpha of a translucent color itself; `hex` prints `#rrggbbaa`,
+and `hex3` prints `#rgba` when every channel has a short form:
+
+```typescript
+c.setAlpha(0.5).toString('rgb'); // 'rgb(70 130 180 / 0.5)'
+c.setAlpha(0.5).toString('oklch'); // 'oklch(0.588 0.09934 245.739 / 0.5)'
+c.setAlpha(0.5).toString('hex'); // '#4682b480'
+new Color('#f006').toString('hex3'); // '#f006'
+c.setAlpha(0.5).hex; // '#4682b4'
+```
+
+The `.hex` and `.hex3` getters are always the opaque color. The `…a` names (`laba`, `oklcha`, …)
+always print the alpha, even when it is 1. `rgba` and `hsla` are the legacy comma spellings, for
+consumers that cannot read the modern one. Both spellings are read.
+
 With no format, `toString()` serializes in the color's _authored_ space — lossless, no gamut clip,
 no 8-bit round trip. An oklch color stays oklch (only rounding decimals); a hex color parses to rgb:
 
 ```typescript
 new Color('oklch(0.7 0.15 200)').toString(); // 'oklch(0.7 0.15 200)'
-new Color('#4682b4').toString(); // 'rgb(70, 130, 180)'  (hex parses to rgb)
-c.toString('native'); // 'rgb(70, 130, 180)' (same as toString(); names the default explicitly)
+new Color('#4682b4').toString(); // 'rgb(70 130 180)'  (hex parses to rgb)
+c.toString('native'); // 'rgb(70 130 180)' (same as toString(); names the default explicitly)
 ```
 
 This is what `BoxShadow` (and other) serializers use, so an oklch shadow color emits oklch. To pin a
@@ -399,13 +415,13 @@ See [Composition recipes](../recipes/composition.md) for reduced motion and stag
 import { BoxShadow } from 'teikn';
 
 // Positional
-new BoxShadow(0, 2, 8, 0, 'rgba(0,0,0,.12)');
+new BoxShadow(0, 2, 8, 0, 'rgb(0 0 0 / .12)');
 
 // Object --- clearer when you don't need every field
 new BoxShadow({ offsetY: 2, blur: 8, color: shadowColor });
 
 // CSS string
-new BoxShadow('0 2px 8px rgba(0,0,0,.12)');
+new BoxShadow('0 2px 8px rgb(0 0 0 / .12)');
 new BoxShadow('inset 0 1px 2px #000');
 
 // The color may be a per-field {ref} — resolved later (→ var(--…) in CSS,
@@ -436,7 +452,7 @@ new BoxShadowList([
 ]);
 
 // From CSS string
-new BoxShadowList('0 2px 4px rgba(0,0,0,.1), 0 8px 16px rgba(0,0,0,.08)');
+new BoxShadowList('0 2px 4px rgb(0 0 0 / .1), 0 8px 16px rgb(0 0 0 / .08)');
 ```
 
 ### Manipulation
@@ -464,8 +480,8 @@ new LinearGradient('linear-gradient(90deg, red, blue)');
 ### Manipulation
 
 ```typescript
-g.rotate(45); // change angle
-g.reverse(); // reverse stops and angle
+g.rotate(45); // change angle (a corner keyword such as `to top right` becomes a plain angle)
+g.reverse(); // mirror the stops, keep the direction: the colors swap ends
 g.addStop(new Color('green'), '50%'); // add a color stop
 ```
 

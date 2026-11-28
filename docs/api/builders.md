@@ -128,8 +128,8 @@ import { tokens } from 'teikn';
 const allTokens = tokens(colors, spacing, typography, shadows, transitions);
 ```
 
-This is simply `groups.flat()` --- no transformation. Pass the result to `validate()` or
-`Teikn.transform()`.
+This is simply `groups.flat()` --- no transformation. Pass the result to a `Teikn` instance's
+`validate()` or `transform()`.
 
 ## theme()
 
@@ -139,9 +139,8 @@ Creates a named override layer:
 import { theme } from 'teikn';
 
 const dark = theme('dark', colors, {
+  primary: new Color('#4d94db'),
   surface: new Color('#1a1a1a'),
-  background: new Color('#121212'),
-  textPrimary: new Color('#e0e0e0'),
 });
 ```
 
@@ -150,24 +149,21 @@ Themes validate that override keys match token names in the source. Unknown keys
 Themes stack:
 
 ```typescript
-const highContrast = theme('high-contrast', dark, { textPrimary: new Color('#ffffff') });
+const highContrast = theme('high-contrast', dark, { primary: new Color('#ffffff') });
 ```
 
 You can theme across groups by passing the merged `tokens()` output:
 
 ```typescript
 const allTokens = tokens(colors, spacing);
-const dark = theme('dark', allTokens, {
-  surface: new Color('#1a1a1a'),
-  textPrimary: new Color('#e0e0e0'),
-});
+const dark = theme('dark', allTokens, { surface: new Color('#1a1a1a'), md: dp(12) });
 ```
 
 Multiple theme dimensions (color scheme, density, brand) are independent layers. Pass them all to
 `Teikn` and generators output each as a scoped override:
 
 ```typescript
-const dense = theme('dense', spacing, { gap: '4px', padding: '8px' });
+const dense = theme('dense', spacing, { sm: dp(4), md: dp(8) });
 
 const writer = new Teikn({ themes: [dark, dense], generators: [new CssVars()] });
 await writer.transform(tokens(colors, spacing));
@@ -204,13 +200,13 @@ const colors = group('color', { neutral50: '#fafafa', surface: ref('neutral50', 
 | Format                         | `ref('neutral50')` (default) | `ref('neutral50', { link: true })`          |
 | ------------------------------ | ---------------------------- | ------------------------------------------- |
 | CssVars                        | `--color-surface: #fafafa;`  | `--color-surface: var(--color-neutral-50);` |
-| ScssVars                       | `$color-surface: #fafafa;`   | `$color-surface: $color-neutral50;`         |
+| ScssVars                       | `$color-surface: #fafafa;`   | `$color-surface: $color-neutral-50;`        |
 | Dtcg                           | concrete color               | `"$value": "{color-neutral50}"`             |
 | Json / JavaScript / TypeScript | concrete value               | concrete value (flattened)                  |
 
 This enables two patterns that flattening cannot:
 
-- **Runtime re-skinning** --- a consumer overriding `--color-neutral50` in a wrapper gets `surface`
+- **Runtime re-skinning** --- a consumer overriding `--color-neutral-50` in a wrapper gets `surface`
   updated live (the "styling hooks" pattern).
 - **Small theme layers over a shared ramp** --- a theme moves a ramp tier and every semantic token
   that links to it follows, instead of re-listing each one.

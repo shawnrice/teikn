@@ -1,8 +1,11 @@
 import { splitTopLevel } from '../string-utils.js';
-import type { TokenValue } from '../Token.js';
+import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
+import { authoredText } from '../TokenTypes/authored.js';
 import { Border } from '../TokenTypes/Border.js';
 import { BoxShadow, BoxShadowList } from '../TokenTypes/BoxShadow.js';
+import { cssFontValue, isFontToken, isTypographyComposite } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
+import { formatNumber } from '../TokenTypes/parse-utils.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition, TransitionList } from '../TokenTypes/Transition.js';
 import { Typography } from '../TokenTypes/Typography.js';
@@ -13,6 +16,16 @@ import { isFirstClassValue } from '../type-classifiers.js';
 
 const MAX_PRECISION = 4;
 
+// Four decimals, except for a number that would round away to nothing: that
+// one keeps four significant digits.
+const rounded = (n: number): string => {
+  const fixed = parseFloat(n.toFixed(MAX_PRECISION));
+
+  return fixed === 0 && n !== 0
+    ? formatNumber(Number(n.toPrecision(MAX_PRECISION)))
+    : fixed.toString();
+};
+
 const roundNumber = (n: number): string => {
   const str = String(n);
 
@@ -22,7 +35,7 @@ const roundNumber = (n: number): string => {
   // to "0" when smaller than that), large integers expand to full digits.
   if (str.includes('e') || str.includes('E')) {
     if (Math.abs(n) < 1) {
-      return parseFloat(n.toFixed(MAX_PRECISION)).toString();
+      return rounded(n);
     }
 
     return Number.isInteger(n) ? BigInt(n).toString() : n.toFixed(MAX_PRECISION);
@@ -34,8 +47,21 @@ const roundNumber = (n: number): string => {
     return str;
   }
 
-  return parseFloat(n.toFixed(MAX_PRECISION)).toString();
+  return rounded(n);
 };
+
+const FONT_FIELDS: ReadonlySet<string> = new Set([
+  'fontFamily',
+  'fontSize',
+  'fontStyle',
+  'fontVariant',
+  'fontWeight',
+  'fontStretch',
+  'lineHeight',
+  'letterSpacing',
+]);
+
+const isFontField = (key: string): boolean => FONT_FIELDS.has(key);
 
 export const cssValue = (value: unknown): string => {
   if (typeof value === 'number') {
@@ -52,9 +78,33 @@ export const cssValue = (value: unknown): string => {
 
   const obj = value as Record<string, unknown>;
 
-  if ('width' in obj && 'style' in obj && 'color' in obj) {
+  if ('width' in obj && 'style' in obj && 'color' in obj && Object.keys(obj).length === 3) {
     // border shorthand: width style color
     return [obj.width, obj.style, obj.color].filter(v => v != null && v !== '').join(' ');
+  }
+
+  // A typography prints as the `font` shorthand, which has a fixed order and no
+  // letter-spacing. One with a field the shorthand cannot carry is left alone.
+  if (
+    isTypographyComposite(obj) &&
+    'fontFamily' in obj &&
+    'fontSize' in obj &&
+    Object.keys(obj).every(isFontField)
+  ) {
+    const { fontStyle, fontVariant, fontWeight, fontStretch, fontSize, lineHeight, fontFamily } =
+      obj;
+    const size = lineHeight == null ? fontSize : `${String(fontSize)}/${String(lineHeight)}`;
+
+    return [fontStyle, fontVariant, fontWeight, fontStretch, size, fontFamily]
+      .filter(v => v != null && v !== '')
+      .join(' ');
+  }
+
+  // A shadow's boolean `inset` is the keyword or nothing, placed as BoxShadow does.
+  if (typeof obj.inset === 'boolean') {
+    const { inset, ...rest } = obj;
+
+    return [...(inset ? ['inset'] : []), ...Object.values(rest)].join(' ');
   }
 
   // Unknown composite shape: space-join the values. This matches CSS
@@ -65,6 +115,62 @@ export const cssValue = (value: unknown): string => {
   // internal commas from being parsed as map-entry separators; see
   // `cssMapValue` below.
   return Object.values(obj).join(' ');
+};
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v);
+
+type MapValuesArgs = {
+  token: Token;
+  convert: (value: TokenValue | CompositeValue) => TokenValue | CompositeValue;
+};
+
+/** Apply `convert` to a token's value and each mode value, keeping the token when nothing changes. */
+export const mapTokenValues = ({ token, convert }: MapValuesArgs): Token => {
+  const { value, modes } = token;
+  const convertedValue = convert(value);
+
+  if (!modes) {
+    return convertedValue === value ? token : { ...token, value: convertedValue };
+  }
+
+  const convertedModes: ModeValues = Object.fromEntries(
+    Object.entries(modes).map(([mode, modeVal]) => [mode, convert(modeVal)]),
+  );
+  const modesChanged = Object.entries(modes).some(([mode, val]) => convertedModes[mode] !== val);
+
+  if (convertedValue === value && !modesChanged) {
+    return token;
+  }
+
+  return { ...token, value: convertedValue, modes: modesChanged ? convertedModes : modes };
+};
+
+const holdsObject = (v: unknown): boolean =>
+  isPlainObject(v) || (Array.isArray(v) && v.some(holdsObject));
+
+/** Throw, naming the token, for a plain composite `cssValue` has no way to write. */
+export const assertCssValue = (token: Token): void => {
+  const values: [string, unknown][] = [
+    ['', token.value],
+    ...Object.entries(token.modes ?? {}).map(([mode, v]): [string, unknown] => [
+      `mode "${mode}" `,
+      v,
+    ]),
+  ];
+
+  for (const [where, value] of values) {
+    const nested = isPlainObject(value)
+      ? Object.keys(value).find(key => holdsObject(value[key]))
+      : undefined;
+
+    if (nested !== undefined) {
+      throw new Error(
+        `Token "${token.name}": ${where}field "${nested}" is a nested object, which has no CSS value. ` +
+          `Flatten the composite or split it into separate tokens.`,
+      );
+    }
+  }
 };
 
 // Sass ends a line (and so a `//` comment or a string) at any of these.
@@ -111,11 +217,18 @@ const sassVerbatim = (serialized: string): string | null =>
     ? `#{${sassQuote(serialized)}}`
     : null;
 
+// Sass's own `lab()` and `lch()` take one space-separated argument and reject
+// the comma form, so that call alone is passed through as written.
+const SASS_SINGLE_ARGUMENT = /(?<![\w-])(?:lab|lch)\([^()]*,[^()]*\)/gi;
+
+const sassCalls = (serialized: string): string =>
+  serialized.replace(SASS_SINGLE_ARGUMENT, call => `#{${sassQuote(call)}}`);
+
 /** Serialize a value for a Sass variable, keeping any `/` in it from being divided. */
 export const sassValue = (value: unknown): string => {
   const serialized = cssValue(value);
 
-  return sassVerbatim(serialized) ?? serialized;
+  return sassVerbatim(serialized) ?? sassCalls(serialized);
 };
 
 /**
@@ -145,7 +258,7 @@ export const cssMapValue = (value: unknown): string => {
   // cases this guards.
   return (
     sassVerbatim(serialized) ??
-    (splitTopLevel(serialized).length > 1 ? `(${serialized})` : serialized)
+    (splitTopLevel(serialized).length > 1 ? `(${sassCalls(serialized)})` : sassCalls(serialized))
   );
 };
 
@@ -194,6 +307,48 @@ export const isValidIdentifier = (name: string): boolean => /^[a-zA-Z_$][a-zA-Z0
 // e.g. a mode named `it's dark`.
 export const quoteKey = (name: string): string =>
   isValidIdentifier(name) ? name : quoteString(name);
+
+// ─── Linked refs ───────────────────────────────────────────────
+
+/**
+ * Give each linked ref the mode values of its target, as a plain `ref()` has.
+ * For generators whose output for a linked ref does not follow the target in
+ * every mode: the ones that flatten it, and ScssVars' static `$alias`.
+ */
+export const flattenLinkedModes = (tokens: Token[]): Token[] => {
+  if (!tokens.some(t => t.link)) {
+    return tokens;
+  }
+
+  const byName = new Map(tokens.map(t => [t.name, t]));
+
+  const modesOf = (token: Token, seen: Set<Token>): ModeValues | undefined => {
+    const target = token.link === undefined ? undefined : byName.get(token.link);
+
+    if (!target || seen.has(target)) {
+      return token.modes;
+    }
+
+    const own = token.modes ?? {};
+    // A font value inherited by a token of another type is given as CSS reads it.
+    const inherited = Object.entries(modesOf(target, new Set([...seen, target])) ?? {})
+      .filter(([mode]) => !Object.hasOwn(own, mode))
+      .map(([mode, value]): [string, TokenValue | CompositeValue] => [
+        mode,
+        isFontToken(token)
+          ? value
+          : (cssFontValue({ type: target.type, value }) as TokenValue | CompositeValue),
+      ]);
+
+    return inherited.length > 0 ? { ...own, ...Object.fromEntries(inherited) } : token.modes;
+  };
+
+  return tokens.map(token => {
+    const modes = modesOf(token, new Set([token]));
+
+    return modes && modes !== token.modes ? { ...token, modes } : token;
+  });
+};
 
 // ─── Reference-aware serialization ─────────────────────────────
 // Used by CssVars and ScssVars to emit references (var(--x) / $x)
@@ -284,6 +439,12 @@ export const stringifyGradientWithRefs = (
 ): string => g.toCSSWith(color => ref(color) ?? String(color));
 
 export const stringifyWithRefs = (value: TokenValue, ref: RefResolver): string => {
+  // A value still standing for the string it was parsed from holds no
+  // reference, and prints as that string.
+  if (typeof value === 'object' && authoredText(value) !== undefined) {
+    return String(value);
+  }
+
   if (value instanceof Transition) {
     return stringifyTransitionWithRefs(value, ref);
   }

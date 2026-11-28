@@ -14,7 +14,7 @@ exports[`Scss Generator tests > It generates the token set 1`] = `
 // prettier-ignore
 $token-values: (
   /// Use for body fonts
-  'font-family-body': (#{"Roboto Condensed", Arial, sans}),
+  'font-family-body': ("Roboto Condensed", Arial, sans),
   /// the primary branding color
   'color-primary': rgba(240, 248, 255, 1),
   /// the secondary branding color
@@ -45,7 +45,7 @@ exports[`Scss Generator tests > composite values with internal commas produce va
 
 // prettier-ignore
 $token-values: (
-  'typography-display-lg': ("Quicksand", sans-serif 2.25rem 700 1.2),
+  'typography-display-lg': #{'700 2.25rem/1.2 "Quicksand", sans-serif'},
 );
 
 /// Use "get-token" to access tokens by name
@@ -73,7 +73,7 @@ exports[`Scss Generator tests > it generates group maps and functions when group
 // prettier-ignore
 $token-values: (
   'color-primary': aliceblue,
-  'color-secondary': rgb(102, 205, 170),
+  'color-secondary': rgb(102 205 170),
   'spacing-sm': 4px,
 );
 
@@ -127,7 +127,7 @@ exports[`Scss Generator tests > it generates groups with PrefixTypePlugin 1`] = 
 // prettier-ignore
 $token-values: (
   /// Use for body fonts
-  'font-family-body': (#{"Roboto Condensed", Arial, sans}),
+  'font-family-body': ("Roboto Condensed", Arial, sans),
   /// the primary branding color
   'color-primary': rgba(240, 248, 255, 1),
   /// the secondary branding color

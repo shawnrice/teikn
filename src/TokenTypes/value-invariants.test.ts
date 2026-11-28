@@ -67,11 +67,53 @@ describe('tidy only strips float noise', () => {
   });
 });
 
+describe('sums and differences are tidied relative to their operands', () => {
+  test('cancellation noise is stripped', () => {
+    expect(String(new Dimension(4.1, 'rem').subtract(new Dimension(4, 'rem')))).toBe('0.1rem');
+    expect(String(new Dimension('0.3rem').subtract(new Dimension('0.28rem')))).toBe('0.02rem');
+    expect(String(new Dimension(16.2, 'px').add(new Dimension(-16, 'px')))).toBe('0.2px');
+    expect(String(new Dimension(1000000.1, 'px').subtract(new Dimension(1000000, 'px')))).toBe(
+      '0.1px',
+    );
+    expect(String(new Duration('2.3s').subtract(new Duration('2.2s')))).toBe('0.1s');
+    expect(String(new Duration(5899.3, 'ms').subtract(new Duration(6, 's')))).toBe('-100.7ms');
+    expect(String(new Transition('2.3s', 'ease', '2.2s').shift('-2.3s'))).toBe('2.3s ease -0.1s');
+    expect(String(new CubicBezier(0.3, 0.07, 1, 1.005).reverse())).toBe(
+      'cubic-bezier(0, -0.005, 0.7, 0.93)',
+    );
+    expect(String(new CubicBezier(0.9999, 0, 1, 1).reverse())).toBe(
+      'cubic-bezier(0, 0, 0.0001, 1)',
+    );
+  });
+
+  test('every two-decimal subtraction in a sweep is exact', () => {
+    const noisy: string[] = [];
+
+    for (let a = 0; a <= 2000; a++) {
+      for (let b = 0; b <= 2000; b += 7) {
+        const diff = new Dimension(a / 100, 'px').subtract(new Dimension(b / 100, 'px')).value;
+        const sum = new Duration(a / 100, 's').add(new Duration(-b / 100, 's')).value;
+
+        if (diff !== (a - b) / 100 || sum !== (a - b) / 100) {
+          noisy.push(`${a / 100} - ${b / 100} = ${diff} / ${sum}`);
+        }
+      }
+    }
+
+    expect(noisy).toEqual([]);
+  });
+
+  test('a difference that is not near a decimal is left alone', () => {
+    expect(new Dimension(4 / 3, 'px').subtract(new Dimension(1, 'px')).value).toBe(4 / 3 - 1);
+    expect(new Duration(1e-95, 's').subtract(new Duration(3e-96, 's')).value).toBe(1e-95 - 3e-96);
+  });
+});
+
 describe('BoxShadow zero lengths are unit-agnostic', () => {
   test('a zero with a unit does not count as a mixed unit', () => {
     const shadow = new BoxShadow('0px 0.25rem 0.5rem red');
     expect(shadow.unit).toBe('rem');
-    expect(String(shadow)).toBe('0 0.25rem 0.5rem rgb(255, 0, 0)');
+    expect(String(shadow)).toBe('0 0.25rem 0.5rem rgb(255 0 0)');
     expect(new BoxShadow('0rem 4px 8px 0em red').unit).toBe('px');
   });
 
@@ -81,12 +123,12 @@ describe('BoxShadow zero lengths are unit-agnostic', () => {
 
   test('an all-zero shadow keeps a non-default unit through a round trip', () => {
     const zeroRem = new BoxShadow({ unit: 'rem', color: 'red' });
-    expect(String(zeroRem)).toBe('0rem 0rem rgb(255, 0, 0)');
+    expect(String(zeroRem)).toBe('0rem 0rem rgb(255 0 0)');
 
     const reparsed = new BoxShadow(String(zeroRem));
     expect(reparsed.unit).toBe('rem');
     expect(String(reparsed.with({ blur: 1 }))).toBe(String(zeroRem.with({ blur: 1 })));
-    expect(String(new BoxShadow({ color: 'red' }))).toBe('0 0 rgb(255, 0, 0)');
+    expect(String(new BoxShadow({ color: 'red' }))).toBe('0 0 rgb(255 0 0)');
     expect(new BoxShadow('0 0 red').unit).toBe('px');
   });
 });
@@ -96,7 +138,7 @@ describe('LinearGradient angles carry no float noise', () => {
     expect(new LinearGradient(angle, ['red', 'blue']).angle).toBe(angle);
   });
 
-  test('normalises into [0, 360)', () => {
+  test('normalizes into [0, 360)', () => {
     expect(new LinearGradient(-33.3, ['red']).angle).toBe(326.7);
     expect(new LinearGradient(393.3, ['red']).angle).toBe(33.3);
     expect(new LinearGradient(720, ['red']).angle).toBe(0);
@@ -105,7 +147,7 @@ describe('LinearGradient angles carry no float noise', () => {
   });
 
   test('parsing, turn units and reverse() are clean', () => {
-    const css = 'linear-gradient(33.3deg, rgb(255, 0, 0), rgb(0, 0, 255))';
+    const css = 'linear-gradient(33.3deg, rgb(255 0 0), rgb(0 0 255))';
     expect(String(new LinearGradient('linear-gradient(33.3deg, red, blue)'))).toBe(css);
     expect(String(new LinearGradient('linear-gradient(0.33turn, red, blue)'))).toMatch(
       /^linear-gradient\(118\.8deg,/,
@@ -260,14 +302,14 @@ describe('empty and incomplete strings throw', () => {
   });
 
   test('a two-length shadow without a color is still valid', () => {
-    expect(String(new BoxShadow('1px 2px'))).toBe('1px 2px rgb(0, 0, 0)');
+    expect(String(new BoxShadow('1px 2px'))).toBe('1px 2px rgb(0 0 0)');
     expect(String(new Transition('opacity'))).toBe('opacity 0s ease');
   });
 });
 
 describe('Border edges', () => {
-  test('style keywords are case-insensitive and normalised', () => {
-    expect(String(new Border('1PX SOLID RED'))).toBe('1px solid rgb(255, 0, 0)');
+  test('style keywords are case-insensitive and normalized', () => {
+    expect(String(new Border('1PX SOLID RED'))).toBe('1px solid rgb(255 0 0)');
     expect(new Border({ width: '1px', style: 'Solid', color: 'red' }).style).toBe('solid');
     expect(new Border('1px solid red').with({ style: 'DASHED' }).style).toBe('dashed');
   });
@@ -332,7 +374,7 @@ const roundTrips: [name: string, ctor: Ctor, inputs: unknown[]][] = [
       '0 0 red',
       '1px 2px',
       '1px 2px 3px red',
-      '1px 2px 3px 4px rgba(0, 0, 0, 0.5)',
+      '1px 2px 3px 4px rgb(0 0 0 / 0.5)',
       '0 1px 0 4px blue',
       'inset 0 1px 2px red',
       '0.25rem 0.5rem 1rem rgb(0 0 0 / 50%)',
@@ -349,7 +391,7 @@ const roundTrips: [name: string, ctor: Ctor, inputs: unknown[]][] = [
   [
     'BoxShadowList',
     BoxShadowList,
-    ['1px 2px red', '0 1px 2px rgba(0, 0, 0, 0.2), inset 0 0 0 1px {line}', '0rem 0rem red, 0 0'],
+    ['1px 2px red', '0 1px 2px rgb(0 0 0 / 0.2), inset 0 0 0 1px {line}', '0rem 0rem red, 0 0'],
   ],
   [
     'Transition',
@@ -389,7 +431,7 @@ const roundTrips: [name: string, ctor: Ctor, inputs: unknown[]][] = [
       'linear-gradient(33.3deg, red, blue)',
       'linear-gradient(0.33turn, red, blue)',
       'linear-gradient(-45deg, red 0, {color.end} 50% 75%)',
-      'linear-gradient(100grad, rgba(0, 0, 0, 0.5), blue)',
+      'linear-gradient(100grad, rgb(0 0 0 / 0.5), blue)',
       { angle: 1e-7, stops: ['red', 'blue'] },
       { angle: 200.2, stops: [['red', '10%'], { color: 'blue' }] },
     ],
@@ -472,7 +514,7 @@ describe('string round trip', () => {
 // ─── Hole class 2: constructor parity ────────────────────────
 
 describe('constructor parity', () => {
-  const red = 'rgb(255, 0, 0)';
+  const red = 'rgb(255 0 0)';
 
   const equivalents: [name: string, forms: () => unknown[]][] = [
     [

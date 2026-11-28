@@ -5,10 +5,12 @@ import { sortPlugins } from '../Plugins/Plugin.js';
 import { resolveReferences } from '../resolve.js';
 import { camelCase, deriveShortName } from '../string-utils.js';
 import { tokenKey } from '../token-keys.js';
-import type { ModeValues, Token, TokenValue } from '../Token.js';
+import type { CompositeValue, ModeValues, Token, TokenValue } from '../Token.js';
+import { cssFontValue } from '../TokenTypes/font-family.js';
 import { isFirstClassValue } from '../type-classifiers.js';
 import { matches } from '../utils.js';
 import { version } from '../version.js';
+import { flattenLinkedModes, mapTokenValues } from './value-serializers.js';
 
 const runTransform = (plugin: Plugin, input: Token, contextTokenName: string): Token => {
   try {
@@ -119,32 +121,13 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
   }
 
   stringifyValues(token: Token): Token {
-    const { value, modes } = token;
-    const convertedValue = isFirstClassValue(value)
-      ? this.stringifyTokenValue(value as TokenValue)
-      : value;
-
-    if (!modes) {
-      return convertedValue === value ? token : { ...token, value: convertedValue };
-    }
-
-    const convertedModes: ModeValues = {};
-    let modesChanged = false;
-
-    for (const [mode, modeVal] of Object.entries(modes)) {
-      if (isFirstClassValue(modeVal)) {
-        convertedModes[mode] = this.stringifyTokenValue(modeVal as TokenValue);
-        modesChanged = true;
-      } else {
-        convertedModes[mode] = modeVal;
-      }
-    }
-
-    if (convertedValue === value && !modesChanged) {
-      return token;
-    }
-
-    return { ...token, value: convertedValue, modes: modesChanged ? convertedModes : modes };
+    return mapTokenValues({
+      token,
+      convert: val =>
+        isFirstClassValue(val)
+          ? this.stringifyTokenValue(val as TokenValue)
+          : (cssFontValue({ type: token.type, value: val }) as TokenValue | CompositeValue),
+    });
   }
 
   stringifyValue(token: Token): Token {
@@ -385,6 +368,25 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
 
       types.set(name, type);
     }
+
+    // A group accessor is keyed by short name, which a name-changing plugin can
+    // make the same for two tokens of one type.
+    for (const { type, entries } of groups ? this.tokenGroups(transformed) : []) {
+      const short = new Map<string, string>();
+
+      for (const { shortName, token } of entries) {
+        const prior = short.get(shortName);
+
+        if (prior !== undefined) {
+          throw new Error(
+            `Generator \`${this.constructor.name}\`: tokens \`${prior}\` and \`${token.name}\` are both ` +
+              `\`${shortName}\` in the ${JSON.stringify(type)} group accessor. Rename one of them.`,
+          );
+        }
+
+        short.set(shortName, token.name);
+      }
+    }
   }
 
   /**
@@ -403,7 +405,9 @@ export abstract class Generator<Opts extends GeneratorOptions = GeneratorOptions
   prepareTokens(tokens: Token[], plugins: Plugin[]): Token[] {
     // Plugins run on live instances (as in CssVars/ScssVars) so value
     // transforms reach colors nested in shadows, borders and gradients.
-    return this.applyPluginPipeline(tokens, plugins).map(t => this.stringifyValues(t));
+    return this.applyPluginPipeline(flattenLinkedModes(tokens), plugins).map(t =>
+      this.stringifyValues(t),
+    );
   }
 
   protected tokenGroups(

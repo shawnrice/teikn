@@ -11,9 +11,8 @@ const __dirname = path.dirname(__filename);
 const packagePath = path.resolve(__dirname, '../package.json');
 const { version } = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
-import type { Plugin } from './Plugins/Plugin.js';
+import type { AuditIssue, Plugin } from './Plugins/Plugin.js';
 import { Teikn } from './Teikn.js';
-import { validate } from './validate.js';
 
 const SUPPORTED_EXTENSIONS = new Set(['.ts', '.js', '.mjs', '.cjs', '.json']);
 const CONFIG_FILES = ['teikn.config.ts', 'teikn.config.js', '.teiknrc.js'];
@@ -36,21 +35,36 @@ const processArgv = () => {
   const command = positional[0] ?? '';
   const args = [...positional.slice(1), ...flags];
 
-  return { caller, command, args, flags };
+  return { caller, command, args, flags, positional: positional.slice(1) };
 };
 
-const { caller, command, args, flags } = processArgv();
+const { caller, command, args, flags, positional } = processArgv();
 
-for (const flag of flags) {
+const flagName = (flag: string) => (flag.split('=')[0] ?? '').toLowerCase();
+
+const givenFlags = (names: string[]) => flags.filter(flag => names.includes(flagName(flag)));
+
+for (const [i, flag] of flags.entries()) {
   const [name = ''] = flag.split('=');
   const takesValue = VALUE_FLAGS.has(name.toLowerCase());
 
-  if (takesValue && !flag.includes('=')) {
+  if (takesValue && flags.findIndex(other => flagName(other) === flagName(flag)) !== i) {
+    console.error(`${name} was given more than once`);
+    process.exit(2);
+  }
+
+  // `--plugins=` is the one empty value with a meaning: run no plugins.
+  if (takesValue && (flag.endsWith('=') ? flagName(flag) !== '--plugins' : !flag.includes('='))) {
     console.error(`${name} needs a value: ${name}=<value>`);
     process.exit(2);
   }
 
-  if (!takesValue && !BOOLEAN_FLAGS.has(flag)) {
+  if (BOOLEAN_FLAGS.has(name.toLowerCase()) && flag.includes('=')) {
+    console.error(`${name} takes no value`);
+    process.exit(2);
+  }
+
+  if (!takesValue && !BOOLEAN_FLAGS.has(flag.toLowerCase())) {
     console.error(`Unknown flag: ${name}`);
     console.error('Valid flags: --outDir, --generators, --plugins, --config, --watch, --dry-run');
     process.exit(2);
@@ -58,7 +72,9 @@ for (const flag of flags) {
 }
 
 const hasFlag = (name: string, short?: string) =>
-  args.some(a => a === `--${name}` || (short ? a === `-${short}` : false));
+  args
+    .map(a => a.toLowerCase())
+    .some(a => a === `--${name}` || (short ? a === `-${short}` : false));
 
 const signature = () => `Teikn v${version}`;
 
@@ -74,16 +90,20 @@ const help = () => {
 
   console.log('Commands:');
   console.log('*', 'help', 'prints this message');
+  console.log('*', 'version', 'prints the version');
   console.log('*', 'list', 'generators|plugins', 'lists generators or plugins available');
   console.log('*', 'validate', 'path/to/tokens.{ts,js}', 'validate tokens for errors');
   console.log(
     '*',
     caller.join(' '),
-    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript,CssVars,Html" --plugins="ColorTransformPlugin,ScssQuoteValuePlugin"',
+    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript,CssVars,Html" --plugins="ColorTransformPlugin,RemUnitPlugin"',
   );
   console.log();
 
   console.log('Flags:');
+  console.log('  --outDir=<path>      Directory to write to (default: ./dist)');
+  console.log('  --generators=<list>  Comma-separated generator names (see `list generators`)');
+  console.log('  --plugins=<list>     Comma-separated plugin names (see `list plugins`)');
   console.log('  --watch, -w      Watch input file for changes and regenerate');
   console.log('  --dry-run        Show what would be generated without writing files');
   console.log('  --config=<path>  Path to config file');
@@ -107,6 +127,8 @@ const list = (type = '') => {
       console.log('Available Plugins:');
       console.log(
         Object.keys(Teikn.plugins)
+          // Teikn rejects it: type prefixing is built in.
+          .filter(x => x !== 'PrefixTypePlugin')
           .map(x => `  * ${x}`)
           .join(EOL),
       );
@@ -122,22 +144,46 @@ const list = (type = '') => {
 const getPathTo = (str: string) => path.resolve(process.cwd(), str);
 
 const validateTokens = async () => {
-  const tokenPath = getPathTo(args[0] ?? '');
+  const configPath = positional[0] ? null : resolveConfigPath();
+  const [clash] = givenFlags([configPath ? '--plugins' : '--config']);
 
-  if (!args[0] || !fs.existsSync(tokenPath)) {
+  if (!positional[0] && !configPath) {
     console.error('Usage:', caller.join(' '), 'validate path/to/tokens.{ts,js}');
     process.exit(2);
   }
 
+  if (clash) {
+    const other = configPath ? 'a config file' : 'a token path';
+    console.error(
+      `${clash.split('=')[0]} cannot be combined with ${other}; pass one or the other.`,
+    );
+    process.exit(2);
+  }
+
   try {
-    const mod = await import(tokenPath);
+    // The plugins and themes a run would use: a config's, or file mode's flags and exports.
+    const config = configPath ? await loadConfig(configPath) : {};
+    const input = positional[0] ?? config.input ?? './tokens.ts';
+    const tokenPath = getPathTo(input);
+
+    if (!fs.existsSync(tokenPath)) {
+      console.error(`File not found: ${input}`);
+      process.exit(1);
+    }
+
+    const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
+    const themes = config.themes ?? extractThemes(mod);
+    const plugins = configPath
+      ? resolveFromConfig([], config.plugins ?? []).plugins
+      : getPlugins().map(createPlugin);
 
     banner();
     console.log(`Validating tokens from ${tokenPath}...`);
     console.log();
 
-    const result = validate(tokens);
+    // Themes become modes inside Teikn, so validate through it to cover the overrides.
+    const result = new Teikn({ generators: [], plugins, themes }).validate(tokens);
 
     if (result.issues.length === 0) {
       console.log('No issues found. All tokens are valid.');
@@ -161,7 +207,7 @@ const validateTokens = async () => {
 
     process.exit(result.valid ? 0 : 1);
   } catch (error) {
-    console.error('Error loading tokens:', error);
+    console.error('Error validating tokens:', error);
     process.exit(1);
   }
 };
@@ -173,7 +219,7 @@ const usage = () => {
   console.log(
     'Usage:',
     caller.join(' '),
-    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript" --plugins="ColorTransformPlugin,ScssQuoteValuePlugin"',
+    'path/to/tokens.ts --outDir=path/to/out --generators="Scss,Json,JavaScript" --plugins="ColorTransformPlugin,RemUnitPlugin"',
   );
   process.exit(2);
 };
@@ -217,10 +263,11 @@ const loadModuleFromPath = async (tokenPath: string) => {
 };
 
 const extractTokens = (mod: any) => {
-  const input = mod.default || mod;
-  const tokens = Array.isArray(input) ? input : (input.tokens ?? input.default);
+  const tokens = [mod?.default, mod?.default?.tokens, mod?.default?.default, mod, mod?.tokens].find(
+    Array.isArray,
+  );
 
-  if (!tokens || !Array.isArray(tokens)) {
+  if (!tokens) {
     console.error(
       'Could not find tokens in module. Export an array of tokens as the default export, ' +
         'or as a named `tokens` export.',
@@ -272,7 +319,9 @@ const pickByFlag = <T>(flag: string, registry: Record<string, T>, fallback: T[])
 
   if (unknown.length > 0) {
     console.error(`Unknown --${flag}: ${unknown.join(', ')}`);
-    console.error(`Valid ${flag}: ${Object.keys(registry).join(', ')}`);
+    // Teikn rejects PrefixTypePlugin: type prefixing is built in.
+    const valid = Object.keys(registry).filter(name => name !== 'PrefixTypePlugin');
+    console.error(`Valid ${flag}: ${valid.join(', ')}`);
     process.exit(1);
   }
 
@@ -281,11 +330,7 @@ const pickByFlag = <T>(flag: string, registry: Record<string, T>, fallback: T[])
 
 const getGenerators = () => pickByFlag('generators', Teikn.generators, [Teikn.generators.Json]);
 
-const getPlugins = () =>
-  pickByFlag('plugins', Teikn.plugins, [
-    Teikn.plugins.ColorTransformPlugin,
-    Teikn.plugins.ScssQuoteValuePlugin,
-  ]);
+const getPlugins = () => pickByFlag('plugins', Teikn.plugins, [Teikn.plugins.ColorTransformPlugin]);
 
 // These need options, which a name on the command line cannot carry.
 const NEEDS_OPTIONS = new Set<unknown>([
@@ -308,8 +353,17 @@ const createPlugin = (P: unknown): Plugin => {
   return new PluginClass({});
 };
 
+const logAuditIssues = (issues: AuditIssue[]) => {
+  const severityPrefix: Record<string, string> = { error: 'ERROR', warning: 'WARN', info: 'INFO' };
+
+  for (const issue of issues) {
+    console.warn(`[${severityPrefix[issue.severity]}] ${issue.token}: ${issue.message}`);
+  }
+};
+
 const dryRun = (writer: Teikn, tokens: any) => {
   const files = writer.generateToStrings(tokens);
+  logAuditIssues(writer.audit(tokens));
   console.log();
   console.log('[teikn] Dry run — no files written');
 
@@ -324,7 +378,7 @@ const dryRun = (writer: Teikn, tokens: any) => {
 // Spawns a fresh subprocess on each file change so the module cache is clean.
 const startWatch = (inputPath: string) => {
   console.log('[teikn] Watching for changes...');
-  const rerunArgs = process.argv.slice(2).filter(a => a !== '--watch' && a !== '-w');
+  const rerunArgs = process.argv.slice(2).filter(a => !['--watch', '-w'].includes(a.toLowerCase()));
   let timeout: ReturnType<typeof setTimeout> | null = null;
 
   const watcher = fs.watch(inputPath, () => {
@@ -355,11 +409,7 @@ const startWatch = (inputPath: string) => {
 };
 
 const logTransformResult = (result: Awaited<ReturnType<Teikn['transform']>>) => {
-  const severityPrefix: Record<string, string> = { error: 'ERROR', warning: 'WARN', info: 'INFO' };
-
-  for (const issue of result.auditIssues) {
-    console.warn(`[${severityPrefix[issue.severity]}] ${issue.token}: ${issue.message}`);
-  }
+  logAuditIssues(result.auditIssues);
 
   for (const file of result.files) {
     console.log(`Wrote ${file.path}`);
@@ -374,9 +424,21 @@ const logTransformResult = (result: Awaited<ReturnType<Teikn['transform']>>) => 
   }
 };
 
+// With --watch, a build that fails is waited on: the next save may fix it.
+const failed = ({ error, watch }: { error: unknown; watch: string | null }): void => {
+  console.error('Error generating tokens:', error);
+
+  if (watch === null || !hasFlag('watch', 'w') || !fs.existsSync(watch)) {
+    process.exit(1);
+  }
+
+  startWatch(watch);
+};
+
 const generateTokens = async () => {
+  const tokenPath = getPathTo(command);
+
   try {
-    const tokenPath = getPathTo(command);
     const mod = await loadModuleFromPath(tokenPath);
     const tokens = extractTokens(mod);
     const themes = extractThemes(mod);
@@ -410,8 +472,7 @@ const generateTokens = async () => {
       startWatch(tokenPath);
     }
   } catch (error) {
-    console.error('Error generating tokens:', error);
-    process.exit(1);
+    failed({ error, watch: tokenPath });
   }
 };
 
@@ -457,12 +518,44 @@ const resolveFromConfig = (configGenerators: unknown[], configPlugins: unknown[]
   return { generators, plugins };
 };
 
-const runFromConfig = async (configPath: string) => {
+const loadConfig = async (configPath: string) => {
   try {
     const configModule = await import(configPath);
     const config = configModule.default ?? configModule;
+    const known = ['input', 'outDir', 'generators', 'plugins', 'themes'];
+    const typo = configModule.default
+      ? Object.keys(config).find(key => !known.includes(key))
+      : undefined;
 
-    const inputPath = getPathTo(config.input ?? './tokens.ts');
+    if (typo !== undefined) {
+      console.error(`Config has an unknown key \`${typo}\`. Known keys: ${known.join(', ')}.`);
+      process.exit(1);
+    }
+
+    const lists = ['generators', 'plugins', 'themes'].map(key => [key, config[key] ?? []]);
+    const bad = lists.find(
+      ([key, items]) =>
+        !Array.isArray(items) || (key !== 'themes' && items.some(x => typeof x === 'function')),
+    );
+
+    if (bad) {
+      const of = bad[0] === 'themes' ? '' : ' of names or instances (`new X()`, not the class)';
+      console.error(`Config \`${bad[0]}\` must be an array${of}.`);
+      process.exit(1);
+    }
+
+    return config;
+  } catch (error) {
+    console.error('Error loading config:', error);
+    process.exit(1);
+  }
+};
+
+const runFromConfig = async (configPath: string) => {
+  const config = await loadConfig(configPath);
+  const inputPath = getPathTo(config.input ?? './tokens.ts');
+
+  try {
     const outDir = getPathTo(config.outDir ?? './dist');
 
     if (!fs.existsSync(inputPath)) {
@@ -503,8 +596,7 @@ const runFromConfig = async (configPath: string) => {
       startWatch(inputPath);
     }
   } catch (error) {
-    console.error('Error loading config:', error);
-    process.exit(1);
+    failed({ error, watch: inputPath });
   }
 };
 
@@ -514,9 +606,31 @@ const main = async () => {
     process.exit(0);
   }
 
+  const extra = positional.slice(command === 'list' || command === 'validate' ? 1 : 0);
+
+  if (extra.length > 0) {
+    console.error(`Unexpected argument: ${extra.join(' ')}`);
+    process.exit(2);
+  }
+
+  // `validate` reads the plugins and config a run would use; nothing else takes a flag.
+  const inert = flags.filter(
+    flag => command !== 'validate' || !['--plugins', '--config'].includes(flagName(flag)),
+  );
+
+  if (Object.hasOwn(commands, command) && inert.length > 0) {
+    console.error(`${inert[0]!.split('=')[0]} has no effect on \`${command}\`; remove it.`);
+    process.exit(2);
+  }
+
   if (Object.hasOwn(commands, command)) {
     commands[command as keyof typeof commands](...args);
   } else if (command && fs.existsSync(command) && isSupportedFile(command)) {
+    if (givenFlags(['--config']).length > 0) {
+      console.error('--config cannot be combined with a token path; pass one or the other.');
+      process.exit(2);
+    }
+
     await generateTokens();
   } else if (command) {
     console.error(`File not found or unsupported extension: ${command}`);
@@ -524,6 +638,14 @@ const main = async () => {
     process.exit(1);
   } else {
     const configPath = resolveConfigPath();
+
+    const ignored = givenFlags(['--outdir', '--generators', '--plugins']);
+
+    if (configPath && ignored.length > 0) {
+      const names = ignored.map(flag => flag.split('=')[0]).join(', ');
+      console.error(`${names} cannot be combined with a config file; set it in ${configPath}.`);
+      process.exit(2);
+    }
 
     if (configPath) {
       await runFromConfig(configPath);

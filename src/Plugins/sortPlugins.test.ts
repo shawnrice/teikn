@@ -24,6 +24,20 @@ class PluginC extends Plugin {
 // ─── Tests ───────────────────────────────────────────────────
 
 describe('sortPlugins', () => {
+  test('keeps every anonymous plugin: a class with no name is not a duplicate', () => {
+    const make = (): Plugin =>
+      new (class extends Plugin {
+        tokenType: RegExp = /.*/;
+        outputType: RegExp = /.*/;
+      })();
+    const [first, second, named] = [make(), make(), new PluginA()];
+
+    expect(sortPlugins([first, named, second])).toEqual([first, named, second]);
+    expect(() => sortPlugins([named, first, new PluginA()])).toThrow(
+      'Duplicate plugin instance: two instances of `PluginA`',
+    );
+  });
+
   test('preserves order when no dependencies', () => {
     const a = new PluginA();
     const result = sortPlugins([a]);
@@ -37,6 +51,17 @@ describe('sortPlugins', () => {
     const result = sortPlugins([b, a]);
     expect(result[0]).toBe(a);
     expect(result[1]).toBe(b);
+  });
+
+  test('a subclass satisfies a runAfter that names its parent class', () => {
+    class SubA extends PluginA {}
+
+    const b = new PluginB();
+    const subA = new SubA();
+    const a = new PluginA();
+
+    expect(sortPlugins([b, subA])).toEqual([subA, b]);
+    expect(sortPlugins([b, subA, a])).toEqual([subA, a, b]);
   });
 
   test('handles chain of dependencies', () => {

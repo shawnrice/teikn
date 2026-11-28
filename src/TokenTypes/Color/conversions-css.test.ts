@@ -123,13 +123,13 @@ describe('xyz/lab/lch ↔ oklab/oklch do not pass through rgb', () => {
   });
 });
 
-describe('HSLToRGB hue normalisation', () => {
+describe('HSLToRGB hue normalization', () => {
   test('negative hues wrap', () => {
     expect(HSLToRGB([-150, 1, 0.5])).toEqual([0, 128, 255]);
     expect(HSLToRGB([-150, 1, 0.5])).toEqual(HSLToRGB([210, 1, 0.5]));
     expect(HSLToRGB([-390, 1, 0.5])).toEqual([255, 0, 128]);
     expect(HSLToRGB([-90, 1, 0.5])).toEqual([128, 0, 255]);
-    expect(Color.fromHSL(-150, 1, 0.5).toString('rgb')).toBe('rgb(0, 128, 255)');
+    expect(Color.fromHSL(-150, 1, 0.5).toString('rgb')).toBe('rgb(0 128 255)');
   });
 
   test('hues of a full turn or more wrap', () => {
@@ -139,7 +139,7 @@ describe('HSLToRGB hue normalisation', () => {
 });
 
 describe('achromatic LCH hue', () => {
-  test('greys get hue 0, not atan2 noise', () => {
+  test('grays get hue 0, not atan2 noise', () => {
     for (const v of [0, 1, 128, 200, 255]) {
       const [, C, h] = convert('rgb', 'lch', [v, v, v]);
 
@@ -147,7 +147,7 @@ describe('achromatic LCH hue', () => {
       expect(h).toBe(0);
     }
 
-    expect(new Color('#808080').toString('lch')).toBe('lch(53.59, 0, 0)');
+    expect(new Color('#808080').toString('lch')).toBe('lch(53.59 0 0)');
   });
 
   test('chromatic hues are untouched', () => {

@@ -1,4 +1,5 @@
 import { splitTopLevel, splitTopLevelWhitespace } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { CubicBezier } from './CubicBezier.js';
 import { Duration } from './Duration.js';
 import { CSS_NUMBER, assertNotPaddedRef } from './parse-utils.js';
@@ -15,6 +16,16 @@ const timingKeywords = new Set(['ease', 'ease-in', 'ease-out', 'ease-in-out', 'l
 const unsupportedTimingRe = /^(?:step-start$|step-end$|steps\(|linear\()/i;
 
 const propertyRe = /^(?:--|-?[a-z_])[\w-]*$/i;
+
+// CSS-wide keywords stand for a whole declaration and are never a property name.
+const cssWideKeywords = new Set(['initial', 'inherit', 'unset', 'revert', 'revert-layer']);
+
+// A single identifier that is not a timing function or a CSS-wide keyword.
+const isPropertyName = (name: string): boolean =>
+  propertyRe.test(name) &&
+  !timingKeywords.has(name.toLowerCase()) &&
+  !unsupportedTimingRe.test(name) &&
+  !cssWideKeywords.has(name.toLowerCase());
 
 const isTimeValue = (s: string): boolean => timeRe.test(s);
 
@@ -57,11 +68,19 @@ const parseShorthand = (css: string): Shorthand | string => {
         `unsupported timing function "${part}" (only cubic-bezier() and the ` +
         `ease/linear keywords can be represented)`
       );
-    } else if (property !== null || !propertyRe.test(part)) {
-      return `unexpected "${part}"`;
+    } else if (property !== null || !isPropertyName(part)) {
+      return isRefString(part)
+        ? `a {ref} for the duration, timingFunction, delay or property must be given in the ` +
+            `object form: new Transition({ duration, timingFunction, delay, property })`
+        : `unexpected "${part}"`;
     } else {
       property = part;
     }
+  }
+
+  // A lone `none` is the "no transition" keyword, not a property called none.
+  if (parts.length === 1 && property?.toLowerCase() === 'none') {
+    return '`none` is not a transition';
   }
 
   if (times.length > 2) {
@@ -80,6 +99,10 @@ const parseShorthand = (css: string): Shorthand | string => {
     return `invalid timing function "${timing}"`;
   }
 
+  if (duration.value < 0) {
+    return `duration cannot be negative, got ${duration}`;
+  }
+
   return { duration, timingFunction, delay, property: property ?? 'all' };
 };
 
@@ -91,12 +114,33 @@ const toDuration = (value: Duration | string): Duration | string => {
     return value;
   }
 
+  if (value === null || value === undefined) {
+    throw new Error(`Invalid transition time: ${value} — expected a Duration or a string`);
+  }
+
   return new Duration(value);
+};
+
+// A negative `transition-duration` is invalid CSS; a negative delay is not.
+const toTransitionDuration = (value: Duration | string): Duration | string => {
+  const duration = toDuration(value);
+
+  if (duration instanceof Duration && duration.value < 0) {
+    throw new Error(`Invalid transition: duration cannot be negative, got ${duration}`);
+  }
+
+  return duration;
 };
 
 const toTiming = (value: CubicBezier | string): CubicBezier | string => {
   if (value instanceof CubicBezier || isRefString(value)) {
     return value;
+  }
+
+  if (value === null || value === undefined) {
+    throw new Error(
+      `Invalid transition timing function: ${value} — expected a CubicBezier or a string`,
+    );
   }
 
   return new CubicBezier(value);
@@ -109,12 +153,7 @@ const toProperty = (value: string | undefined): string => {
   const name = String(property);
   assertNotPaddedRef(property, 'Transition property');
 
-  if (
-    isRefString(property) ||
-    (propertyRe.test(name) &&
-      !timingKeywords.has(name.toLowerCase()) &&
-      !unsupportedTimingRe.test(name))
-  ) {
+  if (isRefString(property) || isPropertyName(name)) {
     return property;
   }
 
@@ -197,7 +236,7 @@ export class Transition implements RefFields {
     // Object input: { duration, timingFunction, delay?, property? }
     if (typeof first === 'object' && !(first instanceof Duration)) {
       const opts = first as TransitionInput;
-      this.#duration = toDuration(opts.duration);
+      this.#duration = toTransitionDuration(opts.duration);
       this.#timingFunction = toTiming(opts.timingFunction);
       this.#delay = opts.delay !== undefined ? toDuration(opts.delay) : new Duration(0, 's');
       this.#property = toProperty(opts.property);
@@ -205,7 +244,7 @@ export class Transition implements RefFields {
       return;
     }
 
-    this.#duration = toDuration(first);
+    this.#duration = toTransitionDuration(first);
     this.#timingFunction = toTiming(timingFunction ?? 'ease');
     this.#delay = delay !== undefined ? toDuration(delay) : new Duration(0, 's');
     this.#property = toProperty(property);
@@ -306,6 +345,12 @@ export class Transition implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     const parts: string[] = [];
 
     if (this.#property !== 'all') {
@@ -382,6 +427,14 @@ export class TransitionList implements RefFields {
       return;
     }
 
+    const stray = first.findIndex(layer => !(layer instanceof Transition));
+
+    if (stray !== -1) {
+      throw new Error(
+        `Invalid TransitionList: every layer must be a Transition, got ${JSON.stringify(first[stray])}`,
+      );
+    }
+
     this.#layers = Object.freeze([...first]);
   }
 
@@ -421,6 +474,12 @@ export class TransitionList implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.#layers.map(t => t.toString()).join(', ');
   }
 

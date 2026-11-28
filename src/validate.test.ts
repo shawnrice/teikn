@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import { group } from './builders.js';
+import { CssVars } from './Generators/CssVars.js';
+import { JavaScript } from './Generators/JavaScript.js';
+import { Json } from './Generators/Json.js';
+import { Scss } from './Generators/Scss.js';
+import { ScssVars } from './Generators/ScssVars.js';
 import { resolveReferences } from './resolve.js';
+import { Teikn } from './Teikn.js';
 import type { Token } from './Token.js';
 import { Border } from './TokenTypes/Border.js';
 import { Color } from './TokenTypes/Color/index.js';
@@ -143,11 +149,18 @@ describe('validate', () => {
 
   test('validates composite token shapes', () => {
     const tokens: Token[] = [
-      { name: 'heading', type: 'typography', value: { fontFamily: 'Rubik', fontSize: '2rem' } },
+      { name: 'heading', type: 'typography', value: { fontFamily: 'Rubik' } },
+      { name: 'body', type: 'typography', value: { fontFamily: 'Rubik', fontSize: '2rem' } },
     ];
 
     const result = validate(tokens);
-    expect(result.issues.some(i => i.message.includes('missing fields'))).toBe(true);
+    expect(result.issues.filter(i => i.message.includes('missing fields'))).toEqual([
+      {
+        severity: 'warning',
+        token: 'heading',
+        message: 'Typography composite is missing fields: fontSize',
+      },
+    ]);
   });
 
   test('accepts valid composite tokens', () => {
@@ -447,5 +460,203 @@ describe('validate: wrapper field resolving to the wrong type', () => {
 
       expect(validate(set).valid).toBe(resolves);
     }
+  });
+});
+
+describe('a {ref} inside a longer string', () => {
+  const primary: Token = { name: 'primary', type: 'color', value: '#111' };
+  const warnings = (token: Token) =>
+    validate([primary, token]).issues.filter(i => i.severity === 'warning');
+
+  test.each([
+    ['1px solid {primary}', '{primary}'],
+    ['calc({sm} * 2)', '{sm}'],
+    ['{{primary}}', '{primary}'],
+  ])('%s is reported as a warning naming the token', (value, reference) => {
+    const result = validate([primary, { name: 'a', type: 'border', value }]);
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([
+      {
+        severity: 'warning',
+        token: 'a',
+        message: `Reference ${reference} is part of a longer string and is not resolved. A reference must be the whole value.`,
+      },
+    ]);
+  });
+
+  test('a mode value and a composite field are reported where they are', () => {
+    expect(
+      warnings({ name: 'a', type: 'size', value: '1px', modes: { dark: 'calc({sm} * 2)' } })[0]
+        ?.message,
+    ).toContain('[mode "dark"] Reference {sm} is part of a longer string');
+    expect(
+      warnings({ name: 'a', type: 'thing', value: { edge: '1px solid {primary}' } })[0]?.message,
+    ).toContain('Reference {primary} in field "edge" is part of a longer string');
+  });
+
+  test.each(['{primary}', '#{$sass-variable}', 'plain', 'a { b', '{}'])(
+    '%s is not reported',
+    value => {
+      expect(warnings({ name: 'a', type: 'thing', value })).toEqual([]);
+    },
+  );
+});
+
+describe('a font stack quoted into a single family name', () => {
+  const issuesFor = (token: Token) => validate([token]).issues;
+  const message =
+    'Token "body" quotes a whole font stack, which makes it one family named ' +
+    '"Helvetica, Arial, sans-serif". Write it unquoted: Helvetica, Arial, sans-serif';
+
+  test.each(['font-family', 'fontFamily'])('is a warning on a %s token', type => {
+    const result = validate([{ name: 'body', type, value: '"Helvetica, Arial, sans-serif"' }]);
+
+    expect(result).toEqual({
+      valid: true,
+      issues: [{ severity: 'warning', token: 'body', message }],
+    });
+  });
+
+  test('single quotes and a mode value are reported too', () => {
+    expect(
+      issuesFor({
+        name: 'body',
+        type: 'font-family',
+        value: "'Helvetica, Arial, sans-serif'",
+        modes: { brand: '"Helvetica, Arial, sans-serif"' },
+      }).map(found => found.message),
+    ).toEqual([message, `[mode "brand"] ${message}`]);
+  });
+
+  test.each([
+    'Helvetica, Arial, sans-serif',
+    '"Helvetica Neue", Arial, sans-serif',
+    '"Font Awesome 5 Free"',
+    '"Arial, Bold", serif',
+    '"Helvetica Neue", "Segoe UI"',
+  ])('%s is not reported', value => {
+    expect(issuesFor({ name: 'body', type: 'font-family', value })).toEqual([]);
+  });
+
+  test('a token of another type is not reported', () => {
+    expect(
+      issuesFor({ name: 'body', type: 'content', value: '"Helvetica, Arial, sans-serif"' }),
+    ).toEqual([]);
+  });
+});
+
+describe('a mode with no value', () => {
+  test.each([null, undefined])('%p is an error naming the token and mode', missing => {
+    const set = [
+      { name: 'a', type: 'color', value: '#111', modes: { dark: missing } },
+    ] as unknown as Token[];
+    const result = validate(set);
+
+    expect(result.valid).toBe(false);
+    expect(result.issues).toEqual([
+      { severity: 'error', token: 'a', message: '[mode "dark"] Missing value' },
+    ]);
+  });
+
+  test.each([
+    ['CssVars', () => new CssVars()],
+    ['Scss', () => new Scss()],
+    ['ScssVars', () => new ScssVars()],
+    ['JavaScript', () => new JavaScript()],
+    ['Json', () => new Json()],
+  ])('%s does not emit `null`', (_name, make) => {
+    const set = group('color', { a: { value: '#111', modes: { dark: null as never } } });
+
+    expect(() => new Teikn({ generators: [make()] }).generateToStrings(set)).toThrow(
+      'a: [mode "dark"] Missing value',
+    );
+  });
+});
+
+describe('a token name that is not a string', () => {
+  const set = [{ name: 500, type: 'spacing', value: '4px' }] as unknown as Token[];
+
+  test('is an error, not a TypeError', () => {
+    expect(validate(set).issues).toEqual([
+      { severity: 'error', token: '500', message: 'Token name must be a string, got number' },
+    ]);
+  });
+
+  test('Teikn reports it through validation', () => {
+    expect(() => new Teikn({ generators: [new Json()] }).generateToStrings(set)).toThrow(
+      'Token name must be a string, got number',
+    );
+  });
+});
+
+describe('a number that is not finite', () => {
+  test.each([NaN, Infinity, -Infinity])('%p is a warning naming the token', value => {
+    const result = validate([{ name: 'a', type: 'z', value }]);
+
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([
+      {
+        severity: 'warning',
+        token: 'a',
+        message: `Value is ${value}, which CSS, Sass and JSON cannot represent`,
+      },
+    ]);
+  });
+
+  test('in a mode and in a composite field', () => {
+    const messages = validate([
+      { name: 'a', type: 'z', value: 1, modes: { dark: NaN } },
+      { name: 'b', type: 'thing', value: { ratio: Infinity } },
+    ]).issues.map(i => `${i.token}: ${i.message}`);
+
+    expect(messages).toEqual([
+      'a: [mode "dark"] Value is NaN, which CSS, Sass and JSON cannot represent',
+      'b: Field "ratio" is Infinity, which CSS, Sass and JSON cannot represent',
+    ]);
+  });
+
+  test('a finite number is not reported', () => {
+    expect(validate([{ name: 'a', type: 'z', value: 1e21 }]).issues).toEqual([]);
+  });
+});
+
+describe('a font-weight string nothing can read is reported', () => {
+  const warnings = (token: Token) => validate([token]).issues.filter(i => i.severity === 'warning');
+
+  test.each(['Semi-Bold', 'semibold', ' semi-bold', 'SEMI-BOLD', 'heavyish'])(
+    'low: %p is a warning naming the token',
+    value => {
+      expect(warnings({ name: 'w', type: 'font-weight', value })).toEqual([
+        {
+          severity: 'warning',
+          token: 'w',
+          message: `Font weight "${value}" is not a number or a keyword CSS or DTCG knows; it is emitted as written`,
+        },
+      ]);
+      expect(
+        warnings({ name: 'w', type: 'Font_Weight', value: 400, modes: { dark: value } }),
+      ).toEqual([
+        expect.objectContaining({ token: 'w', message: expect.stringContaining('[mode "dark"]') }),
+      ]);
+    },
+  );
+
+  test.each([
+    'semi-bold',
+    'bold',
+    'normal',
+    'bolder',
+    'lighter',
+    'inherit',
+    '600',
+    'var(--w)',
+    'calc(var(--w) + 100)',
+    '{other}',
+  ])('%p is not reported', value => {
+    const other: Token = { name: 'other', type: 'font-weight', value: 400 };
+
+    expect(validate([other, { name: 'w', type: 'font-weight', value }]).issues).toEqual([]);
+    expect(warnings({ name: 'w', type: 'label', value: 'semibold' })).toEqual([]);
   });
 });

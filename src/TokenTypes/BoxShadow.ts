@@ -1,4 +1,5 @@
 import { splitTopLevel, splitTopLevelWhitespace } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { Color } from './Color/index.js';
 import { Dimension, isDimensionUnit } from './Dimension.js';
 import { CSS_NUMBER, formatNumber, tidy } from './parse-utils.js';
@@ -29,11 +30,15 @@ const fmtLength = (v: number, unit: string): string =>
 const invalid = (str: string, reason: string): Error =>
   new Error(`Invalid box-shadow: "${str}" — ${reason}`);
 
-// A bare number carries no unit (`0`, or a legacy unitless length read as the
-// shared unit); anything else must be a length in a unit `Dimension` knows.
+// Only `0` may be a bare number; anything else must be a length in a unit
+// `Dimension` knows.
 const parseLength = (token: string, str: string): { value: number; unit: string } => {
   if (numberRe.test(token)) {
-    return { value: Number(token), unit: '' };
+    if (Number(token) !== 0) {
+      throw invalid(str, `"${token}" needs a unit, or a leading # if it is a color`);
+    }
+
+    return { value: 0, unit: '' };
   }
 
   const length = Dimension.tryParse(token);
@@ -146,7 +151,7 @@ const parse = (
   };
 };
 
-const assertValid = ({ offsetX, offsetY, blur, spread, unit }: BoxShadow): void => {
+const assertValid = ({ offsetX, offsetY, blur, spread, unit, inset }: BoxShadow): void => {
   if (![offsetX, offsetY, blur, spread].every(n => typeof n === 'number' && Number.isFinite(n))) {
     throw new Error(
       `Invalid box-shadow: lengths must be finite numbers, got ${[offsetX, offsetY, blur, spread]}`,
@@ -159,6 +164,10 @@ const assertValid = ({ offsetX, offsetY, blur, spread, unit }: BoxShadow): void 
 
   if (!isDimensionUnit(unit) || unit === '%' || unit === 'fr') {
     throw new Error(`Invalid box-shadow: unsupported length unit "${unit}"`);
+  }
+
+  if (typeof inset !== 'boolean') {
+    throw new Error(`Invalid box-shadow: inset must be a boolean, got ${JSON.stringify(inset)}`);
   }
 };
 
@@ -329,6 +338,12 @@ export class BoxShadow implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     const parts: string[] = [];
 
     if (this.#inset) {
@@ -390,6 +405,14 @@ export class BoxShadowList implements RefFields {
       return;
     }
 
+    const stray = first.findIndex(layer => !(layer instanceof BoxShadow));
+
+    if (stray !== -1) {
+      throw new Error(
+        `Invalid BoxShadowList: every layer must be a BoxShadow, got ${JSON.stringify(first[stray])}`,
+      );
+    }
+
     this.#layers = Object.freeze([...first]);
   }
 
@@ -428,6 +451,12 @@ export class BoxShadowList implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.#layers.map(s => s.toString()).join(', ');
   }
 

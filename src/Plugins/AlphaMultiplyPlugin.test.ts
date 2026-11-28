@@ -23,31 +23,31 @@ describe('AlphaMultiplyPlugin', () => {
   });
 
   test('flattens semi-transparent color against white background', () => {
-    // 50% black on white => rgb(128, 128, 128) approximately
+    // 50% black on white => rgb(128 128 128) approximately
     const token: Token = { name: 'overlay', type: 'color', value: new Color(0, 0, 0, 0.5) };
     const result = plugin.transform(token);
-    expect(result.value).toBe('rgb(128, 128, 128)');
+    expect(result.value).toBe('rgb(128 128 128)');
   });
 
   test('flattens semi-transparent color against custom background', () => {
     const customPlugin = new AlphaMultiplyPlugin({ background: '#000000' });
-    // 50% white on black => rgb(128, 128, 128) approximately
+    // 50% white on black => rgb(128 128 128) approximately
     const token: Token = { name: 'overlay', type: 'color', value: new Color(255, 255, 255, 0.5) };
     const result = customPlugin.transform(token);
-    expect(result.value).toBe('rgb(128, 128, 128)');
+    expect(result.value).toBe('rgb(128 128 128)');
   });
 
   test('handles fully transparent color', () => {
     const token: Token = { name: 'invisible', type: 'color', value: new Color(255, 0, 0, 0) };
     const result = plugin.transform(token);
     // Fully transparent on white => white
-    expect(result.value).toBe('rgb(255, 255, 255)');
+    expect(result.value).toBe('rgb(255 255 255)');
   });
 
   test('handles string color values with alpha', () => {
-    const token: Token = { name: 'fade', type: 'color', value: 'rgba(0, 0, 0, 0.5)' };
+    const token: Token = { name: 'fade', type: 'color', value: 'rgb(0 0 0 / 0.5)' };
     const result = plugin.transform(token);
-    expect(result.value).toBe('rgb(128, 128, 128)');
+    expect(result.value).toBe('rgb(128 128 128)');
   });
 
   test('handles Color instance with full opacity', () => {
@@ -60,11 +60,19 @@ describe('AlphaMultiplyPlugin', () => {
     const token: Token = {
       name: 'bg',
       type: 'color',
-      value: 'rgba(0, 0, 0, 0.5)',
+      value: 'rgb(0 0 0 / 0.5)',
       usage: 'Background overlay',
     };
     const result = plugin.transform(token);
     expect(result.usage).toBe('Background overlay');
     expect(result.name).toBe('bg');
+  });
+});
+
+describe('AlphaMultiplyPlugin options', () => {
+  test('rejects a background that is not a color in the constructor', () => {
+    expect(() => new AlphaMultiplyPlugin({ background: 'nope' })).toThrow(
+      'AlphaMultiplyPlugin: `background` must be a color, got "nope"',
+    );
   });
 });

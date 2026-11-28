@@ -1,22 +1,13 @@
 import * as path from 'node:path';
 
-import { Teikn, validate } from '../index';
+import { Teikn } from '../index';
 import { allTokens, themes } from './raw-tokens';
-
-// ─── Validate first ─────────────────────────────────────────
-
-const result = validate(allTokens);
-if (!result.valid) {
-  console.error('Token validation failed:');
-  result.issues.forEach(i => console.error(`  [${i.severity}] ${i.token}: ${i.message}`));
-  process.exit(1);
-}
 
 // ─── Generate ────────────────────────────────────────────────
 
 const writer = new Teikn({
   generators: [
-    // Code outputs (TypeScript meta emits tokens.mjs + tokens.d.ts)
+    // Code outputs (TypeScript meta emits tokens.mjs + tokens.d.mts)
     new Teikn.generators.Json(),
     new Teikn.generators.TypeScript({ groups: true }),
 
@@ -31,12 +22,18 @@ const writer = new Teikn({
     // Interchange
     new Teikn.generators.Dtcg(),
   ],
-  plugins: [
-    new Teikn.plugins.ColorTransformPlugin({ type: 'rgba' }),
-    new Teikn.plugins.ScssQuoteValuePlugin(),
-  ],
+  plugins: [new Teikn.plugins.ColorTransformPlugin({ type: 'rgba' })],
   themes,
   outDir: path.resolve(import.meta.dirname!, 'dist'),
 });
+
+// ─── Validate first, with the themes and plugins applied ────
+
+const result = writer.validate(allTokens);
+if (!result.valid) {
+  console.error('Token validation failed:');
+  result.issues.forEach(i => console.error(`  [${i.severity}] ${i.token}: ${i.message}`));
+  process.exit(1);
+}
 
 await writer.transform(allTokens);

@@ -4,7 +4,6 @@ import { testOpts } from '../fixtures/testOpts.js';
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
 import { ColorTransformPlugin } from '../Plugins/ColorTransformPlugin.js';
 import { PrefixTypePlugin } from '../Plugins/PrefixTypePlugin.js';
-import { ScssQuoteValuePlugin } from '../Plugins/ScssQuoteValuePlugin.js';
 import type { Token } from '../Token.js';
 import { Scss as Generator } from './Scss.js';
 
@@ -17,7 +16,6 @@ describe('Scss Generator tests', () => {
     expect(
       new Generator(testOpts).generate(tokenSet1, [
         new ColorTransformPlugin({ type: 'rgba' }),
-        new ScssQuoteValuePlugin(),
         new PrefixTypePlugin(),
       ]),
     ).toMatchSnapshot();
@@ -26,7 +24,7 @@ describe('Scss Generator tests', () => {
   test('it generates group maps and functions when groups: true', () => {
     const tokens: Token[] = [
       { name: 'colorPrimary', type: 'color', value: 'aliceblue' },
-      { name: 'colorSecondary', type: 'color', value: 'rgb(102, 205, 170)' },
+      { name: 'colorSecondary', type: 'color', value: 'rgb(102 205 170)' },
       { name: 'spacingSm', type: 'spacing', value: '4px' },
     ];
     expect(new Generator({ ...testOpts, groups: true }).generate(tokens)).toMatchSnapshot();
@@ -36,7 +34,6 @@ describe('Scss Generator tests', () => {
     expect(
       new Generator({ ...testOpts, groups: true }).generate(tokenSet1, [
         new ColorTransformPlugin({ type: 'rgba' }),
-        new ScssQuoteValuePlugin(),
         new PrefixTypePlugin(),
       ]),
     ).toMatchSnapshot();
@@ -101,10 +98,10 @@ describe('Scss Generator tests', () => {
   });
 
   test('scalar values with commas (e.g. rgb()) are not wrapped in cssMapValue', () => {
-    const tokens: Token[] = [{ name: 'colorPrimary', type: 'color', value: 'rgb(255, 0, 0)' }];
+    const tokens: Token[] = [{ name: 'colorPrimary', type: 'color', value: 'rgb(255 0 0)' }];
     const output = new Generator(testOpts).generate(tokens);
     // `rgb(...)` already has its own parens — no double-wrap.
-    expect(output).not.toContain('(rgb(255, 0, 0))');
+    expect(output).not.toContain('(rgb(255 0 0))');
   });
 
   test('composite mode values are paren-wrapped inside $modes', () => {
@@ -122,6 +119,6 @@ describe('Scss Generator tests', () => {
     // The composite mode override needs the same paren-wrap as the
     // top-level composite — $modes has the same map-entry-comma
     // parsing hazard as $token-values.
-    expect(output).toContain(`'typography-body': ("Quicksand", sans-serif 1rem)`);
+    expect(output).toContain(`'typography-body': (1rem "Quicksand", sans-serif)`);
   });
 });

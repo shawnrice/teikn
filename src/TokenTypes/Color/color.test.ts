@@ -88,7 +88,7 @@ describe('Color tests', () => {
     expect(RGBToHex([255, 255, 255])).toBe('ffffff');
   });
 
-  test('RGBToHSL converts [240, 155, 233] to hsl(305, 74%, 77%)', () => {
+  test('RGBToHSL converts [240, 155, 233] to hsl(305 74% 77%)', () => {
     expect(roundHSL([...RGBToHSL([240, 155, 233])])).toEqual([305, 0.74, 0.77]);
   });
 
@@ -133,7 +133,7 @@ describe('Color tests', () => {
   });
 
   test('stringToRGBA works with an rgb string', () => {
-    expect(stringToRGBA('rgb(55, 95, 155)')).toEqual([55, 95, 155, 1]);
+    expect(stringToRGBA('rgb(55 95 155)')).toEqual([55, 95, 155, 1]);
   });
 
   // ─── Constructor tests ───────────────────────────────────
@@ -169,7 +169,7 @@ describe('Color tests', () => {
   });
 
   test('calling it with a bad rgb value throws', () => {
-    expect(() => new Color('rgb(256, 268, 399)')).toThrow();
+    expect(() => new Color('rgb(256 268 399)')).toThrow();
   });
 
   // ─── Property getter tests ──────────────────────────────
@@ -201,11 +201,11 @@ describe('Color tests', () => {
   });
 
   test('HSL colors white works', () => {
-    expect(new Color('white').toString('hsl')).toBe('hsl(0, 0%, 100%)');
+    expect(new Color('white').toString('hsl')).toBe('hsl(0 0% 100%)');
   });
 
   test('HSL colors black works', () => {
-    expect(new Color('black').toString('hsl')).toBe('hsl(0, 0%, 0%)');
+    expect(new Color('black').toString('hsl')).toBe('hsl(0 0% 0%)');
   });
 
   test('rgb(black) conversion works', () => {
@@ -213,7 +213,7 @@ describe('Color tests', () => {
   });
 
   test('rgb as a string works', () => {
-    expect(new Color('blue').toString('rgb')).toBe('rgb(0, 0, 255)');
+    expect(new Color('blue').toString('rgb')).toBe('rgb(0 0 255)');
   });
 
   // ─── native-space default serialization ────────────────
@@ -231,8 +231,8 @@ describe('Color tests', () => {
   });
 
   test('formatless toString() keeps rgb-based colors as rgb', () => {
-    expect(new Color('#4682b4').toString()).toBe('rgb(70, 130, 180)');
-    expect(new Color('rgb(1, 2, 3)').toString()).toBe('rgb(1, 2, 3)');
+    expect(new Color('#4682b4').toString()).toBe('rgb(70 130 180)');
+    expect(new Color('rgb(1 2 3)').toString()).toBe('rgb(1 2 3)');
   });
 
   test('native format still round-trips through an explicit format', () => {
@@ -280,7 +280,7 @@ describe('Color tests', () => {
   });
 
   test('toJSON works as expected', () => {
-    expect(new Color('white').toJSON()).toBe('rgb(255, 255, 255)');
+    expect(new Color('white').toJSON()).toBe('rgb(255 255 255)');
   });
 
   // ─── RGB mutation tests ──────────────────────────────────
@@ -302,7 +302,7 @@ describe('Color tests', () => {
   });
 
   test('Can set alpha channel', () => {
-    expect(new Color(0, 0, 0, 0).setAlpha(0.5).toString()).toBe('rgba(0, 0, 0, 0.5)');
+    expect(new Color(0, 0, 0, 0).setAlpha(0.5).toString()).toBe('rgb(0 0 0 / 0.5)');
   });
 
   test('alpha precision is capped at 4 decimal places', () => {
@@ -317,11 +317,11 @@ describe('Color tests', () => {
   test('Setting Hue works', () => {
     // HSL operations return an hsl-native color, so pin the assertion to rgb to
     // test the operation math rather than the (native) default serialization.
-    expect(new Color('green').setHue(200).toString('rgb')).toEqual('rgb(0, 85, 128)');
+    expect(new Color('green').setHue(200).toString('rgb')).toEqual('rgb(0 85 128)');
   });
 
   test('Setting Saturation works', () => {
-    expect(new Color('green').setSaturation(0.5).toString('rgb')).toEqual('rgb(32, 96, 32)');
+    expect(new Color('green').setSaturation(0.5).toString('rgb')).toEqual('rgb(32 96 32)');
   });
 
   test('Setting lightness works', () => {
@@ -339,7 +339,7 @@ describe('Color tests', () => {
   });
 
   test('test lightening green', () => {
-    expect(new Color('green').lighten(0.5).toString('rgb')).toBe('rgb(0, 192, 0)');
+    expect(new Color('green').lighten(0.5).toString('rgb')).toBe('rgb(0 192 0)');
   });
 
   test('Darkening colors works', () => {
@@ -628,8 +628,8 @@ describe('Output methods', () => {
 
   test('sub-API toString() works in template literals', () => {
     const c = new Color(255, 0, 0);
-    expect(`${c.rgb}`).toBe('rgb(255, 0, 0)');
-    expect(`${c.hsl}`).toBe('hsl(0, 100%, 50%)');
+    expect(`${c.rgb}`).toBe('rgb(255 0 0)');
+    expect(`${c.hsl}`).toBe('hsl(0 100% 50%)');
   });
 });
 
@@ -1019,9 +1019,9 @@ describe('simulateColorBlindness', () => {
   test('pure green under deuteranopia should lose greenness', () => {
     const green = new Color(0, 255, 0);
     const simulated = green.simulateColorBlindness('deuteranopia');
-    // Should lose the strong green; red channel comes up, green drops
+    // Should lose the strong green; red channel comes up to meet it
     expect(simulated.red).toBeGreaterThan(0);
-    expect(simulated.green).toBeLessThan(200);
+    expect(simulated.red).toBe(simulated.green);
   });
 
   test('gray should remain gray (achromatic colors unaffected)', () => {
@@ -1073,6 +1073,130 @@ describe('simulateColorBlindness', () => {
       expect(simB.green).toBe(0);
       expect(simB.blue).toBe(0);
     });
+  });
+});
+
+// Reference values: the Viénot, Brettel & Mollon (1999) protan/deutan matrices and the Brettel,
+// Viénot & Mollon (1997) tritan half-plane matrices as precomputed for sRGB by libDaltonLens
+// (https://github.com/DaltonLens/libDaltonLens/blob/master/libDaltonLens.c), applied to linear RGB.
+// The anomaly rows are the same projection at severity 0.5.
+describe('simulateColorBlindness reference values', () => {
+  type Rgb = [number, number, number];
+
+  const dichromacies = ['protanopia', 'deuteranopia', 'tritanopia'] as const;
+  const types = [...dichromacies, 'protanomaly', 'deuteranomaly', 'tritanomaly'] as const;
+
+  const reference: Record<(typeof types)[number], [string, Rgb][]> = {
+    protanopia: [
+      ['#ff0000', [94, 94, 13]],
+      ['#00ff00', [242, 242, 0]],
+      ['#0000ff', [0, 0, 255]],
+      ['#ff8800', [156, 156, 10]],
+      ['#3366cc', [98, 98, 204]],
+      ['#cc3399', [88, 88, 153]],
+      ['#00ffff', [242, 242, 255]],
+      ['#ffff00', [255, 255, 0]],
+      ['#663399', [59, 59, 153]],
+    ],
+    deuteranopia: [
+      ['#ff0000', [147, 147, 0]],
+      ['#00ff00', [219, 219, 41]],
+      ['#0000ff', [0, 0, 255]],
+      ['#ff8800', [182, 182, 0]],
+      ['#3366cc', [91, 91, 204]],
+      ['#cc3399', [124, 124, 150]],
+      ['#00ffff', [219, 219, 255]],
+      ['#ffff00', [255, 255, 0]],
+      ['#663399', [71, 71, 153]],
+    ],
+    tritanopia: [
+      ['#ff0000', [255, 0, 78]],
+      ['#00ff00', [121, 233, 255]],
+      ['#0000ff', [0, 98, 136]],
+      ['#ff8800', [255, 124, 143]],
+      ['#3366cc', [0, 119, 146]],
+      ['#cc3399', [199, 73, 93]],
+      ['#00ffff', [71, 248, 255]],
+      ['#ffff00', [255, 238, 241]],
+      ['#663399', [85, 76, 77]],
+    ],
+    protanomaly: [
+      ['#ff0000', [197, 67, 7]],
+      ['#00ff00', [178, 249, 0]],
+      ['#0000ff', [0, 0, 255]],
+      ['#ff8800', [213, 146, 5]],
+      ['#3366cc', [79, 100, 204]],
+    ],
+    deuteranomaly: [
+      ['#ff0000', [210, 107, 0]],
+      ['#00ff00', [160, 238, 27]],
+      ['#0000ff', [0, 0, 255]],
+      ['#ff8800', [222, 161, 0]],
+      ['#3366cc', [74, 97, 204]],
+    ],
+    tritanomaly: [
+      ['#ff0000', [255, 0, 55]],
+      ['#00ff00', [87, 244, 198]],
+      ['#0000ff', [0, 70, 207]],
+      ['#ff8800', [255, 130, 104]],
+      ['#3366cc', [19, 111, 178]],
+    ],
+  };
+
+  const cases = types.flatMap(type =>
+    reference[type].map(([hex, rgb]) => [type, hex, rgb] as const),
+  );
+
+  const drift = (a: readonly number[], b: readonly number[]): number =>
+    Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
+
+  const grid = [0, 51, 102, 153, 204, 255];
+  const samples = grid.flatMap(r => grid.flatMap(g => grid.map(b => new Color(r, g, b))));
+
+  test.each(cases)('%s of %s', (type, hex, rgb) => {
+    expect(drift(new Color(hex).simulateColorBlindness(type).asRGB(), rgb)).toBeLessThanOrEqual(1);
+  });
+
+  test.each(types)('%s keeps every gray, including black and white', type => {
+    const changed = Array.from({ length: 256 }, (_, i) => i).filter(i =>
+      new Color(i, i, i)
+        .simulateColorBlindness(type)
+        .asRGB()
+        .some(v => v !== i),
+    );
+
+    expect(changed).toEqual([]);
+  });
+
+  test.each(types)('%s stays in gamut and keeps alpha', type => {
+    const out = samples.map(c => c.setAlpha(0.25).simulateColorBlindness(type));
+
+    expect(out.every(c => c.asRGB().every(v => Number.isInteger(v) && v >= 0 && v <= 255))).toBe(
+      true,
+    );
+    expect(out.every(c => c.alpha === 0.25)).toBe(true);
+  });
+
+  test('red is darker than green for a protanope, and darker than it was', () => {
+    const red = new Color('#f00');
+    const simRed = red.simulateColorBlindness('protanopia');
+    const simGreen = new Color('#0f0').simulateColorBlindness('protanopia');
+
+    expect(simRed.luminance()).toBeLessThan(simGreen.luminance());
+    expect(simRed.luminance()).toBeLessThan(red.luminance());
+  });
+
+  test.each(dichromacies)('%s applied twice is the same as once', type => {
+    // A tritan projection can leave the sRGB gamut; once it is clipped it is off the plane, so
+    // only unclipped results are held to this.
+    const clipped = (c: Color): boolean => c.asRGB().some(v => v === 0 || v === 255);
+    const once = samples.map(c => c.simulateColorBlindness(type)).filter(c => !clipped(c));
+    const worst = Math.max(
+      ...once.map(c => drift(c.simulateColorBlindness(type).asRGB(), c.asRGB())),
+    );
+
+    expect(once.length).toBeGreaterThan(40);
+    expect(worst).toBeLessThanOrEqual(1);
   });
 });
 
@@ -1149,14 +1273,14 @@ describe('saturate / desaturate / grayscale', () => {
 
 describe('HSL string construction', () => {
   test('constructing from hsl() string preserves native space', () => {
-    const c = new Color('hsl(200, 50%, 60%)');
+    const c = new Color('hsl(200 50% 60%)');
     expect(c.hue).toBe(200);
     expect(c.saturation).toBe(0.5);
     expect(c.lightness).toBe(0.6);
   });
 
   test('constructing from hsla() string works', () => {
-    const c = new Color('hsla(200, 50%, 60%, 0.5)');
+    const c = new Color('hsl(200 50% 60% / 0.5)');
     expect(c.hue).toBe(200);
     expect(c.alpha).toBe(0.5);
   });

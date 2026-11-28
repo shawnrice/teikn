@@ -6,8 +6,12 @@ A minimal end-to-end example of using Teikn as a JS library.
 
 - `raw-tokens.js` / `raw-tokens.ts` — define tokens using teikn's builders (`group`, `theme`,
   `Color`, etc.)
-- `example-usage.js` / `example-usage.ts` — wire up generators, plugins, and themes, then call
-  `transform()`
+- `example-usage.js` / `example-usage.ts` — wire up generators, plugins, and themes, validate, then
+  call `transform()`
+
+The files here import teikn from this repository (`../index` in the `.ts` files, the built
+`../lib/index.js` in the `.js` files). In your own project, import from `'teikn'` as the snippets
+below do.
 
 ## Defining tokens
 
@@ -39,7 +43,7 @@ import { allTokens, themes } from './raw-tokens.js';
 const writer = new Teikn({
   generators: [
     new Teikn.generators.Json(),
-    new Teikn.generators.TypeScript(), // emits tokens.mjs + tokens.d.ts
+    new Teikn.generators.TypeScript(), // emits tokens.mjs + tokens.d.mts
     new Teikn.generators.Scss(),
     new Teikn.generators.CssVars(),
   ],
@@ -54,8 +58,11 @@ await writer.transform(allTokens);
 
 ```bash
 bun example-usage.ts   # canonical
-bun example-usage.js   # ESM JS variant
+
+# The JS variant imports the built library, so build it first.
+(cd .. && bun run build)
+bun example-usage.js   # or: node example-usage.js
 ```
 
-Both write to `./dist/` (`.ts`) and `./dist-js/` (`.js`) respectively, so they don't clobber each
+They write to `./dist/` (`.ts`) and `./dist-js/` (`.js`) respectively, so they don't clobber each
 other.

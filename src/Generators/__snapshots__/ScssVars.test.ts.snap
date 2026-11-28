@@ -14,7 +14,7 @@ $body: "Roboto Condensed", Arial, sans;
 /// the primary branding color
 $primary: aliceblue;
 /// the secondary branding color
-$secondary: rgb(102, 205, 170);
+$secondary: rgb(102 205 170);
 "
 `;
 
@@ -29,13 +29,13 @@ exports[`SCSS Vars Generator tests it generates group maps and functions when gr
 @use "sass:map";
 
 
-$colorPrimary: aliceblue;
-$colorSecondary: rgb(102, 205, 170);
-$spacingSm: 4px;
+$color-primary: aliceblue;
+$color-secondary: rgb(102 205 170);
+$spacing-sm: 4px;
 
 $color-values: (
-  'primary': $colorPrimary,
-  'secondary': $colorSecondary,
+  'primary': $color-primary,
+  'secondary': $color-secondary,
 );
 
 @function color($name) {
@@ -47,7 +47,7 @@ $color-values: (
 }
 
 $spacing-values: (
-  'sm': $spacingSm,
+  'sm': $spacing-sm,
 );
 
 @function spacing($name) {

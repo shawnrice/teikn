@@ -7,6 +7,8 @@
  */
 import * as React from 'react';
 
+import { splitTopLevel } from '../string-utils.js';
+
 type El = React.JSX.Element;
 type ElOrNull = React.JSX.Element | null;
 
@@ -106,6 +108,18 @@ const mono: React.CSSProperties = {
   fontFamily: 'var(--tkn-mono)',
 };
 
+// A plain composite arrives as an object. Where the value is used as CSS it
+// becomes the shorthand the CSS generators emit for it; where it is only
+// shown, its JSON.
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const cssText = (value: unknown): string =>
+  isPlainObject(value) ? Object.values(value).join(' ') : String(value);
+
+const displayText = (value: unknown): string =>
+  isPlainObject(value) ? JSON.stringify(value) : String(value);
+
 // ─── Theme wrapper ───────────────────────────────────────────
 
 export const TokenStory = ({
@@ -170,7 +184,14 @@ export const SpacingBar = ({ name, value }: { name: string; value: string }): El
 
 // ─── Shadow ──────────────────────────────────────────────────
 
-export const ShadowBox = ({ name, value }: { name: string; value: string }): El => (
+export const ShadowBox = ({
+  name,
+  value,
+}: {
+  name: string;
+  // CSS `box-shadow` string, or a plain composite object.
+  value: Record<string, unknown> | string;
+}): El => (
   <div style={{ ...card, padding: 0, width: 200, textAlign: 'center', overflow: 'hidden' }}>
     {/* Light stage so dark, semi-transparent shadows stay visible in any theme */}
     <div style={{ background: 'var(--tkn-shadow-stage)', padding: '1.75rem 1rem' }}>
@@ -181,13 +202,13 @@ export const ShadowBox = ({ name, value }: { name: string; value: string }): El 
           background: '#ffffff',
           borderRadius: 8,
           margin: '0 auto',
-          boxShadow: value,
+          boxShadow: cssText(value),
         }}
       />
     </div>
     <div style={{ padding: '0.875rem' }}>
       <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{name}</div>
-      <div style={{ ...mono, marginTop: '0.25rem', wordBreak: 'break-all' }}>{value}</div>
+      <div style={{ ...mono, marginTop: '0.25rem', wordBreak: 'break-all' }}>{cssText(value)}</div>
     </div>
   </div>
 );
@@ -422,7 +443,7 @@ export const OpacityDemo = ({ name, value }: { name: string; value: string }): E
           inset: 0,
           borderRadius: 8,
           background: 'var(--tkn-accent)',
-          opacity: Number(value),
+          opacity: value,
         }}
       />
     </div>
@@ -615,7 +636,14 @@ export const TimingDemo = ({ name, value }: { name: string; value: string }): El
 
 // ─── Transition ──────────────────────────────────────────────
 
-export const TransitionDemo = ({ name, value }: { name: string; value: string }): El => (
+export const TransitionDemo = ({
+  name,
+  value,
+}: {
+  name: string;
+  // CSS `transition` string, or a plain composite object.
+  value: Record<string, unknown> | string;
+}): El => (
   <div style={{ ...card, borderRadius: 12, padding: '1.25rem', marginBottom: '1rem' }}>
     <div
       style={{ display: 'flex', alignItems: 'baseline', gap: '0.75rem', marginBottom: '0.75rem' }}
@@ -630,7 +658,7 @@ export const TransitionDemo = ({ name, value }: { name: string; value: string })
           borderRadius: 6,
         }}
       >
-        {value}
+        {cssText(value)}
       </div>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
@@ -640,7 +668,10 @@ export const TransitionDemo = ({ name, value }: { name: string; value: string })
           height: 60,
           background: 'var(--tkn-accent)',
           borderRadius: 8,
-          transition: value,
+          transition: cssText(value),
+          // The demo animates transform and background whatever property a
+          // single transition names, with its own duration, easing and delay.
+          ...(splitTopLevel(cssText(value)).length === 1 ? { transitionProperty: 'all' } : {}),
         }}
         onMouseEnter={e => {
           (e.target as HTMLElement).style.transform = 'scale(1.15)';
@@ -738,7 +769,7 @@ export const SizeBox = ({ name, value }: { name: string; value: string }): El =>
 // ─── Aspect Ratio ────────────────────────────────────────────
 
 export const RatioBox = ({ name, value }: { name: string; value: string }): El => {
-  const parts = value.split('/').map(s => parseFloat(s.trim()));
+  const parts = value.split(/[/:]/).map(s => parseFloat(s.trim()));
   const w = parts[0] ?? 1;
   const h = parts[1] ?? 1;
   const boxW = 120;
@@ -746,15 +777,18 @@ export const RatioBox = ({ name, value }: { name: string; value: string }): El =
 
   return (
     <div style={{ ...card, padding: '1rem', width: 180, textAlign: 'center' }}>
-      <div
-        style={{
-          width: boxW,
-          height: Math.min(boxH, 160),
-          background: `linear-gradient(135deg, var(--tkn-accent), var(--tkn-accent-light))`,
-          borderRadius: 4,
-          margin: '0.5rem auto',
-        }}
-      />
+      {/* `auto` and other keywords have no ratio to draw. */}
+      {Number.isFinite(boxH) && (
+        <div
+          style={{
+            width: boxW,
+            height: Math.min(boxH, 160),
+            background: `linear-gradient(135deg, var(--tkn-accent), var(--tkn-accent-light))`,
+            borderRadius: 4,
+            margin: '0.5rem auto',
+          }}
+        />
+      )}
       <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{name}</div>
       <div style={mono}>{value}</div>
     </div>
@@ -852,7 +886,7 @@ export const ModeTable = ({
   modesData,
 }: {
   tokenKeys: readonly string[];
-  modesData: Record<string, Record<string, string>>;
+  modesData: Record<string, Record<string, unknown>>;
 }): ElOrNull => {
   const relevant = tokenKeys.filter(k => modesData[k]);
 
@@ -893,7 +927,7 @@ export const ModeTable = ({
                     {mode}
                   </span>
                 </td>
-                <td style={{ ...tdStyle, fontFamily: 'var(--tkn-mono)' }}>{val}</td>
+                <td style={{ ...tdStyle, fontFamily: 'var(--tkn-mono)' }}>{displayText(val)}</td>
               </tr>
             )),
           )}
@@ -905,7 +939,7 @@ export const ModeTable = ({
 
 // ─── Fallback table ──────────────────────────────────────────
 
-export const TokenTable = ({ items }: { items: Array<{ name: string; value: string }> }): El => (
+export const TokenTable = ({ items }: { items: Array<{ name: string; value: unknown }> }): El => (
   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
     <thead>
       <tr>
@@ -917,7 +951,7 @@ export const TokenTable = ({ items }: { items: Array<{ name: string; value: stri
       {items.map(({ name, value }) => (
         <tr key={name}>
           <td style={{ ...tdStyle, fontWeight: 500 }}>{name}</td>
-          <td style={{ ...tdStyle, fontFamily: 'var(--tkn-mono)' }}>{value}</td>
+          <td style={{ ...tdStyle, fontFamily: 'var(--tkn-mono)' }}>{displayText(value)}</td>
         </tr>
       ))}
     </tbody>

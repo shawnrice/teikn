@@ -78,12 +78,22 @@ const dark = theme('dark', colors, {
 
 ## 4. Merge and validate
 
+Create the `Teikn` instance that will generate the output, and validate through it:
+`writer.validate()` checks the tokens with the instance's themes and plugins applied, which is what
+will be generated.
+
 ```typescript
-import { validate } from 'teikn';
+import { Teikn } from 'teikn';
 
 const allTokens = tokens(colors, spacing, typography);
 
-const result = validate(allTokens);
+const writer = new Teikn({
+  outDir: './dist/tokens',
+  themes: [dark],
+  generators: [new Teikn.generators.CssVars(), new Teikn.generators.Json()],
+});
+
+const result = writer.validate(allTokens);
 if (!result.valid) {
   for (const issue of result.issues) {
     console.error(`[${issue.severity}] ${issue.token}: ${issue.message}`);
@@ -95,14 +105,6 @@ if (!result.valid) {
 ## 5. Generate output
 
 ```typescript
-import { Teikn } from 'teikn';
-
-const writer = new Teikn({
-  outDir: './dist/tokens',
-  themes: [dark],
-  generators: [new Teikn.generators.CssVars(), new Teikn.generators.Json()],
-});
-
 await writer.transform(allTokens);
 ```
 
@@ -111,17 +113,17 @@ in `./dist/tokens/`. The dark theme generates `[data-theme="dark"]` overrides au
 
 ```css
 :root {
-  --primary: rgb(0, 102, 204);
-  --primary-light: rgb(77, 156, 219);
-  --surface: rgb(255, 255, 255);
+  --color-primary: rgb(0 102 204);
+  --color-primary-light: rgb(77 148 219);
+  --color-surface: rgb(255 255 255);
   --spacing-xs: 0.25rem;
   --spacing-md: 1rem;
   /* ... */
 }
 
 [data-theme='dark'] {
-  --surface: rgb(26, 26, 26);
-  --primary-light: rgb(128, 179, 230);
+  --color-primary-light: rgb(128 179 230);
+  --color-surface: rgb(26 26 26);
   /* ... */
 }
 ```
@@ -129,21 +131,21 @@ in `./dist/tokens/`. The dark theme generates `[data-theme="dark"]` overrides au
 ### TypeScript / JavaScript output
 
 For consumers that import tokens in code, add the `TypeScript` meta generator — it emits a runtime
-`.mjs` and a companion `.d.ts` from a single construction:
+`.mjs` and a companion `.d.mts` from a single construction:
 
 ```typescript
 generators: [
   new Teikn.generators.CssVars(),
   new Teikn.generators.Json(),
-  new Teikn.generators.TypeScript(),                    // → tokens.mjs + tokens.d.ts
-  // new Teikn.generators.TypeScript({ module: 'cjs' }), // → tokens.cjs + tokens.d.ts
+  new Teikn.generators.TypeScript(),                    // → tokens.mjs + tokens.d.mts
+  // new Teikn.generators.TypeScript({ module: 'cjs' }), // → tokens.cjs + tokens.d.cts
   // new Teikn.generators.JavaScript(),                  // runtime only, no types
   // new Teikn.generators.TypeScriptDeclarations(),      // types only, no runtime
 ],
 ```
 
-The generated declarations use literal types by default — `tokens.primary` is typed as the literal
-`"#0066cc"`, not `string`. This enables exhaustive unions like
+The generated declarations use literal types by default — `tokens.colorPrimary` is typed as the
+literal `'rgb(0 102 204)'`, not `string`. This enables exhaustive unions like
 `type TokenColor = typeof tokens[keyof typeof tokens]`. Pass `loose: true` if you need widened
 primitive types.
 

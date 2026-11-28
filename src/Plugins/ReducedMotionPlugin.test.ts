@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
+import { group, tokens as merge } from '../builders.js';
+import { CssVars, Dtcg, Json, Scss, ScssVars } from '../Generators/index.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
 import { Duration } from '../TokenTypes/Duration.js';
@@ -64,7 +67,10 @@ describe('ReducedMotionPlugin', () => {
     const reduced = result[1]!;
     expect(reduced.name).toBe('reduced-ease-standard');
     expect(reduced.type).toBe('timing');
-    expect(reduced.value).toBe(CubicBezier.linear);
+    // Its own instance: a shared one reads as a reference between tokens.
+    expect(reduced.value).toBeInstanceOf(CubicBezier);
+    expect(reduced.value).not.toBe(CubicBezier.linear);
+    expect(String(reduced.value)).toBe(String(CubicBezier.linear));
   });
 
   test('expand generates reduced transition token', () => {
@@ -160,5 +166,38 @@ describe('ReducedMotionPlugin: modes', () => {
     expect(
       reduced({ name: 'm', type: 'duration', value: '{base}', link: 'duration-base' }).link,
     ).toBe(undefined);
+  });
+});
+
+describe('ReducedMotionPlugin: generated tokens do not alias each other', () => {
+  const motion = merge(
+    group('timing', { std: new CubicBezier(0.4, 0, 0.2, 1) }),
+    group('transition', {
+      fade: new Transition('200ms', new CubicBezier(0.4, 0, 0.2, 1), '0s', 'opacity'),
+    }),
+  );
+  const generators = [
+    new CssVars(),
+    new Scss(),
+    new ScssVars({ filename: 'vars' }),
+    new Json(),
+    new Dtcg(),
+  ];
+  const files = new Teikn({ generators, plugins: [new ReducedMotionPlugin()] }).generateToStrings(
+    motion,
+  );
+
+  test.each([...files.keys()])('%s: the reduced transition holds its own linear timing', file => {
+    const output = files.get(file)!;
+
+    expect(output).toMatch(/reduced/i);
+    expect(output).not.toMatch(/var\(--timing-reduced-std\)|\{timing[.-]reduced-std\}/);
+  });
+
+  test('the reduced values are unchanged', () => {
+    const css = files.get('tokens.css')!;
+
+    expect(css).toContain('--timing-reduced-std: cubic-bezier(0, 0, 1, 1);');
+    expect(css).toContain('--transition-reduced-fade: opacity 0s linear;');
   });
 });

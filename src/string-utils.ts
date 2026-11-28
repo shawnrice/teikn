@@ -6,7 +6,7 @@ const lower = (str: string) => str.toLowerCase();
  * Converts camelCase => kebab-case
  */
 export const camelToKebabCase = (str: string): string => {
-  const ret = lower(str.replace(/[A-Z]/g, '-$&').replace(/([a-zA-Z])(\d)/g, '$1-$2'));
+  const ret = lower(str.replace(/\p{Lu}/gu, '-$&').replace(/(\p{L})(\d)/gu, '$1-$2'));
 
   return ret.startsWith('-') ? ret.slice(1) : ret;
 };
@@ -107,6 +107,21 @@ export const deriveShortName = (tokenName: string, type: string): string => {
 
   if (tokenName.startsWith(hyphenPrefix)) {
     return tokenName.slice(hyphenPrefix.length);
+  }
+
+  // snake_case and SCREAMING_SNAKE prefixes ("color_primary", "COLOR_PRIMARY")
+  const snakePrefix = `${kebabCase(type).replaceAll('-', '_')}_`;
+  const snake = [snakePrefix, snakePrefix.toUpperCase()].find(p => tokenName.startsWith(p));
+
+  if (snake !== undefined && tokenName.length > snake.length) {
+    return tokenName.slice(snake.length);
+  }
+
+  // PascalCase prefix ("ColorPrimary"): the rest is already a Pascal name.
+  const pascal = camelCase(type).replace(/^./, first => first.toUpperCase());
+
+  if (tokenName.startsWith(pascal) && /^[A-Z]/.test(tokenName.slice(pascal.length))) {
+    return tokenName.slice(pascal.length);
   }
 
   // camelCase prefix (e.g., "colorPrimary" with type "color")

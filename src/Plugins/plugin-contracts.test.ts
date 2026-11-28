@@ -131,7 +131,7 @@ describe.each(COLOR_PLUGINS)(
 
     test('preserves alpha', () => {
       const output = css({
-        tokens: group('color', { a: 'rgba(255, 0, 0, 0.5)' }),
+        tokens: group('color', { a: 'rgb(255 0 0 / 0.5)' }),
         plugins: [make()],
       });
 
@@ -140,7 +140,7 @@ describe.each(COLOR_PLUGINS)(
 
     test('handles a {ref} value like its target', () => {
       const output = css({
-        tokens: group('color', { a: 'rgba(255, 0, 0, 0.5)', b: ref('a') }),
+        tokens: group('color', { a: 'rgb(255 0 0 / 0.5)', b: ref('a') }),
         plugins: [make()],
       });
       const target = read({ output, name: derived('a') });
@@ -191,7 +191,7 @@ describe('color audit plugins do not throw on values that are not colors', () =>
 describe('plugin audits only ever warn about token content', () => {
   test('no audit issue is an error', () => {
     const tokens = [
-      ...group('color', { a: 'rgba(0, 0, 0, 0.5)', b: 'rgba(0, 0, 0, 0.51)', x: 'currentColor' }),
+      ...group('color', { a: 'rgb(0 0 0 / 0.5)', b: 'rgb(0 0 0 / 0.51)', x: 'currentColor' }),
       ...group('brand', { a: '#fff' }),
     ];
     const issues = new Teikn({
@@ -306,7 +306,7 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('keeps the alpha of a standalone color', () => {
       const output = css({
-        tokens: group('color', { a: 'rgba(0, 0, 0, 0.5)', solid: '#000' }),
+        tokens: group('color', { a: 'rgb(0 0 0 / 0.5)', solid: '#000' }),
         plugins: plugin(),
       });
       const translucent = read({ output, name: '--color-a' })!;
@@ -320,7 +320,7 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('keeps the alpha of a mode value', () => {
       const output = css({
-        tokens: group('color', { a: { value: '#000', modes: { dark: 'rgba(0, 0, 0, 0.5)' } } }),
+        tokens: group('color', { a: { value: '#000', modes: { dark: 'rgb(0 0 0 / 0.5)' } } }),
         plugins: plugin(),
       });
 
@@ -329,12 +329,12 @@ describe('ColorTransformPlugin alpha', () => {
 
     test('keeps the alpha of colors nested in a shadow, border and gradient', () => {
       const tokens: Token[] = [
-        ...group('shadow', { s: new BoxShadow(0, 1, 2, 0, 'rgba(0, 0, 0, 0.25)') }),
-        ...group('border', { b: new Border('1px solid rgba(0, 0, 0, 0.25)') }),
+        ...group('shadow', { s: new BoxShadow(0, 1, 2, 0, 'rgb(0 0 0 / 0.25)') }),
+        ...group('border', { b: new Border('1px solid rgb(0 0 0 / 0.25)') }),
         ...group('gradient', {
           g: new LinearGradient(90, [
-            ['rgba(0, 0, 0, 0.25)', '0%'],
-            ['rgba(255, 255, 255, 0.25)', '100%'],
+            ['rgb(0 0 0 / 0.25)', '0%'],
+            ['rgb(255 255 255 / 0.25)', '100%'],
           ]),
         }),
       ];
@@ -350,21 +350,20 @@ describe('ColorTransformPlugin alpha', () => {
     });
 
     test('reports no alpha loss', () => {
-      const issues = new ColorTransformPlugin({ type }).audit([
-        { name: 'a', type: 'color', value: 'rgba(0, 0, 0, 0.5)' },
-      ]);
+      const issues = new Teikn({ plugins: [new ColorTransformPlugin({ type })] }).audit(
+        group('color', { a: 'rgb(0 0 0 / 0.5)' }),
+      );
 
       expect(issues).toEqual([]);
     });
   });
 
-  test.each(['hex', 'hex3'] as const)('%s cannot carry alpha and still warns', type => {
-    const issues = new Teikn({ plugins: [new ColorTransformPlugin({ type })] }).audit(
-      group('color', { a: 'rgba(0, 0, 0, 0.5)' }),
-    );
+  test.each(['hex', 'hex3'] as const)('%s carries alpha as #rrggbbaa and does not warn', type => {
+    const tokens = group('color', { a: 'rgb(0 0 0 / 0.5)' });
+    const plugins = [new ColorTransformPlugin({ type })];
 
-    expect(issues).toHaveLength(1);
-    expect(issues[0]!.severity).toBe('warning');
+    expect(new Teikn({ plugins }).audit(tokens)).toEqual([]);
+    expect(read({ output: css({ tokens, plugins }), name: '--color-a' })).toBe('#00000080');
   });
 });
 
@@ -490,7 +489,7 @@ describe('ReducedMotionPlugin keeps the property and delay of a transition', () 
     '--transition-reduced-fade',
   );
 
-  test('a first-class Transition is the reference behaviour', () => {
+  test('a first-class Transition is the reference behavior', () => {
     expect(first).toBe('opacity 0s linear 50ms');
   });
 
@@ -599,6 +598,131 @@ describe('PalettePlugin lightness never reverses along a ramp', () => {
       if (i > 0) {
         expect(value).toBeLessThanOrEqual(values[i - 1]! + 1e-6);
       }
+    }
+  });
+});
+
+// ─── Fixes that change emitted values, in every generator ────
+
+const everyOutput = ({ tokens, plugins }: { tokens: Token[]; plugins: Plugin[] }): string[] => {
+  const { CssVars: Css, Scss, ScssVars, JavaScript, Json, Dtcg } = Teikn.generators;
+  const generators = [
+    new Css(testOpts),
+    new Scss(testOpts),
+    new ScssVars({ ...testOpts, filename: 'vars' }),
+    new JavaScript(testOpts),
+    new Json(testOpts),
+    new Dtcg(testOpts),
+  ];
+
+  return [...new Teikn({ generators, plugins }).generateToStrings(tokens).values()];
+};
+
+describe('ColorTransformPlugin leaves values that are not parseable colors alone', () => {
+  const NOT_COLORS = [
+    'rgba(var(--brand-rgb), 0.5)',
+    'color(display-p3 1 0 0)',
+    'hwb(0 0% 0%)',
+    'CanvasText',
+  ];
+
+  test.each(NOT_COLORS)('%s', value => {
+    const outputs = everyOutput({
+      tokens: group('color', { a: value, b: '#ff0000' }),
+      plugins: [new ColorTransformPlugin({ type: 'hsl' })],
+    });
+
+    expect(outputs).toHaveLength(6);
+
+    for (const output of outputs) {
+      expect(output).toContain(value);
+    }
+
+    // Dtcg writes a structured color; every other generator writes the string.
+    for (const output of outputs.slice(0, 5)) {
+      expect(output).toContain('hsl(0 100% 50%)');
+    }
+  });
+});
+
+describe('ReducedMotionPlugin zeroDuration: false', () => {
+  const outputs = everyOutput({
+    tokens: [
+      ...group('duration', { z: '0s', slow: '2s' }),
+      ...group('transition', { t: 'opacity 0.2s ease', instant: 'opacity 0s ease' }),
+    ],
+    plugins: [new ReducedMotionPlugin({ zeroDuration: false })],
+  });
+  const [cssOut, scss, scssVars, js, json, dtcg] = outputs as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  test('applies to transitions, and never lengthens a duration', () => {
+    expect(cssOut).toContain('--duration-reduced-z: 0s;');
+    expect(cssOut).toContain('--duration-reduced-slow: 0.01s;');
+    expect(cssOut).toContain('--transition-reduced-t: opacity 0.01s linear;');
+    expect(cssOut).toContain('--transition-reduced-instant: opacity 0s linear;');
+
+    expect(scss).toContain("'duration-reduced-z': 0s,");
+    expect(scss).toContain("'transition-reduced-t': opacity 0.01s linear,");
+    expect(scss).toContain("'transition-reduced-instant': opacity 0s linear,");
+
+    expect(scssVars).toContain('$duration-reduced-z: 0s;');
+    expect(scssVars).toContain('$transition-reduced-t: opacity 0.01s linear;');
+    expect(scssVars).toContain('$transition-reduced-instant: opacity 0s linear;');
+
+    expect(js).toContain("durationReducedZ: '0s',");
+    expect(js).toContain("transitionReducedT: 'opacity 0.01s linear',");
+    expect(js).toContain("transitionReducedInstant: 'opacity 0s linear',");
+
+    const parsedJson = JSON.parse(json);
+    expect(parsedJson.durationReducedZ.value).toBe('0s');
+    expect(parsedJson.transitionReducedT.value).toBe('opacity 0.01s linear');
+    expect(parsedJson.transitionReducedInstant.value).toBe('opacity 0s linear');
+
+    const parsedDtcg = JSON.parse(dtcg);
+    expect(parsedDtcg['duration-reduced-z'].$value).toEqual({ value: 0, unit: 's' });
+    expect(parsedDtcg['transition-reduced-t'].$value.duration).toEqual({ value: 0.01, unit: 's' });
+    expect(parsedDtcg['transition-reduced-instant'].$value.duration).toEqual({
+      value: 0,
+      unit: 's',
+    });
+  });
+});
+
+describe('NameConventionPlugin keeps non-ASCII letters in every generator', () => {
+  test.each(['snake_case', 'PascalCase'] as const)('%s', convention => {
+    const outputs = everyOutput({
+      tokens: group('color', { café: '#0f0' }),
+      plugins: [new NameConventionPlugin({ convention })],
+    });
+
+    expect(outputs).toHaveLength(6);
+
+    for (const output of outputs) {
+      expect(output.toLowerCase()).toContain('café');
+    }
+  });
+});
+
+// Depends on `Transition.tryParse` rejecting a CSS-wide keyword as a property
+// name (src/TokenTypes/Transition.ts).
+describe('ReducedMotionPlugin and CSS-wide keywords (R6)', () => {
+  test.each(['inherit', 'initial', 'unset', 'none'])('%s reduces to a bare 0s linear', value => {
+    const outputs = everyOutput({
+      tokens: group('transition', { t: value }),
+      plugins: [new ReducedMotionPlugin()],
+    });
+
+    expect(outputs[0]).toContain('--transition-reduced-t: 0s linear;');
+
+    for (const output of outputs.slice(0, 5)) {
+      expect(output).not.toContain(`${value} 0s linear`);
     }
   });
 });

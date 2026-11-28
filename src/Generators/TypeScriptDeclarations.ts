@@ -2,11 +2,10 @@ import { EOL } from 'node:os';
 
 import { camelCase, deriveShortName } from '../string-utils.js';
 import type { Token } from '../Token.js';
-import { isFirstClassValue } from '../type-classifiers.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
 import type { JavaScriptModule } from './JavaScript.js';
-import { jsDocLines, unusableExportName } from './js-emit.js';
+import { assertBaseFilename, jsDocLines, unusableExportName } from './js-emit.js';
 import { quoteKey, quoteString } from './value-serializers.js';
 
 /**
@@ -15,19 +14,28 @@ import { quoteKey, quoteString } from './value-serializers.js';
  * the primitive type family (`string`, `number`, `boolean`) when
  * `loose` is true.
  */
-const toTypeAnnotation = (value: unknown, loose: boolean): string => {
+const annotate = (value: unknown, loose: boolean): string => {
   if (value === null) {
     return 'null';
   }
 
-  if (typeof value === 'object' && !Array.isArray(value)) {
-    // First-class values (Color, Dimension, etc.) stringify to string.
-    if (isFirstClassValue(value)) {
-      return 'string';
+  if (Array.isArray(value)) {
+    const items = value.map(v => annotate(v, loose));
+
+    if (!loose) {
+      return `readonly [${items.join(', ')}]`;
     }
 
+    const union = [...new Set(items)];
+
+    const element = union.join(' | ') || 'never';
+
+    return `readonly ${/^\w+$/.test(element) ? element : `(${element})`}[]`;
+  }
+
+  if (typeof value === 'object') {
     const fields = Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => `readonly ${quoteKey(k)}: ${toTypeAnnotation(v, loose)}`)
+      .map(([k, v]) => `readonly ${quoteKey(k)}: ${annotate(v, loose)}`)
       .join('; ');
 
     return `{ ${fields} }`;
@@ -41,6 +49,11 @@ const toTypeAnnotation = (value: unknown, loose: boolean): string => {
     return quoteString(value);
   }
 
+  // `NaN` and `Infinity` are values, not types.
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return 'number';
+  }
+
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value);
   }
@@ -48,7 +61,18 @@ const toTypeAnnotation = (value: unknown, loose: boolean): string => {
   return typeof value;
 };
 
-const defaultOptions = { ext: 'd.ts', nameTransformer: camelCase };
+// The runtime module holds an object as its JSON (`maybeQuote`), so type that:
+// a nested first-class value is its printed string, an array a tuple.
+const toTypeAnnotation = (value: unknown, loose: boolean): string => {
+  if (typeof value !== 'object' || value === null) {
+    return annotate(value, loose);
+  }
+
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- `toJSON` must run, as it does at runtime
+  return annotate(JSON.parse(JSON.stringify(value)), loose);
+};
+
+const defaultOptions = { ext: 'd.mts', nameTransformer: camelCase };
 
 export type TypeScriptDeclarationsOpts = {
   dateFn?: () => string | null;
@@ -62,35 +86,56 @@ export type TypeScriptDeclarationsOpts = {
    */
   loose?: boolean;
   /**
-   * Pair the declarations file with a specific runtime module format. When
-   * set to `"cjs"`, emit `.d.cts` instead of `.d.ts` so Node's strict
-   * ESM/CJS resolvers (`moduleResolution: "node16" | "bundler"`) pick up
-   * the declarations alongside the `.cjs` runtime file. Likewise `"esm"`
-   * emits `.d.mts` to pair with the `.mjs` runtime. Unset: plain `.d.ts`.
+   * Pair the declarations file with a runtime module format, as `JavaScript`
+   * does: `"esm"` emits `.d.mts` for the `.mjs` runtime and `"cjs"` emits
+   * `.d.cts` for `.cjs`, the pairing Node's strict ESM/CJS resolvers
+   * (`moduleResolution: "node16" | "bundler"`) require. Default: `"esm"`.
    */
   module?: JavaScriptModule;
 } & GeneratorOptions;
 
 /**
- * Emit TypeScript ambient declarations (`.d.ts`) for tokens. Pair with
+ * Emit TypeScript ambient declarations (`.d.mts` / `.d.cts`) for tokens. Pair with
  * `JavaScript` for runtime output, or use the `TypeScript` meta
  * generator to produce both at once from a single construction.
  */
 export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts> {
   constructor(options: Partial<TypeScriptDeclarationsOpts> = {}) {
-    const ext = { cjs: 'd.cts', esm: 'd.mts', none: 'd.ts' }[options.module ?? 'none'];
-    super({ ...defaultOptions, ...options, ext });
+    const moduleKind = options.module ?? 'esm';
+
+    if (moduleKind !== 'esm' && moduleKind !== 'cjs') {
+      throw new Error(
+        `TypeScriptDeclarations: invalid \`module\` value ${JSON.stringify(moduleKind)}. ` +
+          `Expected "esm" or "cjs".`,
+      );
+    }
+
+    // The extension follows `module`; reject rather than silently ignore.
+    if (options.ext !== undefined) {
+      throw new Error(
+        'TypeScriptDeclarations does not accept an `ext` option. ' +
+          'Use `module` to choose `.d.mts` (esm) or `.d.cts` (cjs).',
+      );
+    }
+
+    assertBaseFilename({ generator: 'TypeScriptDeclarations', filename: options.filename });
+
+    const ext = { cjs: 'd.cts', esm: 'd.mts' }[options.module ?? 'esm'];
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options;
+    super({ ...defaultOptions, ...options, nameTransformer, ext });
   }
 
   override describe(): GeneratorInfo {
-    const base = this.options.filename ?? 'tokens';
+    const jsExt = { cjs: 'cjs', esm: 'mjs' }[this.options.module ?? 'esm'];
+    const path = `./${this.options.filename ?? 'tokens'}.${jsExt}`;
     const groupUsage = this.options.groups
-      ? `\n\n// Or use typed group accessors\nimport { color } from './${base}.js';\ncolor('primary') // compile-time checked`
+      ? `\n\n// Or use typed group accessors\nimport { color } from '${path}';\ncolor('primary') // compile-time checked`
       : '';
 
     return {
       format: 'TypeScript Declarations',
-      usage: `import { tokens } from './${base}.js';\n\n// Pair with JavaScript runtime output, or use the TypeScript meta generator${groupUsage}`,
+      usage: `import { tokens } from '${path}';\n\n// Pair with JavaScript runtime output, or use the TypeScript meta generator${groupUsage}`,
     };
   }
 
@@ -122,7 +167,7 @@ export class TypeScriptDeclarations extends Generator<TypeScriptDeclarationsOpts
     return [
       `  /**`,
       ...(token.usage ? jsDocLines(token.usage) : []),
-      `   *  Type: ${token.type}`,
+      ...jsDocLines(`Type: ${token.type}`),
       deprecationTag,
       `   */`,
       `  readonly ${key}: ${typeAnnotation};`,

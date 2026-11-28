@@ -194,3 +194,11 @@ describe('TypeScript meta generator', () => {
     expect(order).toEqual(['A', 'B', 'A', 'B']);
   });
 });
+
+describe('filename with an extension', () => {
+  test.each(['a.mjs', 'a.d.mts', 'a.ts'])('rejects %s rather than doubling it', filename => {
+    expect(() => new TypeScript({ filename })).toThrow(
+      `TypeScript: filename "${filename}" already has an extension. Pass the base name`,
+    );
+  });
+});

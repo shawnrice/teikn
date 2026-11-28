@@ -1,22 +1,24 @@
 import { EOL } from 'node:os';
 
-import { kebabCase } from '../string-utils.js';
+import { kebabCase, splitTopLevel } from '../string-utils.js';
 import type { CompositeValue, PreviewKind, Token, TokenValue } from '../Token.js';
 import { Border } from '../TokenTypes/Border.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
+import { cssFontValue } from '../TokenTypes/font-family.js';
 import { GradientList, LinearGradient, RadialGradient } from '../TokenTypes/Gradient.js';
 import { isRefString } from '../TokenTypes/ref-guard.js';
 import { Transition } from '../TokenTypes/Transition.js';
 import { Typography } from '../TokenTypes/Typography.js';
 import {
   groupTokens,
-  isColorType,
   isFirstClassValue,
+  resolveGroupPreviewKind,
   resolvePreviewKind,
 } from '../type-classifiers.js';
 import type { GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
+import { cssValue as compositeCss, mapTokenValues } from './value-serializers.js';
 
 const defaultOptions = { ext: 'html', nameTransformer: kebabCase };
 
@@ -44,18 +46,37 @@ const vizClassForKind = (kind: PreviewKind): string => gridClassByKind[kind] ?? 
 const escapeHtml = (str: string): string =>
   str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const cssFunctionRe = /^[a-z][a-z-]*\(.*\)$/is;
+
 const toColor = (value: TokenValue | CompositeValue): Color | null => Color.tryParse(value);
+
+// Hex has no alpha channel, so a translucent color is shown as rgb() with alpha.
+const colorCss = (color: Color): string => (color.alpha < 1 ? color.toString('rgb') : color.hex);
 
 const valueToString = (value: TokenValue | CompositeValue): string => {
   if (isFirstClassValue(value)) {
     return (value as { toString(): string }).toString();
   }
 
+  // A plain composite, as the CSS shorthand the CSS generators emit for it.
   if (typeof value === 'object') {
-    return JSON.stringify(value);
+    return compositeCss(value);
   }
 
-  return String(value);
+  // A number as CSS prints it, without float noise.
+  return typeof value === 'number' ? compositeCss(value) : String(value);
+};
+
+const isGradient = (value: unknown): boolean =>
+  value instanceof LinearGradient ||
+  value instanceof RadialGradient ||
+  value instanceof GradientList;
+
+// A mode value as text, written the way the token's base value is.
+const modeValueText = (token: Token, value: TokenValue | CompositeValue): string => {
+  const color = resolvePreviewKind(token) === 'color' ? toColor(value) : null;
+
+  return color ? colorCss(color) : valueToString(value);
 };
 
 const compositeToFormatted = (value: Record<string, unknown>): string =>
@@ -93,7 +114,11 @@ const namedTimings: Record<string, [number, number, number, number]> = {
   linear: [0, 0, 1, 1],
 };
 
-const bezierRe = /cubic-bezier\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)/;
+const bezierRe =
+  /cubic-bezier\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/;
+
+// The CSS easing functions that are not a single bezier curve.
+const steppedRe = /^(?:(?:steps|linear)\(.*\)|step-start|step-end)$/i;
 
 const parseBezier = (val: string): [number, number, number, number] | null => {
   const named = namedTimings[val.trim().toLowerCase()];
@@ -209,7 +234,7 @@ const transitionProps = (
     ];
   }
 
-  if (typeof value === 'object' && !(value instanceof Color)) {
+  if (typeof value === 'object' && !isFirstClassValue(value)) {
     return Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, String(v)]);
   }
 
@@ -246,6 +271,11 @@ const borderFields = (value: TokenValue | CompositeValue): [string, string][] =>
       ['style', value.style],
       ['color', value.color.toString()],
     ];
+  }
+
+  // The CSS shorthand as written.
+  if (typeof value === 'string') {
+    return [['border', value]];
   }
 
   return Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, String(v)]);
@@ -451,6 +481,7 @@ section h2{font-size:1.25rem;font-weight:600;margin-bottom:1rem;padding-bottom:0
 .format-card-name{font-weight:600;font-size:0.9rem}
 .format-card-file{font-size:0.75rem;color:#666;font-family:ui-monospace,SFMono-Regular,monospace;background:#f0f0f0;padding:0.15rem 0.5rem;border-radius:3px}
 .format-card-code{margin:0;padding:1rem;background:#1e1f36;color:#e0e0e0;font-size:0.8125rem;font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,monospace;line-height:1.6;overflow-x:auto;white-space:pre}
+.token-mode{font-size:0.75rem;color:#666;font-family:monospace;margin-top:0.25rem}
 .mode-variants{display:flex;flex-wrap:wrap;gap:0.375rem;margin-top:0.625rem;padding-top:0.625rem;border-top:1px solid #f0f0f0}
 .mode-badge{font-size:0.6875rem;font-family:monospace;padding:0.2rem 0.5rem;background:#f5f5f5;border:1px solid #e0e0e0;border-radius:4px;display:inline-flex;align-items:center;gap:0.375rem}
 .mode-swatch{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.1);flex-shrink:0}
@@ -513,11 +544,17 @@ document.addEventListener('click', function(e) {
 
 export class Html extends Generator<HtmlOpts> {
   constructor(options = {}) {
-    super(Object.assign({}, defaultOptions, options));
+    // An explicit `nameTransformer: undefined` must not replace the default.
+    const { nameTransformer = defaultOptions.nameTransformer } = options as HtmlOpts;
+    super(Object.assign({}, defaultOptions, options, { nameTransformer }));
   }
 
+  // Values stay live for the previews; only a font value is made the CSS it stands for.
   override stringifyValue(token: Token): Token {
-    return token;
+    return mapTokenValues({
+      token,
+      convert: value => cssFontValue({ type: token.type, value }) as TokenValue | CompositeValue,
+    });
   }
 
   override stringifyValues(token: Token): Token {
@@ -527,6 +564,13 @@ export class Html extends Generator<HtmlOpts> {
   generateToken(token: Token): string {
     const name = this.options.nameTransformer!(token.name);
     const usage = token.usage ? escapeHtml(token.usage) : '';
+    // Every token's row lists its mode values, whether or not it has a card.
+    const modes = Object.entries(token.modes ?? {})
+      .map(
+        ([mode, val]) =>
+          `<div class="token-mode">${escapeHtml(mode)}: <code>${escapeHtml(valueToString(val))}</code></div>`,
+      )
+      .join('');
 
     // Composite values get a formatted pre block instead of inline JSON
     if (typeof token.value === 'object' && !isFirstClassValue(token.value)) {
@@ -535,7 +579,7 @@ export class Html extends Generator<HtmlOpts> {
       return [
         `<tr>`,
         `<td class="token-name">${escapeHtml(name)}</td>`,
-        `<td><pre class="composite-pre">${escapeHtml(formatted)}</pre></td>`,
+        `<td><pre class="composite-pre">${escapeHtml(formatted)}</pre>${modes}</td>`,
         `<td>${escapeHtml(token.type)}</td>`,
         `<td>${usage}</td>`,
         `</tr>`,
@@ -547,7 +591,7 @@ export class Html extends Generator<HtmlOpts> {
     return [
       `<tr>`,
       `<td class="token-name">${escapeHtml(name)}</td>`,
-      `<td><code>${val}</code></td>`,
+      `<td><code>${val}</code>${modes}</td>`,
       `<td>${escapeHtml(token.type)}</td>`,
       `<td>${usage}</td>`,
       `</tr>`,
@@ -560,41 +604,67 @@ export class Html extends Generator<HtmlOpts> {
     const name = this.options.nameTransformer!(token.name);
     const color = toColor(token.value);
 
-    if (!color) {
-      return '';
+    if (!color && isGradient(token.value)) {
+      return this.renderGradientToken(token);
     }
 
-    const { hex } = color;
+    if (!color) {
+      // A CSS function the browser can paint but `Color` cannot read
+      // (`var(--brand)`, `color(display-p3 1 0 0)`): the swatch alone, with
+      // nothing computed.
+      return typeof token.value === 'string' && cssFunctionRe.test(token.value.trim())
+        ? [
+            `<div class="color-card">`,
+            `<div class="color-swatch" style="background:${escapeHtml(token.value)}"></div>`,
+            `<div class="color-info">`,
+            `<div class="color-name">${escapeHtml(name)}</div>`,
+            `<div class="color-values"><div class="color-value">${escapeHtml(token.value)}</div></div>`,
+            token.usage ? `<div class="token-usage">${escapeHtml(token.usage)}</div>` : '',
+            `</div>`,
+            `</div>`,
+          ]
+            .filter(Boolean)
+            .join(EOL)
+        : '';
+    }
+
+    const translucent = color.alpha < 1;
+    const shown = colorCss(color);
     const rgbStr = color.toString('rgb');
     const [h, s, l] = color.asHSL();
-    const hslStr = `hsl(${Math.round(h * 10) / 10}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`;
+    const hslStr = `hsl(${Math.round(h * 10) / 10} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
+    const values = translucent ? [shown, color.toString('hsl')] : [shown, rgbStr, hslStr];
     const lum = color.luminance();
     const white = new Color(255, 255, 255);
     const black = new Color(0, 0, 0);
-    const contrastWhite = color.contrastRatio(white);
-    const contrastBlack = color.contrastRatio(black);
-    const textColor = contrastWhite > contrastBlack ? '#fff' : '#000';
+    // A translucent color is seen composited over what is behind it, so its
+    // contrast against a background is that of the two blended.
+    const over = (background: Color): Color =>
+      translucent ? background.mix(color.setAlpha(1), color.alpha) : color;
+    const onWhite = over(white);
+    const contrastWhite = onWhite.contrastRatio(white);
+    const contrastBlack = over(black).contrastRatio(black);
+    // The swatch sits on the white card.
+    const textColor = contrastWhite > onWhite.contrastRatio(black) ? '#fff' : '#000';
 
     return [
       `<div class="color-card">`,
-      `<div class="color-swatch" style="background-color:${hex}">`,
-      `<span class="swatch-label" style="color:${textColor}">${escapeHtml(hex)}</span>`,
+      `<div class="color-swatch" style="background-color:${shown}">`,
+      `<span class="swatch-label" style="color:${textColor}">${escapeHtml(shown)}</span>`,
       `</div>`,
       `<div class="color-info">`,
       `<div class="color-name">${escapeHtml(name)}</div>`,
       `<div class="color-values">`,
-      `<div class="color-value">${escapeHtml(hex)}</div>`,
-      `<div class="color-value">${escapeHtml(rgbStr)}</div>`,
-      `<div class="color-value">${escapeHtml(hslStr)}</div>`,
+      ...values.map(value => `<div class="color-value">${escapeHtml(value)}</div>`),
       `</div>`,
       `<div class="color-meta">`,
       `<span>Lum ${lum.toFixed(3)}</span>`,
       `</div>`,
       `<div class="color-previews">`,
-      `<span class="color-preview-text" style="color:${hex};background:#fff" title="Color on white">Aa</span>`,
-      `<span class="color-preview-text" style="color:${hex};background:#000" title="Color on black">Aa</span>`,
-      `<span class="color-preview-text" style="background:${hex};color:#fff" title="White on color">Aa</span>`,
-      `<span class="color-preview-text" style="background:${hex};color:#000" title="Black on color">Aa</span>`,
+      `<span class="color-preview-text" style="color:${shown};background:#fff" title="Color on white">Aa</span>`,
+      `<span class="color-preview-text" style="color:${shown};background:#000" title="Color on black">Aa</span>`,
+      `<span class="color-preview-text" style="background:${shown};color:#fff" title="White on color">Aa</span>`,
+      `<span class="color-preview-text" style="background:${shown};color:#000" title="Black on color">Aa</span>`,
       `</div>`,
       `<div class="color-contrast">`,
       `<div class="contrast-row">`,
@@ -741,28 +811,32 @@ export class Html extends Generator<HtmlOpts> {
     const bezier =
       token.value instanceof CubicBezier ? token.value.controlPoints : parseBezier(val);
 
-    if (!bezier) {
+    // `steps()` and `linear()` have no curve to draw, but still drive the demo.
+    if (!bezier && !steppedRe.test(val.trim())) {
       return '';
     }
 
-    const [x1, y1, x2, y2] = bezier;
-    const svg = buildBezierSvg(x1, y1, x2, y2);
-    const cssValue = `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`;
+    const timing = bezier ? `cubic-bezier(${bezier.join(', ')})` : val;
+    const [x1, y1, x2, y2] = bezier ?? [0, 0, 0, 0];
 
     return [
       `<div class="timing-card anim-container">`,
       `<div class="timing-layout">`,
-      `<div class="timing-viz">${svg}</div>`,
+      bezier ? `<div class="timing-viz">${buildBezierSvg(x1, y1, x2, y2)}</div>` : '',
       `<div class="timing-info">`,
       `<div class="timing-name">${escapeHtml(name)}</div>`,
-      `<div class="timing-value">${escapeHtml(cssValue)}</div>`,
-      `<div class="timing-points">`,
-      `<div class="timing-point"><div class="timing-point-label">P1</div><div class="timing-point-val">${x1.toFixed(2)}, ${y1.toFixed(2)}</div></div>`,
-      `<div class="timing-point"><div class="timing-point-label">P2</div><div class="timing-point-val">${x2.toFixed(2)}, ${y2.toFixed(2)}</div></div>`,
-      `</div>`,
+      `<div class="timing-value">${escapeHtml(timing)}</div>`,
+      bezier
+        ? [
+            `<div class="timing-points">`,
+            `<div class="timing-point"><div class="timing-point-label">P1</div><div class="timing-point-val">${x1.toFixed(2)}, ${y1.toFixed(2)}</div></div>`,
+            `<div class="timing-point"><div class="timing-point-label">P2</div><div class="timing-point-val">${x2.toFixed(2)}, ${y2.toFixed(2)}</div></div>`,
+            `</div>`,
+          ].join(EOL)
+        : '',
       `<div class="timing-demo-area">`,
       `<div class="timing-track">`,
-      `<div class="timing-ball" style="animation-duration:1.5s;animation-timing-function:${cssValue}"></div>`,
+      `<div class="timing-ball" style="animation-duration:1.5s;animation-timing-function:${escapeHtml(timing)}"></div>`,
       `</div>`,
       `<button class="play-btn">&#9654; Play</button>`,
       `</div>`,
@@ -783,9 +857,9 @@ export class Html extends Generator<HtmlOpts> {
     const name = this.options.nameTransformer!(token.name);
     const fields = borderFields(token.value);
     const byKey = new Map(fields);
-    const borderStr = [byKey.get('width'), byKey.get('style'), byKey.get('color')]
-      .filter(Boolean)
-      .join(' ');
+    const borderStr =
+      byKey.get('border') ??
+      [byKey.get('width'), byKey.get('style'), byKey.get('color')].filter(Boolean).join(' ');
 
     const propEntries = fields
       .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`)
@@ -843,7 +917,7 @@ export class Html extends Generator<HtmlOpts> {
               [
                 `<div class="gradient-stop-item">`,
                 `<div class="gradient-stop-swatch" style="background:${escapeHtml(s.color.toString())}"></div>`,
-                `<div class="gradient-stop-hex">${escapeHtml(typeof s.color === 'string' ? s.color : s.color.hex)}</div>`,
+                `<div class="gradient-stop-hex">${escapeHtml(typeof s.color === 'string' ? s.color : colorCss(s.color))}</div>`,
                 s.position
                   ? `<div class="gradient-stop-label">${escapeHtml(s.position)}</div>`
                   : '',
@@ -934,7 +1008,8 @@ export class Html extends Generator<HtmlOpts> {
   private renderBreakpointToken(token: Token): string {
     const name = this.options.nameTransformer!(token.name);
     const val = valueToString(token.value);
-    const numericPx = parseFloat(val);
+    // Media queries resolve `rem` and `em` against the initial font size.
+    const numericPx = parseFloat(val) * (/\d\s*r?em$/i.test(val.trim()) ? 16 : 1);
     const maxBar = 1280;
     const pct = numericPx > 0 ? Math.min((numericPx / maxBar) * 100, 100) : 0;
 
@@ -973,7 +1048,7 @@ export class Html extends Generator<HtmlOpts> {
   private renderAspectRatioToken(token: Token): string {
     const name = this.options.nameTransformer!(token.name);
     const val = valueToString(token.value);
-    const parts = val.split('/').map(s => parseFloat(s.trim()));
+    const parts = val.split(/[/:]/).map(s => parseFloat(s.trim()));
     const w = parts[0] ?? 1;
     const h = parts[1] ?? 1;
     const boxWidth = 120;
@@ -981,7 +1056,10 @@ export class Html extends Generator<HtmlOpts> {
 
     return [
       `<div class="ratio-card">`,
-      `<div class="ratio-box" style="width:${boxWidth}px;height:${boxHeight}px"></div>`,
+      // `auto` and other keywords have no ratio to draw.
+      Number.isFinite(boxHeight)
+        ? `<div class="ratio-box" style="width:${boxWidth}px;height:${boxHeight}px"></div>`
+        : '',
       `<div class="ratio-name">${escapeHtml(name)}</div>`,
       `<div class="ratio-value">${escapeHtml(val)}</div>`,
       token.usage ? `<div class="token-usage">${escapeHtml(token.usage)}</div>` : '',
@@ -1036,9 +1114,10 @@ export class Html extends Generator<HtmlOpts> {
       .map(([k, v]) => `<dt>${escapeHtml(k!)}</dt><dd>${escapeHtml(v!)}</dd>`)
       .join(EOL);
 
-    const transitionStyle = isTransitionInstance
-      ? `transition: ${cssValue}`
-      : `transition: all ${cssValue}`;
+    // The demo animates transform and background whatever property a single
+    // transition names, with the token's own duration, easing and delay.
+    const demoProperty = splitTopLevel(cssValue).length === 1 ? ';transition-property:all' : '';
+    const transitionStyle = `transition: ${cssValue}${demoProperty}`;
 
     return [
       `<div class="transition-card">`,
@@ -1084,17 +1163,16 @@ export class Html extends Generator<HtmlOpts> {
       return '';
     }
 
-    const isColor = isColorType(token.type);
+    const isColor = resolvePreviewKind(token) === 'color';
     const badges = Object.entries(token.modes)
       .map(([mode, val]) => {
         if (isColor) {
-          const color = toColor(val);
-          const colorStr = color ? color.hex : String(val);
+          const colorStr = modeValueText(token, val);
 
           return `<span class="mode-badge"><span class="mode-swatch" style="background:${escapeHtml(colorStr)}"></span>${escapeHtml(mode)}: ${escapeHtml(colorStr)}</span>`;
         }
 
-        return `<span class="mode-badge">${escapeHtml(mode)}: ${escapeHtml(valueToString(val))}</span>`;
+        return `<span class="mode-badge">${escapeHtml(mode)}: ${escapeHtml(modeValueText(token, val))}</span>`;
       })
       .join('');
 
@@ -1130,15 +1208,6 @@ export class Html extends Generator<HtmlOpts> {
   private renderVisualization(token: Token): string {
     const { value } = token;
 
-    // Gradient values can appear under any type, so match the value first.
-    if (
-      value instanceof LinearGradient ||
-      value instanceof RadialGradient ||
-      value instanceof GradientList
-    ) {
-      return this.renderGradientToken(token);
-    }
-
     switch (resolvePreviewKind(token)) {
       case 'color':
         return this.renderColorToken(token);
@@ -1151,7 +1220,9 @@ export class Html extends Generator<HtmlOpts> {
           ? this.renderTypographyToken(token)
           : this.renderCompositeFallback(token);
       case 'border':
-        return value instanceof Border || (typeof value === 'object' && !isFirstClassValue(value))
+        return value instanceof Border ||
+          (typeof value === 'string' && value.trim() !== '') ||
+          (typeof value === 'object' && !isFirstClassValue(value))
           ? this.renderBorderToken(token)
           : this.renderCompositeFallback(token);
       case 'shadow':
@@ -1255,12 +1326,12 @@ export class Html extends Generator<HtmlOpts> {
     const rows = tokens.map(t => this.generateToken(t));
     // All tokens in a section share a type (and preview), so the first is
     // representative of how the whole section should be pictured.
-    const kind = resolvePreviewKind(tokens[0]!);
+    const kind = resolveGroupPreviewKind(tokens);
     const isZLayer = kind === 'zLayer';
 
     // Z-layer gets a special stacked visualization (no flip cards)
     const vizs = isZLayer
-      ? tokens.map((t, i) => this.renderZLayerToken(t, i, tokens.length))
+      ? tokens.map((t, i) => this.addModeVariants(this.renderZLayerToken(t, i, tokens.length), t))
       : tokens
           .map(t => {
             const viz = this.renderVisualization(t);

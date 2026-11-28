@@ -1,17 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 
+import { group, ref, theme, tokens as merge } from '../builders.js';
 import { testOpts } from '../fixtures/testOpts.js';
 import { CssVars } from '../Generators/CssVars.js';
 import { Json } from '../Generators/Json.js';
-import { Scss } from '../Generators/Scss.js';
+import { Teikn } from '../Teikn.js';
 import type { Token } from '../Token.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { AlphaMultiplyPlugin } from './AlphaMultiplyPlugin.js';
 import { ColorTransformPlugin } from './ColorTransformPlugin.js';
+import { ContrastValidatorPlugin } from './ContrastValidatorPlugin.js';
 import { DeprecationPlugin } from './DeprecationPlugin.js';
+import { MinFontSizePlugin } from './MinFontSizePlugin.js';
 import { NameConventionPlugin } from './NameConventionPlugin.js';
+import { PerceptualDistancePlugin } from './PerceptualDistancePlugin.js';
+import type { Plugin } from './Plugin.js';
 import { RemUnitPlugin } from './RemUnitPlugin.js';
-import { ScssQuoteValuePlugin } from './ScssQuoteValuePlugin.js';
+import { TouchTargetPlugin } from './TouchTargetPlugin.js';
 
 const opts = testOpts;
 
@@ -125,13 +130,13 @@ describe('AlphaMultiplyPlugin with modes', () => {
       {
         name: 'overlay',
         type: 'color',
-        value: 'rgba(0, 0, 0, 0.5)',
-        modes: { dark: 'rgba(255, 255, 255, 0.5)' },
+        value: 'rgb(0 0 0 / 0.5)',
+        modes: { dark: 'rgb(255 255 255 / 0.5)' },
       },
     ];
     const output = new Json().generate(tokens, [plugin]);
     const json = JSON.parse(output);
-    // Semi-transparent black on white → grey
+    // Semi-transparent black on white → gray
     expect(json.overlay.value).not.toContain('0.5');
     // Semi-transparent white on white → white
     expect(json.overlay.modes.dark).not.toContain('0.5');
@@ -145,28 +150,6 @@ describe('AlphaMultiplyPlugin with modes', () => {
     const json = JSON.parse(output);
     // Opaque colors pass through unchanged
     expect(json.bg.modes.dark).toBe('#0000ff');
-  });
-});
-
-// ─── ScssQuoteValuePlugin with modes ─────────────────────────
-
-describe('ScssQuoteValuePlugin with modes', () => {
-  const plugin = new ScssQuoteValuePlugin();
-
-  test('quotes font-family values in modes', () => {
-    const tokens: Token[] = [
-      {
-        name: 'body',
-        type: 'font-family',
-        value: '"Roboto", sans-serif',
-        modes: { brand: '"Montserrat", sans-serif' },
-      },
-    ];
-    const output = new Scss(opts).generate(tokens, [plugin]);
-    // Both base and mode should be wrapped with unquote
-    expect(output).toContain('(#{');
-    // The mode value should also be quoted
-    expect(output).not.toContain('brand: "Montserrat"');
   });
 });
 
@@ -227,5 +210,137 @@ describe('NameConventionPlugin with modes', () => {
     const json = JSON.parse(output);
     expect(json.surface.modes['dark-mode']).toBe('#000');
     expect(json.surface.modes.darkMode).toBeUndefined();
+  });
+});
+
+// ─── Audits judge every mode ─────────────────────────────────
+
+describe('audits judge every mode as well as the default', () => {
+  const colors = group('color', { text: '#111', surface: '#fff', danger: '#d00', success: '#080' });
+  const all = merge(colors, group('font-size', { sm: '14px' }), group('size', { tap: '48px' }));
+  const dark = theme('dark', all, {
+    text: '#222',
+    surface: '#111',
+    danger: '#a11',
+    success: '#a21',
+    sm: '8px',
+    tap: '20px',
+  });
+  const audit = (plugins: Plugin[], themes = [dark]) =>
+    new Teikn({ generators: [], themes, plugins }).audit(all).map(({ message }) => message);
+
+  test('each audit reports a failure that only a theme mode has, labeled with the mode', () => {
+    expect(
+      audit([
+        new ContrastValidatorPlugin({ pairs: [{ foreground: 'text', background: 'surface' }] }),
+        new PerceptualDistancePlugin({ sets: [['danger', 'success']] }),
+        new MinFontSizePlugin(),
+        new TouchTargetPlugin(),
+      ]),
+    ).toEqual([
+      '[mode "dark"] Contrast ratio 1.19:1 between "text" and "surface" is below WCAG AA threshold of 4.5:1',
+      '[mode "dark"] Colors "danger" and "success" are very similar (ΔE = 2.14), minimum is 5',
+      '[mode "dark"] Font size 8px (8px) is below minimum of 12px',
+      '[mode "dark"] Touch target size 20px (20px) is below minimum of 44px',
+    ]);
+  });
+
+  test('a pair is compared within one mode, a token without the mode using its default', () => {
+    const pairs = [{ foreground: 'text', background: 'surface' }];
+    // Dark text on the dark surface fails; the default pair and the light text
+    // on the dark surface pass.
+    const onlySurface = theme('dark', all, { surface: '#111' });
+    const both = theme('dark', all, { surface: '#111', text: '#eee' });
+
+    expect(audit([new ContrastValidatorPlugin({ pairs })], [onlySurface])).toEqual([
+      expect.stringContaining('[mode "dark"] Contrast ratio 1'),
+    ]);
+    expect(audit([new ContrastValidatorPlugin({ pairs })], [both])).toEqual([]);
+  });
+
+  test('a finding the mode shares with the default is reported once, unlabeled', () => {
+    const small: Token[] = [
+      { name: 'sm', type: 'font-size', value: '8px' },
+      { name: 'other', type: 'color', value: '#fff', modes: { dark: '#000', dim: '#111' } },
+    ];
+
+    expect(new MinFontSizePlugin().audit(small).map(({ message }) => message)).toEqual([
+      'Font size 8px (8px) is below minimum of 12px',
+    ]);
+  });
+});
+
+describe('mode audits measure what each mode shows', () => {
+  const messages = ({ set, plugins }: { set: Token[]; plugins: Plugin[] }): string[] =>
+    new Teikn({ generators: [], plugins }).audit(set).map(({ message }) => message);
+  const contrast = (foreground: string, background: string) =>
+    new ContrastValidatorPlugin({ pairs: [{ foreground, background }] });
+
+  test('a linked reference is judged by its target’s value in the mode', () => {
+    const follows = group('color', {
+      base: { value: '#000', modes: { dark: '#fff' } },
+      text: ref('base', { link: true }),
+      bg: { value: '#fff', modes: { dark: '#000' } },
+      paper: '#fff',
+    });
+
+    // Black on white, then white on black: 21:1 both ways.
+    expect(messages({ set: follows, plugins: [contrast('text', 'bg')] })).toEqual([]);
+    // The alias turns white in dark mode over a surface that stays white.
+    expect(messages({ set: follows, plugins: [contrast('text', 'paper')] })).toEqual([
+      expect.stringMatching(/^\[mode "dark"\] Contrast ratio 1:1 between "text" and "paper"/),
+    ]);
+  });
+
+  test('a mode that fails with the same ratio as the default is still reported', () => {
+    const inverted = group('color', {
+      text: { value: '#777', modes: { dark: '#fff' } },
+      bg: { value: '#fff', modes: { dark: '#777' } },
+    });
+
+    expect(messages({ set: inverted, plugins: [contrast('text', 'bg')] })).toEqual([
+      expect.stringMatching(/^Contrast ratio 4\.48:1/),
+      expect.stringMatching(/^\[mode "dark"\] Contrast ratio 4\.48:1/),
+    ]);
+  });
+
+  test('tokens of one name in two groups are judged separately', () => {
+    const sizes = merge(
+      group('size', { sm: '20px' }),
+      group('touch-target', { sm: { value: '48px', modes: { compact: '20px' } } }),
+    );
+
+    expect(messages({ set: sizes, plugins: [new TouchTargetPlugin()] })).toEqual([
+      'Touch target size 20px (20px) is below minimum of 44px',
+      '[mode "compact"] Touch target size 20px (20px) is below minimum of 44px',
+    ]);
+  });
+
+  test('a pair no mode changes is measured once, and a changed pair once per mode', () => {
+    const palette = group('color', {
+      a: { value: '#ff0000', modes: { dark: '#00ff00' } },
+      b: { value: '#fe0000', modes: { dark: '#00fe00' } },
+      c: '#0000ff',
+      d: '#0000fe',
+      same: { value: '#123456', modes: { dark: '#123456' } },
+    });
+    const report = messages({
+      set: palette,
+      plugins: [new PerceptualDistancePlugin({ report: true })],
+    });
+    const lines = (pair: string): string[] => report.filter(line => line.endsWith(pair));
+
+    expect(lines('between "a" and "b"')).toHaveLength(2);
+    expect(lines('between "c" and "d"')).toHaveLength(1);
+    expect(lines('between "c" and "same"')).toHaveLength(1);
+    expect(lines('between "a" and "c"')).toHaveLength(2);
+  });
+
+  test('a name the audit cannot find is reported once, not once per mode', () => {
+    const set = group('color', { a: { value: '#000', modes: { dark: '#fff' } } });
+
+    expect(messages({ set, plugins: [contrast('a', 'missing')] })).toEqual([
+      'Background token "missing" not found',
+    ]);
   });
 });

@@ -8,7 +8,6 @@ import { testOpts } from '../fixtures/testOpts.js';
 import { tokenSet1 } from '../fixtures/tokenSet1.js';
 import { ColorTransformPlugin } from '../Plugins/ColorTransformPlugin.js';
 import { PrefixTypePlugin } from '../Plugins/PrefixTypePlugin.js';
-import { ScssQuoteValuePlugin } from '../Plugins/ScssQuoteValuePlugin.js';
 import { StripTypePrefixPlugin } from '../Plugins/StripTypePrefixPlugin.js';
 import { kebabCase } from '../string-utils.js';
 import { Teikn } from '../Teikn.js';
@@ -68,17 +67,10 @@ describe('Scss output compiles with Sass', () => {
   test('the snapshot fixture compiles', () => {
     const scss = new Scss(testOpts).generate(tokenSet1, [
       new ColorTransformPlugin({ type: 'rgba' }),
-      new ScssQuoteValuePlugin(),
       new PrefixTypePlugin(),
     ]);
 
     expect(() => compiles(scss)).not.toThrow();
-  });
-
-  test('quoted values compile without Sass deprecation warnings', () => {
-    const scss = new Scss(testOpts).generate(tokenSet1, [new ScssQuoteValuePlugin()]);
-
-    expect(compile(scss).warnings).toEqual([]);
   });
 
   test('get-token returns a token value', () => {
@@ -221,17 +213,10 @@ describe('ScssVars output compiles with Sass', () => {
   test('the snapshot fixture compiles', () => {
     const scss = new ScssVars(testOpts).generate(tokenSet1, [
       new ColorTransformPlugin({ type: 'rgba' }),
-      new ScssQuoteValuePlugin(),
       new PrefixTypePlugin(),
     ]);
 
     expect(() => compiles(scss)).not.toThrow();
-  });
-
-  test('quoted values compile without Sass deprecation warnings', () => {
-    const scss = new ScssVars(testOpts).generate(tokenSet1, [new ScssQuoteValuePlugin()]);
-
-    expect(compile(scss).warnings).toEqual([]);
   });
 
   test('each token is a variable', () => {
@@ -356,7 +341,7 @@ describe('ScssVars output compiles with Sass', () => {
     // Straight to the generator: Teikn would prefix each name with its type.
     for (const name of ['4', '2d-x', '-2', '-']) {
       expect(() => new ScssVars(testOpts).generate([{ name, type: 'x', value: '1px' }])).toThrow(
-        `ScssVars: token "${name}" would emit $${name}`,
+        `ScssVars: token "${name}" would emit $`,
       );
     }
   });
@@ -376,7 +361,7 @@ describe('ScssVars output compiles with Sass', () => {
     ];
 
     expect(() => new ScssVars(testOpts).generate(set)).toThrow(
-      'ScssVars: token "a-b" and token "a_b" both emit $a-b (Sass reads `_` and `-` as the same character). Rename one of them.',
+      'emits the name `$a-b` for two different tokens: `a_b` and `a-b`',
     );
   });
 
@@ -417,8 +402,18 @@ describe('ScssVars output compiles with Sass', () => {
 
 // CssVars writes a value into plain CSS, where nothing evaluates it, so its
 // output is the reference: whatever Sass makes of the same tokens must match.
+// Sass reads a color function and writes it back in its own spelling
+// (`rgba(0, 0, 0, 0.5)`, `lab(50% 20 -30)`), so colors are compared as teikn
+// prints them.
+const sameSpelling = (value: string): string =>
+  value.replace(/\b(?:rgba?|hsla?|lab|lch)\([^()]*\)/g, color =>
+    String(Color.tryParse(color) ?? color),
+  );
+
 const declarations = (css: string): Map<string, string> =>
-  new Map([...css.matchAll(/^\s*(?:--)?([\w-]+): (.*);$/gm)].map(m => [m[1]!, m[2]!]));
+  new Map(
+    [...css.matchAll(/^\s*(?:--)?([\w-]+): (.*);$/gm)].map(m => [m[1]!, sameSpelling(m[2]!)]),
+  );
 
 const cssVarsValues = (set: Token[], options: Partial<Options>): Map<string, string> => {
   const css = generate(new CssVars(testOpts), set, options);
@@ -432,7 +427,7 @@ const cssVarsValues = (set: Token[], options: Partial<Options>): Map<string, str
   return new Map([...raw].map(([name, value]) => [name, inline(value)]));
 };
 
-// Expanded output, where Sass leaves a color as it was written. A warning
+// Expanded output. A warning
 // (Sass warns when it divides) fails the round trip.
 const compiledValues = (scss: string): Map<string, string> => {
   const warnings: string[] = [];
@@ -514,12 +509,12 @@ describe('Sass compiles a value to what CssVars emits', () => {
       'hex-short': '#369',
       named: 'rebeccapurple',
       transparent: 'transparent',
-      rgb: 'rgb(51, 102, 153)',
-      rgba: 'rgba(0, 0, 0, 0.5)',
+      rgb: 'rgb(51 102 153)',
+      rgba: 'rgb(0 0 0 / 0.5)',
       stack: 'Inter, system-ui, sans-serif',
       'stack-quoted': '"Helvetica Neue", Arial, sans-serif',
       keyword: 'solid',
-      shadow: '0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 8px #000000',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.25), 0 4px 8px #000000',
       calc: 'calc(100% - 2rem)',
       clamp: 'clamp(1rem, 2vw + 1rem, 3rem)',
       quoted: '"a b"',
@@ -530,15 +525,15 @@ describe('Sass compiles a value to what CssVars emits', () => {
     'first-class values',
     group('value', {
       color: new Color('#336699'),
-      'color-alpha': new Color('rgba(51, 102, 153, 0.5)'),
+      'color-alpha': new Color('rgb(51 102 153 / 0.5)'),
       dimension: dim(1.5, 'rem'),
       'dimension-negative': dim(-4, 'px'),
       duration: dur(200, 'ms'),
       bezier: new CubicBezier(0.4, 0, 0.2, 1),
-      shadow: new BoxShadow(0, 1, 2, 0, 'rgba(0, 0, 0, 0.25)'),
+      shadow: new BoxShadow(0, 1, 2, 0, 'rgb(0 0 0 / 0.25)'),
       shadows: new BoxShadowList([
         new BoxShadow(0, 1, 2, 0, '#000000'),
-        new BoxShadow(0, 4, 8, -2, 'rgba(0, 0, 0, 0.1)'),
+        new BoxShadow(0, 4, 8, -2, 'rgb(0 0 0 / 0.1)'),
       ]),
       linear: new LinearGradient(90, [
         ['#ff0000', '0%'],
@@ -563,7 +558,7 @@ describe('Sass compiles a value to what CssVars emits', () => {
   );
 
   const size = dp(16);
-  const ink = new Color('rgba(0, 0, 0, 0.25)');
+  const ink = new Color('rgb(0 0 0 / 0.25)');
   const line = new Color('#cccccc');
   const fast = dur(150, 'ms');
   const ease = new CubicBezier(0.4, 0, 0.2, 1);
@@ -688,4 +683,80 @@ describe('Sass compiles a value to what CssVars emits', () => {
 
     expect(evaluate(generate(new ScssVars(testOpts), set), '$font-body')).toBe('1rem/1.5 Inter');
   });
+});
+
+// Sass has its own `lab()` and `lch()`, which take one space-separated argument.
+describe('lab() and lch() colors compile to what CssVars emits', () => {
+  const labColors = group('color', {
+    lab: new Color('lab(50 20 -30)'),
+    labAlpha: new Color('lab(50 20 -30 / 0.5)'),
+    lch: new Color('lch(50 30 120)'),
+    lchAlpha: new Color('lch(50 30 120 / 0.5)'),
+    raw: 'lab(50 20 -30)',
+  });
+
+  roundTrips('lab and lch colors', labColors);
+
+  roundTrips('ColorTransformPlugin({ type: "lab" })', group('color', { primary: '#336699' }), {
+    plugins: [new ColorTransformPlugin({ type: 'lab' })],
+  });
+
+  roundTrips(
+    'lab colors nested in a border, a shadow and a gradient',
+    tokens(
+      group('border', { b: new Border({ width: '1px', style: 'solid', color: 'lab(50 20 -30)' }) }),
+      group('shadow', { s: new BoxShadow({ offsetX: 0, offsetY: 1, color: 'lch(50 30 120)' }) }),
+      group('gradient', { g: new LinearGradient(90, ['lab(50 20 -30)', '#ffffff']) }),
+    ),
+  );
+
+  test('CssVars output is unchanged', () => {
+    expect(generate(new CssVars(testOpts), labColors)).toContain('--color-lab: lab(50 20 -30);');
+  });
+
+  test('a mode value and a group accessor compile too', () => {
+    const set = group('color', {
+      a: { value: '#111', modes: { dark: new Color('lab(50 20 -30)') } },
+    });
+
+    expect(evaluate(generate(new Scss(testOpts), set), 'map.get($modes, dark, color-a)')).toBe(
+      'lab(50 20 -30)',
+    );
+    expect(evaluate(generate(new ScssVars(testOpts), set), '$color-a-dark')).toBe('lab(50 20 -30)');
+
+    for (const generator of [Scss, ScssVars]) {
+      const scss = generate(new generator({ ...testOpts, groups: true }), labColors);
+
+      expect(evaluate(scss, "color('lab')")).toBe('lab(50 20 -30)');
+    }
+  });
+
+  test('ScssVars keeps a $reference next to a lab color', () => {
+    const thin = dp(16);
+    const set = tokens(
+      group('size', { thin }),
+      group('border', { b: new Border({ width: thin, style: 'solid', color: 'lab(50 20 -30)' }) }),
+    );
+    const scss = generate(new ScssVars(testOpts), set);
+
+    expect(scss).toContain('$border-b: $size-thin solid ');
+    expect(evaluate(scss, '$border-b')).toBe(`${thin} solid lab(50 20 -30)`);
+  });
+});
+
+describe('a plain shadow composite with a boolean `inset`', () => {
+  const shadow = { offsetX: 0, offsetY: '2px', blur: '4px', spread: 0, color: '#000' };
+  const set = composite('shadow', {
+    pressed: { ...shadow, inset: true },
+    raised: { ...shadow, inset: false },
+  });
+
+  test('CssVars prints the keyword or nothing, as BoxShadow does', () => {
+    const css = generate(new CssVars(testOpts), set);
+
+    expect(css).toContain('--shadow-pressed: inset 0 2px 4px 0 #000;');
+    expect(css).toContain('--shadow-raised: 0 2px 4px 0 #000;');
+  });
+
+  roundTrips('boolean inset', set);
 });

@@ -1,5 +1,6 @@
 import { clamp } from '../utils.js';
-import { CSS_NUMBER, formatNumber, tidy } from './parse-utils.js';
+import { authoredText } from './authored.js';
+import { CSS_NUMBER, formatNumber, tidy, tidySum } from './parse-utils.js';
 import { assertNotRef } from './ref-guard.js';
 
 const EPSILON = 1e-6;
@@ -222,10 +223,10 @@ export class CubicBezier {
   /** Create the time-reversed curve (plays the animation backwards) */
   reverse(): CubicBezier {
     return new CubicBezier(
-      tidy(1 - this.#x2),
-      tidy(1 - this.#y2),
-      tidy(1 - this.#x1),
-      tidy(1 - this.#y1),
+      tidySum({ a: 1, b: -this.#x2 }),
+      tidySum({ a: 1, b: -this.#y2 }),
+      tidySum({ a: 1, b: -this.#x1 }),
+      tidySum({ a: 1, b: -this.#y1 }),
     );
   }
 
@@ -255,6 +256,12 @@ export class CubicBezier {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return `cubic-bezier(${this.controlPoints.map(formatNumber).join(', ')})`;
   }
 

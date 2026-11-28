@@ -4,7 +4,13 @@ import { camelCase, deriveShortName } from '../string-utils.js';
 import type { Token } from '../Token.js';
 import type { GeneratorInfo, GeneratorOptions } from './Generator.js';
 import { Generator } from './Generator.js';
-import { jsDocLines, objectKey, propertyAccess, unusableExportName } from './js-emit.js';
+import {
+  assertBaseFilename,
+  jsDocLines,
+  objectKey,
+  propertyAccess,
+  unusableExportName,
+} from './js-emit.js';
 import { maybeQuote } from './value-serializers.js';
 
 export type JavaScriptModule = 'esm' | 'cjs';
@@ -38,11 +44,14 @@ export class JavaScript extends Generator<JavaScriptOpts> {
       );
     }
 
+    assertBaseFilename({ generator: 'JavaScript', filename: options.filename });
+
     super({
-      nameTransformer: camelCase,
       module: moduleKind,
       ext: defaultExt(moduleKind),
       ...options,
+      // After the spread: an explicit `nameTransformer: undefined` must not replace the default.
+      nameTransformer: options.nameTransformer ?? camelCase,
     });
   }
 
@@ -73,7 +82,7 @@ export class JavaScript extends Generator<JavaScriptOpts> {
       return `${groupName}('${shortName}')`;
     }
 
-    return `tokens.${nameTransformer!(token.name)}`;
+    return `tokens${propertyAccess(nameTransformer!(token.name))}`;
   }
 
   override header(): string {
@@ -90,7 +99,7 @@ export class JavaScript extends Generator<JavaScriptOpts> {
     return [
       `  /**`,
       ...(token.usage ? jsDocLines(token.usage) : []),
-      `   *  Type: ${token.type}`,
+      ...jsDocLines(`Type: ${token.type}`),
       deprecationTag,
       `   */`,
       `  ${key}: ${maybeQuote(token.value)},`,

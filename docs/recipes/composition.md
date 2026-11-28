@@ -43,13 +43,13 @@ Generated CSS:
 
 ```css
 :root {
-  --fast: 100ms;
-  --normal: 200ms;
-  --slow: 300ms;
-  --standard: cubic-bezier(0.4, 0, 0.2, 1);
-  --decelerate: cubic-bezier(0, 0, 0.2, 1);
-  --fade: var(--fast) var(--standard);
-  --slide: var(--slow) var(--decelerate);
+  --duration-fast: 100ms;
+  --duration-normal: 200ms;
+  --duration-slow: 300ms;
+  --timing-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --timing-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --transition-fade: var(--duration-fast) var(--timing-standard);
+  --transition-slide: var(--duration-slow) var(--timing-decelerate);
 }
 ```
 
@@ -84,10 +84,10 @@ const shadows = group('shadow', {
 ```
 
 ```css
---shadow: rgba(0, 0, 0, 0.12);
---sm: 0 1px 2px var(--shadow);
---md: 0 2px 8px var(--shadow);
---lg: 0 4px 16px var(--shadow);
+--color-shadow: rgb(0 0 0 / 0.12);
+--shadow-sm: 0 1px 2px var(--color-shadow);
+--shadow-md: 0 2px 8px var(--color-shadow);
+--shadow-lg: 0 4px 16px var(--color-shadow);
 ```
 
 ### Stacked shadows (Material Design elevation)
@@ -147,9 +147,9 @@ const gap = new Duration(50, 'ms');
 
 // Each item enters 50ms after the previous
 const staggered = [0, 1, 2, 3, 4].map(i => base.shift(gap.scale(i)));
-// staggered[0].delay → 0ms
-// staggered[1].delay → 50ms
-// staggered[2].delay → 100ms
+// staggered[0].delay → 0s
+// staggered[1].delay → 0.05s
+// staggered[2].delay → 0.1s
 ```
 
 ### Reverse easing
@@ -180,7 +180,8 @@ a reference.
 
 This means:
 
-- **Same object = reference**: `durations.fast` passed to Transition produces `var(--fast)`.
+- **Same object = reference**: `durations.fast` passed to Transition produces
+  `var(--duration-fast)`.
 - **Same value, different object = inline**: `new Duration(100, 'ms')` produces `100ms` even if
   another token has the same numeric value.
 - **First-registered wins**: if the same object appears in two tokens, the reference points to

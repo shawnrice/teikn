@@ -4,8 +4,9 @@ import type { Token } from '../Token.js';
 import { BoxShadow } from '../TokenTypes/BoxShadow.js';
 import { Color } from '../TokenTypes/Color/index.js';
 import { CubicBezier } from '../TokenTypes/CubicBezier.js';
+import { Dimension } from '../TokenTypes/Dimension.js';
 import { Duration } from '../TokenTypes/Duration.js';
-import { LinearGradient } from '../TokenTypes/Gradient.js';
+import { GradientList, LinearGradient } from '../TokenTypes/Gradient.js';
 import { Transition } from '../TokenTypes/Transition.js';
 import { parseDtcg } from './parse.js';
 import { serializeDtcg } from './serialize.js';
@@ -279,5 +280,210 @@ describe('serializeDtcg', () => {
     const sm = doc.sm as any;
     expect(sm.$value.color).toBe('{shadow-color}');
     expect(sm.$value.offsetY).toEqual({ value: 1, unit: 'px' });
+  });
+
+  test('an empty separator is refused when names are split into groups', () => {
+    const tokens: Token[] = [{ name: 'primary', group: 'color', value: 1, type: 'number' }];
+
+    expect(() => serializeDtcg(tokens, { separator: '' })).toThrow(/`separator` must not be empty/);
+    expect(serializeDtcg(tokens, { separator: '', hierarchical: false })).toHaveProperty(
+      'colorprimary',
+    );
+  });
+
+  // DTCG stops are `{ color, position }` with a 0–1 position: no lengths, no
+  // two-position stops.
+  test.each([
+    ['a px stop', 'linear-gradient(red 10px, blue)'],
+    ['a two-position stop', 'linear-gradient(red 10% 30%, blue)'],
+    ['a LinearGradient', new LinearGradient(90, [['red', '10px'], 'blue'])],
+    [
+      'a GradientList',
+      new GradientList([
+        new LinearGradient(90, ['red', 'blue']),
+        new LinearGradient(90, [['red', '10px'], 'blue']),
+      ]),
+    ],
+  ])('a gradient DTCG cannot express (%s) is written as its CSS string', (_, value) => {
+    const tokens: Token[] = [
+      { name: 'g', type: 'gradient', value, modes: { dark: value } },
+      { name: 'ok', type: 'gradient', value: 'linear-gradient(red, blue)', modes: { dark: value } },
+    ];
+    const doc = serializeDtcg(tokens) as any;
+
+    expect(doc.g.$value).toBe(String(value));
+    expect(doc.g).not.toHaveProperty('$type');
+    expect(doc.g.$extensions.teikn.type).toBe('gradient');
+    expect(doc.g.$extensions.mode.dark).toBe(String(value));
+    // A mode the type cannot hold leaves the whole token untyped.
+    expect(doc.ok).not.toHaveProperty('$type');
+    expect(doc.ok.$extensions.mode.dark).toBe(String(value));
+  });
+
+  test.each([
+    ['spacing', ['4px', '8px']],
+    ['duration', ['1s', '2s']],
+    ['timing', [2, 0, 1, 1]],
+    ['timing', [1, 2, 3]],
+    ['color', ['red', 'blue']],
+  ])('an array under %s is not given the type it is not a value of', (type, value) => {
+    const doc = serializeDtcg([{ name: 'a', type, value } as Token]) as any;
+
+    expect(doc.a).not.toHaveProperty('$type');
+    expect(doc.a.$value).toEqual(value);
+  });
+
+  test('four numbers in range under a cubic-bezier type keep the type', () => {
+    const doc = serializeDtcg([{ name: 'a', type: 'timing', value: [0.1, -2, 0.3, 4] }]) as any;
+
+    expect(doc.a).toEqual({ $type: 'cubicBezier', $value: [0.1, -2, 0.3, 4] });
+  });
+
+  const typography = { fontFamily: 'Inter', fontSize: '16px', fontWeight: 700, lineHeight: 1.5 };
+  const shadow = { offsetX: '0px', offsetY: '1px', blur: '2px', spread: '0px', color: 'red' };
+  const border = { width: '1px', style: 'solid', color: 'red' };
+  const transition = { duration: '1s', timingFunction: 'ease', delay: '0s' };
+
+  test.each([
+    ['typography', { ...typography, lineHeight: '24px' }],
+    ['typography', { ...typography, fontSize: undefined }],
+    ['shadow', { x: 0, y: 1, blur: '2px', color: 'red' }],
+    ['border', { width: '1px', color: 'red' }],
+    ['border', { ...border, style: 'none' }],
+    ['transition', { duration: '1s', timingFunction: 'ease' }],
+    ['transition', { ...transition, timingFunction: [2, 0, 1, 1] }],
+  ])('a plain %s the type cannot hold is written without the type: %j', (type, value) => {
+    const typed = { typography, shadow, border, transition }[type]!;
+    const tokens = [
+      { name: 'a', type, value },
+      { name: 'ok', type, value: typed },
+    ] as Token[];
+    const doc = serializeDtcg(tokens) as any;
+    const withType = serializeDtcg([{ name: 'a', type, value: typed } as Token]) as any;
+
+    expect(doc.a).not.toHaveProperty('$type');
+    expect(doc.a.$extensions.teikn.type).toBe(type);
+    expect(doc.ok.$type).toBe(type);
+    // Only the type goes: every field `value` shares with the typed one is written the same.
+    Object.entries(value)
+      .filter(([key, field]) => (typed as Record<string, unknown>)[key] === field)
+      .forEach(([key]) => expect(doc.a.$value[key]).toEqual(withType.a.$value[key]));
+  });
+
+  test.each([
+    ['{', 'a{b', '.'],
+    ['}', 'a}b', '.'],
+    ['.', 'a.b', '-'],
+    ['.', 'a.b', '/'],
+  ])('a name holding "%s" is refused, naming the token', (char, name, separator) => {
+    const tokens: Token[] = [{ name, group: 'color', value: 1, type: 'number' }];
+
+    expect(() => serializeDtcg(tokens, { separator })).toThrow(
+      `token "color.${name}" has the path segment`,
+    );
+    expect(() => serializeDtcg(tokens, { separator })).toThrow(`must not contain "${char}"`);
+  });
+
+  test('a dot in a flat key is still written', () => {
+    const tokens: Token[] = [{ name: 'a.b', group: 'color', value: 1, type: 'number' }];
+
+    expect(serializeDtcg(tokens, { hierarchical: false })).toHaveProperty(['color.a.b']);
+  });
+
+  test.each([
+    ['number', NaN],
+    ['number', Infinity],
+    ['font-weight', -Infinity],
+    ['custom', { x: [NaN] }],
+  ])('a %s of %p is refused, naming the token', (type, value) => {
+    const bad = { name: 'bad', group: 'g', type, value } as Token;
+    const mode = { name: 'm', group: 'g', type, value: 1, modes: { dark: value } } as Token;
+
+    expect(() => serializeDtcg([bad])).toThrow(/token "g\.bad" .* JSON cannot hold/);
+    expect(() => serializeDtcg([mode])).toThrow(/token "g\.m" \(mode "dark"\) .* JSON cannot hold/);
+  });
+});
+
+describe('font types', () => {
+  test('H2: a font stack is a list of unquoted names, one family a string', () => {
+    const doc = serializeDtcg([
+      { name: 'css', value: '"Roboto Condensed", sans-serif', type: 'font-family' },
+      { name: 'list', value: ['"Roboto Condensed"', 'sans-serif'], type: 'font-family' },
+      { name: 'one', value: "'Font Awesome 5 Free'", type: 'font-family', modes: { alt: 'A, B' } },
+    ]) as any;
+
+    expect(doc.css.$value).toEqual(['Roboto Condensed', 'sans-serif']);
+    expect(doc.list.$value).toEqual(['Roboto Condensed', 'sans-serif']);
+    expect(doc.one.$value).toBe('Font Awesome 5 Free');
+    expect(doc.one.$extensions.mode.alt).toEqual(['A', 'B']);
+    expect([doc.css.$type, doc.list.$type, doc.one.$type]).toEqual(Array(3).fill('fontFamily'));
+  });
+
+  test.each(['font-weight', 'fontWeight', 'font_weight', 'Font-Weight', 'FONT_WEIGHT'])(
+    'low: type %p is a DTCG fontWeight',
+    type => {
+      const doc = serializeDtcg([{ name: 'w', value: 'semi-bold', type }]) as any;
+
+      expect(doc.w).toMatchObject({ $type: 'fontWeight', $value: 'semi-bold' });
+    },
+  );
+
+  test('low: font_family is a DTCG fontFamily', () => {
+    const doc = serializeDtcg([{ name: 'f', value: ['Exo 2', 'serif'], type: 'font_family' }]);
+
+    expect(doc.f).toMatchObject({ $type: 'fontFamily', $value: ['Exo 2', 'serif'] });
+  });
+});
+
+describe('a font-family value that is not a list of names', () => {
+  test.each([[[1, 2]], [['A', ['B']]], [{ a: 1 }]])(
+    '%j is written untyped, not thrown on',
+    value => {
+      const doc = serializeDtcg([{ name: 'a', type: 'font-family', value: value as never }]) as any;
+
+      expect(doc.a.$type).toBeUndefined();
+      expect(doc.a.$value).toEqual(value);
+    },
+  );
+});
+
+describe('a percentage is written as a plain string', () => {
+  const doc = serializeDtcg([
+    { name: 'half', type: 'opacity', value: '50%' },
+    { name: 'loose', type: 'line-height', value: '150%' },
+    { name: 'pct', type: 'spacing', value: '50%', modes: { wide: '25%', fixed: '8px' } },
+    { name: 'inst', type: 'spacing', value: new Dimension(50, '%') },
+    { name: 'px', type: 'spacing', value: '8px' },
+    { name: 'b', type: 'border', value: { width: '10%', style: 'solid', color: '#000' } },
+  ]) as any;
+
+  test.each(['half', 'loose', 'pct', 'inst'])('%s has no $type and no unit object', name => {
+    expect(doc[name].$type).toBeUndefined();
+    expect(doc[name].$value).toMatch(/^\d+%$/);
+  });
+
+  test('a mode value in percent is a string too, beside a typed length', () => {
+    expect(doc.pct.$extensions.mode.wide).toBe('25%');
+    expect(doc.pct.$extensions.mode.fixed).toEqual({ value: 8, unit: 'px' });
+  });
+
+  test('other lengths keep the dimension type', () => {
+    expect(doc.px).toMatchObject({ $type: 'dimension', $value: { value: 8, unit: 'px' } });
+  });
+
+  test('a border with a percent width is written without $type', () => {
+    expect(doc.b.$type).toBeUndefined();
+    expect(doc.b.$value.width).toBe('10%');
+  });
+
+  test('it reads back as the same CSS value', () => {
+    const back = parseDtcg(structuredClone(doc));
+
+    expect(back.slice(0, 4).map(token => String(token.value))).toEqual([
+      '50%',
+      '150%',
+      '50%',
+      '50%',
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { splitTopLevel } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { Color } from './Color/index.js';
-import { formatNumber } from './parse-utils.js';
+import { CSS_NUMBER, formatNumber } from './parse-utils.js';
 import type { RefFields } from './ref-guard.js';
 import { assertNotRef, isRefString } from './ref-guard.js';
 
@@ -19,13 +20,52 @@ const toStopColor = (value: Color | string): Color | string =>
 
 // ─── Helpers ──────────────────────────────────────────────────
 
-// Stops are frozen so a gradient instance can't be mutated through `stops`.
-const makeStop = (color: Color | string, position?: string): GradientStop =>
-  Object.freeze(
-    position === undefined || position === ''
-      ? { color: toStopColor(color) }
-      : { color: toStopColor(color), position },
+const numberSrc = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?';
+
+// Every CSS `<length>` unit, so a typo (`5foo`) is not read as a length.
+const lengthUnitSrc =
+  'r?em|r?ex|r?cap|r?ch|r?ic|r?lh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc|px';
+
+// A stop position: a length/percentage, or a unitless zero.
+// `CSS_NUMBER`, not `numberSrc`: a trailing dot (`50.%`) is not a CSS number.
+const positionRe = new RegExp(`^(?:${CSS_NUMBER}(?:${lengthUnitSrc}|%)|[+-]?0*\\.?0+)$`, 'i');
+
+// One or two lengths/percentages, or a `{ref}` that resolves to one.
+const assertPosition = (position: unknown): void => {
+  const words = String(position).trim().split(/\s+/);
+
+  if (isRefString(position) || (words.length <= 2 && words.every(w => positionRe.test(w)))) {
+    return;
+  }
+
+  throw new Error(
+    `Invalid gradient stop position: ${JSON.stringify(position)} — expected one or two ` +
+      `lengths or percentages (calc() is not supported)`,
   );
+};
+
+// Stops are frozen so a gradient instance can't be mutated through `stops`.
+const makeStop = (color: Color | string, position?: string): GradientStop => {
+  if (position === undefined || position === null || position === '') {
+    return Object.freeze({ color: toStopColor(color) });
+  }
+
+  assertPosition(position);
+
+  return Object.freeze({ color: toStopColor(color), position });
+};
+
+const percentOf = ({ position }: GradientStop): number | null =>
+  position !== undefined && /^-?[\d.]+%$/.test(position) ? parseFloat(position) : null;
+
+// A stop with a percentage goes before the first stop placed further along;
+// any other stop goes last.
+const insertStop = (stops: readonly GradientStop[], stop: GradientStop): GradientStop[] => {
+  const at = percentOf(stop);
+  const after = at === null ? -1 : stops.findIndex(other => (percentOf(other) ?? -Infinity) > at);
+
+  return after === -1 ? [...stops, stop] : [...stops.slice(0, after), stop, ...stops.slice(after)];
+};
 
 const normalizeStop = (input: StopInput): GradientStop => {
   if (typeof input === 'string' || input instanceof Color) {
@@ -46,10 +86,6 @@ const freezeStops = (inputs: readonly StopInput[]): readonly GradientStop[] =>
 const splitWords = (str: string): string[] =>
   splitTopLevel(str.trim().replace(/\s+/g, ' '), ' ').filter(Boolean);
 
-const numberSrc = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)';
-
-// A stop position: a length/percentage, or a unitless zero.
-const positionRe = new RegExp(`^(?:${numberSrc}(?:[a-z]+|%)|[+-]?0*\\.?0+)$`, 'i');
 const percentRe = new RegExp(`^(${numberSrc})%$`);
 const mathFnRe = /^(calc|min|max|clamp)\(/i;
 
@@ -70,6 +106,13 @@ const parseStop = (str: string): GradientStop => {
     throw new Error(`Unsupported gradient stop "${str.trim()}": color hints are not supported`);
   }
 
+  if (words.slice(1).some(isRefString)) {
+    throw new Error(
+      `Unsupported gradient stop "${str.trim()}": a {ref} for a stop position must be given in ` +
+        `the object form, e.g. new LinearGradient(angle, [[color, "{ref}"]])`,
+    );
+  }
+
   // Up to two trailing positions; at least one word is left for the color.
   const isPos = (i: number): boolean => i > 0 && positionRe.test(words[i]!);
   const last = words.length - 1;
@@ -78,6 +121,22 @@ const parseStop = (str: string): GradientStop => {
 
   return makeStop(words.slice(0, cut).join(' '), words.slice(cut).join(' '));
 };
+
+// A color hint sits between two stops; a first or last stop that reads as a
+// bare position (`000`, `50%`) is a stop without a color.
+const parseStops = (parts: readonly string[]): readonly GradientStop[] =>
+  Object.freeze(
+    parts.map((part, i) => {
+      const words = splitWords(part);
+      const atEnd = i === 0 || i === parts.length - 1;
+
+      if (atEnd && words.length > 0 && words.every(w => positionRe.test(w))) {
+        throw new Error(`Invalid gradient stop "${part.trim()}": not a color`);
+      }
+
+      return parseStop(part);
+    }),
+  );
 
 // Render one stop, delegating color rendering so ref-aware serializers can
 // substitute `var(--…)` while `toString()` uses the plain string form.
@@ -136,7 +195,6 @@ const invert = (map: Record<string, number>): Record<number, string> =>
   Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k]));
 
 const sideKeywords = invert(sideAngles);
-const cornerKeywords = invert(cornerAngles);
 
 const degRe = new RegExp(`^(${numberSrc})(deg|turn|rad|grad)?$`, 'i');
 
@@ -148,6 +206,12 @@ const parseDegrees = (str: string): number | null => {
   }
 
   const val = parseFloat(m[1]!);
+
+  // Only a zero angle may omit its unit.
+  if (!m[2] && val !== 0) {
+    throw new Error(`Invalid linear-gradient angle: "${str}" — an angle needs a unit (${str}deg)`);
+  }
+
   const unit = (m[2] || 'deg').toLowerCase();
 
   switch (unit) {
@@ -239,14 +303,14 @@ export class LinearGradient implements RefFields {
       if (direction) {
         this.#angle = direction.angle;
         this.#corner = direction.corner;
-        this.#stops = Object.freeze(parts.slice(1).map(parseStop));
+        this.#stops = parseStops(parts.slice(1));
 
         return;
       }
 
       // No direction specified — default to bottom (180deg), all parts are stops
       this.#angle = 180;
-      this.#stops = Object.freeze(parts.map(parseStop));
+      this.#stops = parseStops(parts);
 
       return;
     }
@@ -283,29 +347,28 @@ export class LinearGradient implements RefFields {
     return this.#stops;
   }
 
-  /** Rotates by `degrees`. The result is a plain angle, so a corner keyword is dropped. */
+  /**
+   * Rotates by `degrees`. The result is a plain angle, so a corner keyword is
+   * dropped — unless the rotation is a whole turn, which changes nothing.
+   */
   rotate(degrees: number): LinearGradient {
-    return new LinearGradient(this.#angle + degrees, [...this.#stops]);
+    return normalizeAngle(degrees) === 0
+      ? this
+      : new LinearGradient(this.#angle + degrees, [...this.#stops]);
   }
 
   /**
-   * Flips the direction by 180deg and mirrors the stops. Throws when a stop
-   * position is not a percentage, since it cannot be mirrored.
+   * Mirrors the stops and keeps the direction, so the colors swap ends. Throws
+   * when a stop position is not a percentage, since it cannot be mirrored.
    */
   reverse(): LinearGradient {
-    const angle = normalizeAngle(this.#angle + 180);
-
-    return LinearGradient.#build(
-      angle,
-      reverseStops(this.#stops),
-      this.#corner ? cornerKeywords[angle] : undefined,
-    );
+    return LinearGradient.#build(this.#angle, reverseStops(this.#stops), this.#corner);
   }
 
   addStop(color: Color | string, position?: string): LinearGradient {
     return LinearGradient.#build(
       this.#angle,
-      [...this.#stops, makeStop(color, position)],
+      insertStop(this.#stops, makeStop(color, position)),
       this.#corner,
     );
   }
@@ -334,6 +397,12 @@ export class LinearGradient implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.toCSSWith(String);
   }
 
@@ -405,6 +474,13 @@ const parseRadialPrelude = (part: string): RadialPrelude | null => {
   };
 };
 
+const functionRe = /^[a-z-]+\(.*\)$/i;
+const positionWordRe = /^(?:center|top|bottom|left|right)$/i;
+
+// A radius is a non-negative length/percentage; a function (`calc()`) is kept as written.
+const isRadius = (word: string): boolean =>
+  functionRe.test(word) || (positionRe.test(word) && !(parseFloat(word) < 0));
+
 const assertRadial = ({ shape, size, position }: RadialPrelude): void => {
   if (shape !== 'circle' && shape !== 'ellipse') {
     throw new Error(`Invalid radial-gradient shape: "${shape}"`);
@@ -418,7 +494,36 @@ const assertRadial = ({ shape, size, position }: RadialPrelude): void => {
     throw new Error(`Invalid radial-gradient size: "${size}" — a circle takes a single radius`);
   }
 
-  if (typeof position !== 'string' || position.trim() === '') {
+  const radii = splitWords(size);
+  const isExtent = extentRe.test(size.trim().toLowerCase());
+
+  if (!isExtent && (radii.length > 2 || !radii.every(isRadius))) {
+    throw new Error(
+      `Invalid radial-gradient size: "${size}" — expected an extent keyword or one or two ` +
+        `non-negative lengths`,
+    );
+  }
+
+  if (!isExtent && shape === 'circle' && size.trim().endsWith('%')) {
+    throw new Error(
+      `Invalid radial-gradient size: "${size}" — a circle radius cannot be a percentage`,
+    );
+  }
+
+  if (!isExtent && shape === 'ellipse' && radii.length === 1) {
+    throw new Error(`Invalid radial-gradient size: "${size}" — an ellipse takes two radii`);
+  }
+
+  const at = typeof position === 'string' ? splitWords(position) : [];
+  const named = (axis: RegExp): number => at.filter(w => axis.test(w)).length;
+
+  if (
+    at.length < 1 ||
+    at.length > 4 ||
+    named(/^(?:top|bottom)$/i) > 1 ||
+    named(/^(?:left|right)$/i) > 1 ||
+    !at.every(w => positionWordRe.test(w) || positionRe.test(w) || functionRe.test(w))
+  ) {
     throw new Error(`Invalid radial-gradient position: "${position}"`);
   }
 };
@@ -458,7 +563,7 @@ export class RadialGradient implements RefFields {
         this.#shape = prelude.shape;
         this.#size = prelude.size;
         this.#position = prelude.position;
-        this.#stops = Object.freeze(parts.slice(1).map(parseStop));
+        this.#stops = parseStops(parts.slice(1));
         assertRadial(prelude);
 
         return;
@@ -468,13 +573,15 @@ export class RadialGradient implements RefFields {
       this.#shape = 'ellipse';
       this.#size = 'farthest-corner';
       this.#position = 'center';
-      this.#stops = Object.freeze(parts.map(parseStop));
+      this.#stops = parseStops(parts);
 
       return;
     }
 
-    this.#shape = first.shape ?? 'ellipse';
     this.#size = first.size ?? 'farthest-corner';
+    // As in CSS, a lone radius with no shape is a circle.
+    this.#shape =
+      first.shape ?? (typeof this.#size === 'string' ? impliedShape(this.#size) : 'ellipse');
     this.#position = first.position ?? 'center';
     this.#stops = freezeStops(stops ?? []);
     assertRadial({ shape: this.#shape, size: this.#size, position: this.#position });
@@ -504,10 +611,10 @@ export class RadialGradient implements RefFields {
   }
 
   addStop(color: Color | string, position?: string): RadialGradient {
-    return new RadialGradient({ shape: this.#shape, size: this.#size, position: this.#position }, [
-      ...this.#stops,
-      makeStop(color, position),
-    ]);
+    return new RadialGradient(
+      { shape: this.#shape, size: this.#size, position: this.#position },
+      insertStop(this.#stops, makeStop(color, position)),
+    );
   }
 
   /**
@@ -551,6 +658,12 @@ export class RadialGradient implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.toCSSWith(String);
   }
 
@@ -628,6 +741,17 @@ export class GradientList implements RefFields {
       return;
     }
 
+    const stray = first.findIndex(
+      layer => !(layer instanceof LinearGradient || layer instanceof RadialGradient),
+    );
+
+    if (stray !== -1) {
+      throw new Error(
+        `Invalid GradientList: every layer must be a LinearGradient or RadialGradient, ` +
+          `got ${JSON.stringify(first[stray])}`,
+      );
+    }
+
     this.#layers = Object.freeze([...first]);
   }
 
@@ -666,6 +790,12 @@ export class GradientList implements RefFields {
   }
 
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return this.#layers.map(g => g.toString()).join(', ');
   }
 

@@ -65,6 +65,18 @@ describe('ContrastValidatorPlugin', () => {
     expect(issues).toHaveLength(0);
   });
 
+  test('a custom minRatio is not called a WCAG level', () => {
+    const plugin = new ContrastValidatorPlugin({
+      pairs: [{ foreground: 'fg', background: 'bg' }],
+      minRatio: 3,
+    });
+    const issues = plugin.audit([makeToken('fg', '#999999'), makeToken('bg', '#ffffff')]);
+
+    expect(issues.map(({ message }) => message)).toEqual([
+      'Contrast ratio 2.85:1 between "fg" and "bg" is below the required ratio of 3:1',
+    ]);
+  });
+
   test('reports error when foreground token is not found', () => {
     const plugin = new ContrastValidatorPlugin({
       pairs: [{ foreground: 'missing-fg', background: 'bg' }],
@@ -160,6 +172,48 @@ describe('ContrastValidatorPlugin lookups', () => {
         token: 'primary',
         message:
           'Foreground token "primary" is ambiguous — matches color.primary, brand.primary. Use a qualified name.',
+      },
+    ]);
+  });
+});
+
+describe('ContrastValidatorPlugin options', () => {
+  const pair = { foreground: 'fg', background: 'bg' };
+
+  test.each([
+    ['a null pair', { pairs: [null] }, 'pairs'],
+    ['a pair without names', { pairs: [{ foreground: 'fg' }] }, 'pairs'],
+    ['a lowercase level', { pairs: [{ ...pair, level: 'aa' }] }, 'level'],
+    ['a NaN minRatio', { pairs: [pair], minRatio: NaN }, 'minRatio'],
+    ['a minRatio below 1', { pairs: [pair], minRatio: 0 }, 'minRatio'],
+  ])('rejects %s in the constructor', (_label, options, option) => {
+    expect(() => new ContrastValidatorPlugin(options as never)).toThrow(
+      new RegExp(`ContrastValidatorPlugin: .*\`${option}\``),
+    );
+  });
+});
+
+describe('ContrastValidatorPlugin alpha', () => {
+  const plugin = new ContrastValidatorPlugin({ pairs: [{ foreground: 'fg', background: 'bg' }] });
+  const audit = (fg: string, bg: string) =>
+    plugin.audit([
+      { name: 'fg', type: 'color', value: fg },
+      { name: 'bg', type: 'color', value: bg },
+    ]);
+
+  test('a translucent foreground is measured as it renders on the background', () => {
+    expect(audit('rgb(0 0 0 / 0.05)', '#fff')[0]!.message).toContain('Contrast ratio 1.12:1');
+    expect(audit('transparent', '#fff')[0]!.message).toContain('Contrast ratio 1:1');
+    expect(audit('rgb(0 0 0 / 0.9)', '#fff')).toEqual([]);
+  });
+
+  test('a translucent background cannot be measured and is reported', () => {
+    expect(audit('#000', 'rgb(255 255 255 / 0.5)')).toEqual([
+      {
+        severity: 'warning',
+        token: 'fg',
+        message:
+          'Could not compute contrast between "fg" and "bg" — the background is translucent (alpha 0.5)',
       },
     ]);
   });

@@ -26,6 +26,21 @@ export abstract class Plugin<Options extends object = object> {
   audit?(tokens: Token[]): AuditIssue[];
 }
 
+// The names of a plugin's class and of every class it extends, short of `Plugin`.
+const classNames = (plugin: Plugin): string[] => {
+  const names: string[] = [];
+
+  for (
+    let proto: object | null = Object.getPrototypeOf(plugin);
+    proto && proto !== Plugin.prototype;
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    names.push(proto.constructor.name);
+  }
+
+  return names;
+};
+
 /**
  * Topologically sort plugins based on their `runAfter` declarations.
  * Plugins without dependencies preserve their relative input order.
@@ -36,6 +51,11 @@ export const sortPlugins = (plugins: Plugin[]): Plugin[] => {
 
   for (const p of plugins) {
     const { name } = p.constructor;
+
+    // An anonymous class has no name to depend on or to collide with.
+    if (name === '') {
+      continue;
+    }
 
     if (nameMap.has(name)) {
       throw new Error(
@@ -49,32 +69,35 @@ export const sortPlugins = (plugins: Plugin[]): Plugin[] => {
   }
 
   const sorted: Plugin[] = [];
-  const visited = new Set<string>();
-  const visiting = new Set<string>();
+  const visited = new Set<Plugin>();
+  const visiting = new Set<Plugin>();
 
   const visit = (plugin: Plugin): void => {
     const { name } = plugin.constructor;
 
-    if (visited.has(name)) {
+    if (visited.has(plugin)) {
       return;
     }
 
-    if (visiting.has(name)) {
+    if (visiting.has(plugin)) {
       throw new Error(`Plugin dependency cycle detected involving: ${name}`);
     }
 
-    visiting.add(name);
+    visiting.add(plugin);
 
     for (const dep of plugin.runAfter) {
-      const depPlugin = nameMap.get(dep);
+      // A subclass stands in for the class a `runAfter` names. A plugin is not
+      // its own dependency by inheritance, only by naming itself.
+      // Nor does a sibling stand in for the base class they share.
+      const inherits = name !== dep && classNames(plugin).includes(dep);
+      const stands = (p: Plugin): boolean =>
+        inherits ? p.constructor.name === dep : classNames(p).includes(dep);
 
-      if (depPlugin) {
-        visit(depPlugin);
-      }
+      plugins.filter(p => (p === plugin ? name === dep : stands(p))).forEach(visit);
     }
 
-    visiting.delete(name);
-    visited.add(name);
+    visiting.delete(plugin);
+    visited.add(plugin);
     sorted.push(plugin);
   };
 

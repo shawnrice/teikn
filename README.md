@@ -64,38 +64,38 @@ See [Concepts](docs/concepts.md) for the full model.
 
 Each generator targets a different output format:
 
-| Generator                  | Extension        | Description                                                                                   |
-| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
-| **CssVars**                | `.css`           | CSS custom properties (`--token-name`) with optional media query mode support                 |
-| **Scss**                   | `.scss`          | SCSS map with `get-token()` function and optional typed group accessors                       |
-| **ScssVars**               | `.scss`          | SCSS variables (`$token-name`) with mode support                                              |
-| **Json**                   | `.json`          | Plain JSON object                                                                             |
-| **JavaScript**             | `.mjs` / `.cjs`  | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
-| **TypeScript**             | `.mjs` + `.d.ts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
-| **TypeScriptDeclarations** | `.d.ts`          | TypeScript type declarations only (use directly to skip runtime emission)                     |
-| **Html**                   | `.html`          | Visual documentation page with color swatches, font samples, spacing bars, and more           |
-| **Storybook**              | `.stories.tsx`   | React Storybook stories with interactive visual components                                    |
-| **Dtcg**                   | `.tokens.json`   | W3C Design Token Community Group format for tool interoperability                             |
+| Generator                  | Extension         | Description                                                                                   |
+| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| **CssVars**                | `.css`            | CSS custom properties (`--token-name`) with optional media query mode support                 |
+| **Scss**                   | `.scss`           | SCSS map with `get-token()` function and optional typed group accessors                       |
+| **ScssVars**               | `.scss`           | SCSS variables (`$token-name`) with mode support                                              |
+| **Json**                   | `.json`           | Plain JSON object                                                                             |
+| **JavaScript**             | `.mjs` / `.cjs`   | ES module (default) or CommonJS via `module: 'cjs'`; optional typed group accessors           |
+| **TypeScript**             | `.mjs` + `.d.mts` | Meta generator: emits both runtime (`JavaScript`) and declarations (`TypeScriptDeclarations`) |
+| **TypeScriptDeclarations** | `.d.mts`          | TypeScript type declarations only (use directly to skip runtime emission)                     |
+| **Html**                   | `.html`           | Visual documentation page with color swatches, font samples, spacing bars, and more           |
+| **Storybook**              | `.stories.tsx`    | React Storybook stories with interactive visual components                                    |
+| **Dtcg**                   | `.tokens.json`    | W3C Design Token Community Group format for tool interoperability                             |
 
 Options and the reference-emission rules are in the [Generators reference](docs/api/generators.md).
 
 ## Plugins
 
-Plugins transform, expand, and validate tokens before generation.
+Plugins transform, expand, and validate tokens before generation. Pass every kind to
+`new Teikn({ plugins })`.
 
-**Transform** (run in the pipeline):
+**Transform** (change each token via `transform(token)`):
 
-| Plugin                    | Description                                                                                           |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`)   |
-| **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (keep `primary` instead of `color-primary`)                    |
-| **ScssQuoteValuePlugin**  | Wraps font and font-family values in `unquote()` for SCSS compatibility                               |
-| **RemUnitPlugin**         | Converts px Dimensions to rem (or a configurable unit)                                                |
-| **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending                              |
-| **NameConventionPlugin**  | Transforms token names to `camelCase`, `kebab-case`, `snake_case`, `PascalCase`, or `SCREAMING_SNAKE` |
-| **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                       |
+| Plugin                    | Description                                                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **ColorTransformPlugin**  | Normalizes colors to a specific format (`hex`, `rgb`, `hsl`, `lab`, `lch`, `oklab`, `oklch`, `xyz`)                                                                                                                                                                |
+| **StripTypePrefixPlugin** | Opt out of the built-in type prefixing (keep `primary` instead of `color-primary`)                                                                                                                                                                                 |
+| **RemUnitPlugin**         | Converts px Dimensions to rem (or a configurable unit)                                                                                                                                                                                                             |
+| **AlphaMultiplyPlugin**   | Flattens semi-transparent colors against a background via alpha blending                                                                                                                                                                                           |
+| **NameConventionPlugin**  | Renames tokens (`camelCase`, `kebab-case`, `snake_case`, `PascalCase`, `SCREAMING_SNAKE`) before the generators run. Each generator then applies its own spelling, so the convention shows in the output only of a generator given `nameTransformer: name => name` |
+| **DeprecationPlugin**     | Marks tokens as deprecated with optional replacement references                                                                                                                                                                                                    |
 
-**Expand** (generate new tokens via `expand(tokens)`):
+**Expand** (generate new tokens via `expand(tokens)`, run by `Teikn` after themes are applied):
 
 | Plugin                   | Description                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------- |
@@ -118,7 +118,7 @@ Usage, options, and the ΔE threshold table are in the [Plugins reference](docs/
 ## CLI
 
 ```bash
-teikn                              # run with a config file (teikn.config.ts / .teiknrc.js)
+teikn                              # run with a config file (teikn.config.ts / .js, .teiknrc.js)
 teikn path/to/tokens.ts --outDir=./dist --generators="Scss,Json,CssVars"
 teikn --watch                      # rebuild on change
 teikn validate path/to/tokens.ts   # validate without generating

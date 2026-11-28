@@ -1,8 +1,11 @@
+import { kindOf } from './kinds.js';
+import { flatten } from './Plugins/color-format.js';
 import { buildKeyAliasIndex, resolveKey, tokenKey } from './token-keys.js';
 import type {
   CompositeInput,
   CompositeTokenInput,
   CompositeValue,
+  FontStack,
   ThemeLayer,
   Token,
   TokenInput,
@@ -15,6 +18,7 @@ import { Dimension, allUnits } from './TokenTypes/Dimension.js';
 import type { DimensionUnit } from './TokenTypes/Dimension.js';
 import { Duration, durationUnits } from './TokenTypes/Duration.js';
 import type { DurationUnit } from './TokenTypes/Duration.js';
+import { isFontNameList } from './TokenTypes/font-family.js';
 import { isRefString } from './TokenTypes/ref-guard.js';
 import { isFirstClassValue } from './type-classifiers.js';
 
@@ -31,13 +35,15 @@ const normalizeTypeArg = (arg: TypeArg): TypeSpec =>
 
 // Attach the optional `preview` hint to a built token. Kept as a helper so
 // the three group builders stamp it identically and only when present.
-const withPreview = <T extends Token>(token: T, preview: TypeSpec['preview']): T =>
+const withPreview = <T extends Token>(token: T, { preview }: Omit<TypeSpec, 'type'>): T =>
   preview ? { ...token, preview } : token;
 
 // Numeric-string keys (e.g. "0", "1") are valid array indices — defining a
 // property at that key overwrites the array slot, corrupting iteration.
 // Skip the by-name shortcut for these; access the value via .find(...) instead.
 const isArrayIndex = (n: string): boolean => /^\d+$/.test(n) && Number(n) < 2 ** 32 - 1;
+
+const INPUT_KEYS: ReadonlySet<string> = new Set(['value', 'usage', 'modes', 'link']);
 
 const isTokenInputObject = (v: unknown): v is TokenInputObject =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !isFirstClassValue(v) && 'value' in v;
@@ -48,6 +54,16 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
   }
 
   if (isTokenInputObject(input)) {
+    const unknown = Object.keys(input).find(key => !INPUT_KEYS.has(key));
+
+    if (unknown !== undefined) {
+      throw new Error(
+        `token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
+          `An entry with \`value\` takes only \`usage\`, \`modes\` and \`link\`. ` +
+          `If the object is itself the value, declare it with composite().`,
+      );
+    }
+
     const { value, usage, modes, link } = input;
     const token: Omit<Token, 'type'> = { name, value };
 
@@ -69,7 +85,13 @@ const resolveTokenInput = (name: string, input: TokenInput): Omit<Token, 'type'>
   return { name, value: input };
 };
 
+const COMPOSITE_ENTRY_KEYS = new Set(['value', 'usage', 'modes']);
+
 const resolveCompositeInput = (name: string, input: CompositeTokenInput): Omit<Token, 'type'> => {
+  if (input === null || input === undefined) {
+    throw new Error(`composite(): token "${name}" has no value (got ${input})`);
+  }
+
   if (Array.isArray(input)) {
     return { name, value: input[0], usage: input[1] };
   }
@@ -79,8 +101,22 @@ const resolveCompositeInput = (name: string, input: CompositeTokenInput): Omit<T
     return resolveTokenInput(name, input as TokenInputObject);
   }
 
-  if (typeof input === 'object' && 'value' in input && typeof input.value === 'object') {
+  // `{ value, usage }` is an entry whatever `value` holds; an object with any
+  // other key beside an object `value` is a mistake, reported below.
+  const keys = typeof input === 'object' ? Object.keys(input) : [];
+  const wraps = keys.length > 1 && keys.every(key => COMPOSITE_ENTRY_KEYS.has(key));
+
+  if (typeof input === 'object' && 'value' in input && (typeof input.value === 'object' || wraps)) {
     const obj = input as { value: CompositeInput; usage?: string; modes?: Record<string, any> };
+    const unknown = Object.keys(obj).find(key => !COMPOSITE_ENTRY_KEYS.has(key));
+
+    if (unknown !== undefined) {
+      throw new Error(
+        `composite(): token "${name}" has an unknown key ${JSON.stringify(unknown)} beside \`value\`. ` +
+          `An entry with \`value\` takes only \`usage\` and \`modes\`; put fields inside \`value\`.`,
+      );
+    }
+
     const token: Omit<Token, 'type'> = { name, value: obj.value };
 
     if (obj.usage) {
@@ -138,20 +174,30 @@ export const group = <E extends Record<string, TokenInput>>(
     throw new TypeError(`group(): entries must be a plain object, got ${typeof entries}`);
   }
 
-  const { type, preview } = normalizeTypeArg(typeArg);
+  const { type, ...hints } = normalizeTypeArg(typeArg);
+
+  // Under a font-family type a list of names is a font stack, not a value and
+  // its usage. A stack with a usage is `[[...names], usage]`.
+  const stack = (input: TokenInput): FontStack | null =>
+    kindOf({ type }) === 'fontFamily' && isFontNameList(input) ? input : null;
 
   const result = Object.entries(entries).map(([name, input]) =>
-    withPreview({ ...resolveTokenInput(name, input), type, group: type }, preview),
+    withPreview(
+      {
+        ...(stack(input) === null
+          ? resolveTokenInput(name, input)
+          : { name, value: stack(input) as FontStack }),
+        type,
+        group: type,
+      },
+      hints,
+    ),
   );
 
   for (const token of result) {
-    if (arrayKeys.has(token.name)) {
-      throw new Error(
-        `group(): token name "${token.name}" conflicts with Array.prototype.${token.name}. Rename the token to avoid shadowing built-in array behavior.`,
-      );
-    }
-
-    if (isArrayIndex(token.name)) {
+    // A name an array already has (`flat`, `fill`, `length`) is a token like
+    // any other; it only gets no by-name shortcut, which would shadow the array's.
+    if (arrayKeys.has(token.name) || isArrayIndex(token.name)) {
       continue;
     }
 
@@ -189,12 +235,16 @@ export const scale = (
     throw new TypeError(`scale(): values must be a plain object or array, got ${typeof values}`);
   }
 
-  const { type, preview } = normalizeTypeArg(typeArg);
+  const { type, ...hints } = normalizeTypeArg(typeArg);
 
   if (Array.isArray(values)) {
     const { names, transform = (n: number) => n, usage } = options ?? {};
 
     return values.map((v, i) => {
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        throw new Error(`scale(): values[${i}] must be a finite number, got ${v}`);
+      }
+
       const name = names?.[i] ?? String(i);
       const token: Token = { name, value: transform(v), type, group: type };
 
@@ -202,15 +252,37 @@ export const scale = (
         token.usage = usage;
       }
 
-      return withPreview(token, preview);
+      return withPreview(token, hints);
     });
   }
 
   const { transform, usage } = options ?? {};
+  const scaled = <V>(v: V): V | TokenValue =>
+    typeof v === 'number' && transform ? transform(v) : v;
+  // A number is transformed wherever an entry carries one: bare, in a
+  // `[value, usage]` tuple, or as an object entry's `value` and mode values.
+  const scaleInput = (input: TokenInput): TokenInput => {
+    if (Array.isArray(input)) {
+      return [scaled(input[0]), input[1]];
+    }
+
+    if (!isTokenInputObject(input)) {
+      return scaled(input);
+    }
+
+    const { modes } = input;
+    const value = scaled(input.value);
+
+    return modes
+      ? {
+          ...input,
+          value,
+          modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, scaled(v)])),
+        }
+      : { ...input, value };
+  };
   const entries = transform
-    ? Object.fromEntries(
-        Object.entries(values).map(([k, v]) => [k, typeof v === 'number' ? transform(v) : v]),
-      )
+    ? Object.fromEntries(Object.entries(values).map(([k, v]) => [k, scaleInput(v)]))
     : values;
 
   // Re-pass the original arg so `group` applies the same preview stamping.
@@ -240,13 +312,10 @@ export const composite = (
   typeArg: TypeArg,
   entries: Record<string, CompositeTokenInput>,
 ): Token[] => {
-  const { type, preview } = normalizeTypeArg(typeArg);
+  const { type, ...hints } = normalizeTypeArg(typeArg);
 
   return Object.entries(entries).map(([name, input]) => {
-    const token = withPreview(
-      { ...resolveCompositeInput(name, input), type, group: type },
-      preview,
-    );
+    const token = withPreview({ ...resolveCompositeInput(name, input), type, group: type }, hints);
     const compositeValue = token.value;
 
     if (
@@ -293,9 +362,17 @@ export const onColor = (
     light = new Color(255, 255, 255),
   }: { dark?: Color | string; light?: Color | string } = {},
 ): Color => {
-  const c = color instanceof Color ? color : new Color(color);
-  const d = dark instanceof Color ? dark : new Color(dark);
-  const l = light instanceof Color ? light : new Color(light);
+  const given = color instanceof Color ? color : new Color(color);
+  // A translucent background is judged as it renders over white.
+  const c = given.alpha < 1 ? flatten(given, new Color(255, 255, 255)) : given;
+  // A translucent candidate is judged as it renders over the background.
+  const over = (candidate: Color | string): Color => {
+    const text = candidate instanceof Color ? candidate : new Color(candidate);
+
+    return text.alpha < 1 ? flatten(text, c) : text;
+  };
+  const d = over(dark);
+  const l = over(light);
 
   // WCAG contrast ratio: (L1 + 0.05) / (L2 + 0.05) where L1 > L2
   const cLum = c.luminance();
@@ -307,7 +384,9 @@ export const onColor = (
   const contrastWithLight =
     cLum > lLum ? (cLum + 0.05) / (lLum + 0.05) : (lLum + 0.05) / (cLum + 0.05);
 
-  return contrastWithDark > contrastWithLight ? d : l;
+  const chosen = contrastWithDark > contrastWithLight ? dark : light;
+
+  return chosen instanceof Color ? chosen : new Color(chosen);
 };
 
 /**
@@ -444,7 +523,23 @@ export const theme = (
       );
     }
 
-    resolvedOverrides[resolved.key] = overrides[key]!;
+    // A `ref()` or `{ value }` input is unwrapped, as `group()` unwraps one. An
+    // object with any other key is a composite value that has a `value` field.
+    const input: unknown = overrides[key];
+
+    if (isTokenInputObject(input) && (input.link !== undefined || input.modes !== undefined)) {
+      throw new Error(
+        `Theme "${name}": the override for "${key}" carries \`${input.link !== undefined ? 'link' : 'modes'}\`. ` +
+          `A theme override is one value: use ref() without \`link\`, and one theme per mode.`,
+      );
+    }
+
+    const wraps =
+      isTokenInputObject(input) && Object.keys(input).every(field => INPUT_KEYS.has(field));
+
+    resolvedOverrides[resolved.key] = wraps
+      ? ((input as TokenInputObject).value as TokenValue)
+      : overrides[key]!;
   }
 
   const merged = isTokenArray ? resolvedOverrides : { ...source.overrides, ...resolvedOverrides };
@@ -493,6 +588,19 @@ export type RefOptions = {
 export const ref = (tokenName: string, usageOrOptions?: string | RefOptions): TokenInputObject => {
   if (!tokenName || typeof tokenName !== 'string') {
     throw new Error(`ref(): token name must be a non-empty string`);
+  }
+
+  if (tokenName !== tokenName.trim()) {
+    throw new Error(
+      `ref(): token name ${JSON.stringify(tokenName)} has leading or trailing whitespace`,
+    );
+  }
+
+  // `ref('{primary}')` would emit the literal `{{primary}}`.
+  if (!isRefString(`{${tokenName}}`)) {
+    throw new Error(
+      `ref(): pass the token name without braces: ref("primary"), not ref(${JSON.stringify(tokenName)})`,
+    );
   }
 
   const { usage, link } =

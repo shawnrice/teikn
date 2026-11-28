@@ -1,4 +1,5 @@
 import { splitTopLevelWhitespace } from '../string-utils.js';
+import { authoredText } from './authored.js';
 import { Color } from './Color/index.js';
 import { Dimension } from './Dimension.js';
 import type { RefFields } from './ref-guard.js';
@@ -52,6 +53,29 @@ const parse = (css: string): { width: Dimension; style: string; color: Color | s
   // Paren-aware split so a space-separated color function (`rgb(255 0 0)`) isn't
   // shredded into `rgb(255`, `0`, `0)`.
   const parts = splitTopLevelWhitespace(css.trim());
+
+  // The shorthand reads a `{ref}` as the color; one standing for the width or
+  // style cannot be told apart, so it is only accepted in the object form.
+  const refs = parts.filter(isRefString).length;
+  const colors = parts.filter(
+    part =>
+      !numericRe.test(part) &&
+      !isBorderStyle(part.toLowerCase()) &&
+      !isRefString(part) &&
+      Color.tryParse(part) !== null,
+  ).length;
+  const missing = [
+    ...(parts.some(part => numericRe.test(part)) ? [] : ['width']),
+    ...(parts.some(part => isBorderStyle(part.toLowerCase())) ? [] : ['style']),
+  ];
+
+  if (refs + colors > 1 && refs > 0 && missing.length > 0) {
+    throw new Error(
+      `Invalid border: "${css}" — a {ref} for the ${missing.join(' or ')} must be given in the ` +
+        `object form: new Border({ width, style, color }).`,
+    );
+  }
+
   let width: Dimension | null = null;
   let style: string | null = null;
   let color: Color | string | null = null;
@@ -228,6 +252,12 @@ export class Border implements RefFields {
 
   /** CSS `border` shorthand: `width style color`. */
   toString(): string {
+    const written = authoredText(this);
+
+    if (written !== undefined) {
+      return written;
+    }
+
     return [String(this.#width), this.#style, String(this.#color)].join(' ');
   }
 
